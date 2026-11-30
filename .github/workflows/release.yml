@@ -347,15 +347,17 @@ jobs:
 
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          # UCRT64 : MSYS2 no longer builds gc for MINGW64 ; amc.exe now
+          # uses the same C runtime (UCRT) as the bundled winlibs gcc.
+          msystem: UCRT64
           update: true
           # libcurl + libsystre + zlib were needed when Http_* / Regex
           # / Compress lived in amc's bundled runtime. Since those
           # moved to external packages (v0.7.8 + v0.8.31), amc only
           # needs gcc + libgc.
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-gc
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gc
             zip
 
       - name: Determine version
@@ -454,11 +456,11 @@ jobs:
           # whenever MSYS2 renamed a transitive dep (e.g. v0.8.3 shipped
           # libngtcp2_crypto_quictls.dll, but the runner's curl now needs
           # libngtcp2_crypto_ossl-0.dll). Recursive walk: amc.exe → its
-          # /mingw64/bin/ deps → each new dep's /mingw64/bin/ deps, until
+          # /ucrt64/bin/ deps → each new dep's /ucrt64/bin/ deps, until
           # the closure converges.
           copy_mingw_deps() {
             local bin="$1"
-            ldd "$bin" 2>/dev/null | awk '/\/mingw64\/bin\// {print $3}' | \
+            ldd "$bin" 2>/dev/null | awk '/\/ucrt64\/bin\// {print $3}' | \
               while read -r dep; do
                 local base
                 base=$(basename "$dep")
@@ -525,7 +527,7 @@ jobs:
         run: |
           # UCRT runtime, POSIX threads, SEH exceptions, GCC 13.2.0 —
           # matches what the build-windows job actually links against
-          # (MSYS2 MINGW64), so the bundled gcc produces ABI-compatible
+          # (MSYS2 UCRT64), so the bundled gcc produces ABI-compatible
           # binaries with the bundled DLLs in {app}\bin.
           $url = 'https://github.com/brechtsanders/winlibs_mingw/releases/download/13.2.0posix-17.0.6-11.0.1-ucrt-r5/winlibs-x86_64-posix-seh-gcc-13.2.0-mingw-w64ucrt-11.0.1-r5.zip'
           Invoke-WebRequest -Uri $url -OutFile mingw.zip -UseBasicParsing
