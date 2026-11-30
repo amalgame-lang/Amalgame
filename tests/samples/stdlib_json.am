@@ -202,6 +202,20 @@ class Program {
             Console.WriteLine("[FAIL] encode int got=" + encInt)
         }
 
+        // Floats keep every digit (shortest text reading back as the same
+        // double) ; short ones are written as before.
+        let encPi: string = Json.Encode(Json.OfFloat(3.141592653589793))
+        let encBig: string = Json.Encode(Json.OfFloat(1234567.5))
+        let encTenth: string = Json.Encode(Json.OfFloat(0.1))
+        let encShort: string = Json.Encode(Json.OfFloat(253.1))
+        let encNeg: string = Json.Encode(Json.OfFloat(-1234567890.125))
+        let back: JsonResult = Json.Parse("[" + encPi + "," + encBig + "]")
+        if (encPi == "3.141592653589793" && encBig == "1234567.5" && encTenth == "0.1" && encShort == "253.1" && encNeg == "-1234567890.125" && back.Ok) {
+            Console.WriteLine("[PASS] encode float")
+        } else {
+            Console.WriteLine("[FAIL] encode float got=" + encPi + " " + encBig + " " + encTenth + " " + encShort + " " + encNeg)
+        }
+
         let sv: JsonValue = Json.OfString("hello")
         let encStr: string = Json.Encode(sv)
         if (encStr == "\"hello\"") {
