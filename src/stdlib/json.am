@@ -649,11 +649,27 @@ public class Json {
             return "false"
         }
         if (k == JsonKind.Int)    { return String_FromInt(v.AsInt()) }
-        if (k == JsonKind.Float)  { return String_FromFloat(v.AsFloat()) }
+        if (k == JsonKind.Float)  { return Json.EncodeFloat(v.AsFloat()) }
         if (k == JsonKind.String) { return "\"" + Json.EscapeString(v.AsString()) + "\"" }
         if (k == JsonKind.Array)  { return Json.EncodeArray(v) }
         if (k == JsonKind.Object) { return Json.EncodeObject(v) }
         return "null"
+    }
+
+    // A float as the shortest text that reads back as the same double
+    // (15 to 17 significant digits), as JavaScript and Python write it.
+    // String_FromFloat ("%g") kept 6 digits : 3.141592653589793 became
+    // 3.14159 and 1234567.5 became 1.23457e+06 once encoded. Values with
+    // 6 digits or fewer are written as before (0.1, 253.1, 6, 1e+21).
+    public static string EncodeFloat(float x) {
+        var s: string = ""
+        @c {
+            char* b = (char*) GC_MALLOC_ATOMIC(40);
+            if (x != x) { snprintf(b, 40, "%g", x); }
+            else { for (int p = 15; p <= 17; p++) { snprintf(b, 40, "%.*g", p, x); if (strtod(b, NULL) == x) break; } }
+            s = (code_string) b;
+        }
+        return s
     }
 
     private static string EncodeArray(JsonValue v) {

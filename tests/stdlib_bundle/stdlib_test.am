@@ -340,7 +340,7 @@ class Program {
         g_collections.Add(new StdlibCase("Collections: Set.Remove", "after remove: 1"))
         Program.RunGroup("./tests/samples/stdlib_collections.am", "", "collections", g_collections)
 
-        // ── json (24 cases) ──
+        // ── json (25 cases) ──
         let g_json: List<StdlibCase> = new List<StdlibCase>()
         g_json.Add(new StdlibCase("Json: parse null", "[PASS] parse null"))
         g_json.Add(new StdlibCase("Json: parse true", "[PASS] parse true"))
@@ -362,6 +362,7 @@ class Program {
         g_json.Add(new StdlibCase("Json: encode null", "[PASS] encode null"))
         g_json.Add(new StdlibCase("Json: encode bool", "[PASS] encode bool"))
         g_json.Add(new StdlibCase("Json: encode int", "[PASS] encode int"))
+        g_json.Add(new StdlibCase("Json: encode float", "[PASS] encode float"))
         g_json.Add(new StdlibCase("Json: encode string", "[PASS] encode string"))
         g_json.Add(new StdlibCase("Json: encode escape", "[PASS] encode escape"))
         g_json.Add(new StdlibCase("Json: round-trip nested", "[PASS] round-trip nested"))

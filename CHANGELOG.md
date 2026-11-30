@@ -7,6 +7,30 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.8.95] — 2026-11-30
+
+JSON floats keep every digit ; the Windows build moves to MSYS2 UCRT64.
+
+### Fixed
+- json : `Json.Encode` écrivait un flottant avec `String_FromFloat` (`%g`),
+  6 chiffres significatifs : 3.141592653589793 devenait 3.14159 et
+  1234567.5 devenait 1.23457e+06. Une valeur passée par un workflow Pollen
+  ou par toute API JSON perdait ses derniers chiffres (un réel d'automate à
+  7 chiffres en perdait un). Il écrit maintenant le texte le plus court qui
+  se relit au même double (15 à 17 chiffres), comme JavaScript et Python ;
+  une valeur de 6 chiffres ou moins s'écrit comme avant (0.1, 253.1, 6,
+  1e+21). `Json.EncodeFloat` est public. Test « encode float ». Suite
+  complète : 657 PASS / 0 FAIL / 5 SKIP.
+
+### Build
+- Windows : la CI et la release se construisent sur MSYS2 **UCRT64**.
+  MSYS2 ne construit plus `gc` pour MINGW64 (`target not found:
+  mingw-w64-x86_64-gc`) : chaque job Windows échouait avant de compiler.
+  `amc.exe` et ses DLL (`libgc-1.dll`, `libwinpthread-1.dll`) utilisent
+  maintenant le même runtime C (UCRT) que le gcc winlibs embarqué par
+  l'installeur. Release vérifiée par un lancement manuel (Windows et son
+  installeur compris).
+
 ## [v0.8.94] — 2026-11-23
 
 ### Fixed
