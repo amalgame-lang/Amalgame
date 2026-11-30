@@ -67,6 +67,17 @@ installer works again.
 
 ## [Unreleased]
 
+### Fixed
+- json : `Json.Encode` écrivait un flottant avec `String_FromFloat` (`%g`),
+  6 chiffres significatifs : 3.141592653589793 devenait 3.14159 et
+  1234567.5 devenait 1.23457e+06. Une valeur passée par un workflow Pollen
+  ou par toute API JSON perdait ses derniers chiffres (un réel d'automate à
+  7 chiffres en perdait un). Il écrit maintenant le texte le plus court qui
+  se relit au même double (15 à 17 chiffres), comme JavaScript et Python ;
+  une valeur de 6 chiffres ou moins s'écrit comme avant (0.1, 253.1, 6,
+  1e+21). `Json.EncodeFloat` est public. Test « encode float ». Suite
+  complète : 657 PASS / 0 FAIL / 5 SKIP.
+
 ## [v0.8.91] — 2026-11-21
 
 Compatible with gcc 14 and 15 (Ubuntu 26.04, the new `ubuntu-latest` of
