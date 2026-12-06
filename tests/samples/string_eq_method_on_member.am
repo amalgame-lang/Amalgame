@@ -1,0 +1,105 @@
+namespace Demo
+
+// Regression test: `==` / `!=` on the string returned by a method
+// called on a field (amc v0.8.95 and earlier).
+//
+// `this.B.Name(i) == s` and `this.B.Item(i).Name == s` lowered to a
+// raw C `==` (pointer comparison) instead of `code_string_equals`,
+// so two equal strings built separately compared as different.
+//
+// Why: InferTypeFromExpr's CALL arm looked up a method's return type
+// when the receiver was `this`, a local, a call or a `new`, but not a
+// field access (MEMBER). The call inferred to "", and the `==`
+// lowering fell back to pointer compare.
+//
+// Fix: a MEMBER receiver is typed through the MEMBER arm, then the
+// method is looked up on that class.
+//
+// Each side is built at run time (`prefix + "x"`), so a pointer
+// compare can never match by C string-literal coalescing.
+
+public class Item {
+    public Name: string
+
+    public Item(n: string) {
+        this.Name = n
+    }
+}
+
+public class Catalog {
+    public Prefix: string
+    public Inner: Catalog
+
+    public Catalog(p: string) {
+        this.Prefix = p
+        this.Inner = null
+    }
+
+    public string Name(i: int) {
+        return this.Prefix + "x"
+    }
+
+    public Item Item(i: int) {
+        return new Item(this.Prefix + "x")
+    }
+}
+
+public class Probe {
+    public Name: string
+
+    public Probe(n: string) {
+        this.Name = n
+    }
+}
+
+public class Checker {
+    public B: Catalog
+
+    public Checker(b: Catalog) {
+        this.B = b
+    }
+
+    public void Report(ok: bool, what: string) {
+        if (ok) {
+            Console.WriteLine("[PASS] " + what)
+        } else {
+            Console.WriteLine("[FAIL] " + what + ": compared as different")
+        }
+    }
+
+    public void Run(p: Probe, other: string) {
+        let want: string = p.Name
+
+        // 1) this.Field.Method() == field of a parameter
+        this.Report(this.B.Name(1) == p.Name, "string_eq_member — this.B.Name() == p.Name")
+
+        // 2) this.Field.Method() == local
+        this.Report(this.B.Name(1) == want, "string_eq_member — this.B.Name() == local")
+
+        // 3) this.Field.Method().Field == field of a parameter
+        this.Report(this.B.Item(1).Name == p.Name, "string_eq_member — this.B.Item().Name == p.Name")
+
+        // 4) != mirror: equal strings are not different
+        this.Report(!(this.B.Name(1) != want), "string_eq_member — this.B.Name() != local")
+
+        // 5) different strings still compare as different
+        this.Report(!(this.B.Name(1) == other), "string_eq_member — this.B.Name() == other (different)")
+
+        // 6) this.Field.Field.Method() == local
+        this.Report(this.B.Inner.Name(1) == want, "string_eq_member — this.B.Inner.Name() == local")
+
+        // 7) local.Field.Method() == local
+        let c: Checker = this
+        this.Report(c.B.Name(1) == want, "string_eq_member — local.B.Name() == local")
+    }
+}
+
+public class Program {
+    public static void Main() {
+        let b: Catalog = new Catalog("a")
+        b.Inner = new Catalog("a")
+        let k: Checker = new Checker(b)
+        let pre: string = "a"
+        k.Run(new Probe(pre + "x"), pre + "y")
+    }
+}

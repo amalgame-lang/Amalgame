@@ -91,6 +91,19 @@ installer works again.
 
 ## [Unreleased]
 
+### Fixed
+- cgen : `==` et `!=` comparaient par adresse le texte rendu par une
+  méthode appelée sur un champ. `this.B.Nom(i) == s`,
+  `this.B.Element(i).Nom == s` ou `obj.Champ.Nom() == s` sortaient en `==`
+  du C au lieu de `code_string_equals` : deux textes égaux construits à part
+  étaient « différents », sans erreur ni avertissement. Le type de retour
+  d'un appel n'était cherché que si le receveur était `this`, une variable
+  locale, un appel ou un `new` ; un champ est maintenant typé lui aussi,
+  puis la méthode est cherchée sur sa classe. Une variable déclarée sans
+  type depuis un tel appel prend aussi son vrai type au lieu de `void*`
+  (deux cas dans amc lui-même). Test `string_eq_method_on_member` (6 cas
+  sur 7 échouaient avant). Suite complète : 651 PASS / 0 FAIL / 8 SKIP.
+
 ## [v0.8.91] — 2026-11-21
 
 Compatible with gcc 14 and 15 (Ubuntu 26.04, the new `ubuntu-latest` of

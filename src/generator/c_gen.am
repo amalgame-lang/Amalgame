@@ -1624,6 +1624,22 @@ public class CGen {
                                 if (String_Length(retTC) > 0) { return retTC }
                             }
                         }
+                        // <member>.Method() — receiver is a field access:
+                        // `this.B.Name()`, `obj.Field.Name()`,
+                        // `call().Field.Name()`. The MEMBER arm above gives
+                        // the field's class; look up `Method` on it. Without
+                        // this the call inferred to "", so
+                        // `this.B.Name() == s` and `this.B.Get(i).Name == s`
+                        // lowered to a pointer compare instead of
+                        // code_string_equals.
+                        if (llk2 == NodeKind.MEMBER) {
+                            let recvTM    = this.InferTypeFromExpr(expr.Left.Left)
+                            let recvBareM = String_Replace(recvTM, "*", "")
+                            if (String_Length(recvBareM) > 0) {
+                                let retTM = this.MethodRetGet(recvBareM, mname2)
+                                if (String_Length(retTM) > 0) { return retTM }
+                            }
+                        }
                         // new ClassName(...).Method() — receiver is a NEW_EXPR.
                         // Reuse the NEW_EXPR inference (top of this function)
                         // to get the freshly-built instance's type, then look
