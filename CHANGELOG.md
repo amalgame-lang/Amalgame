@@ -7,6 +7,23 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.8.96] — 2026-12-07
+
+`==` and `!=` compare the text returned by a method called on a field, not its address.
+
+### Fixed
+- cgen : `==` et `!=` comparaient par adresse le texte rendu par une
+  méthode appelée sur un champ. `this.B.Nom(i) == s`,
+  `this.B.Element(i).Nom == s` ou `obj.Champ.Nom() == s` sortaient en `==`
+  du C au lieu de `code_string_equals` : deux textes égaux construits à part
+  étaient « différents », sans erreur ni avertissement. Le type de retour
+  d'un appel n'était cherché que si le receveur était `this`, une variable
+  locale, un appel ou un `new` ; un champ est maintenant typé lui aussi,
+  puis la méthode est cherchée sur sa classe. Une variable déclarée sans
+  type depuis un tel appel prend aussi son vrai type au lieu de `void*`
+  (deux cas dans amc lui-même). Test `string_eq_method_on_member` (6 cas
+  sur 7 échouaient avant). Suite complète : 651 PASS / 0 FAIL / 8 SKIP.
+
 ## [v0.8.95] — 2026-11-30
 
 JSON floats keep every digit ; the Windows build moves to MSYS2 UCRT64.
@@ -90,19 +107,6 @@ installer works again.
 - Commandes d'installation en `| bash` au lieu de `| sh`.
 
 ## [Unreleased]
-
-### Fixed
-- cgen : `==` et `!=` comparaient par adresse le texte rendu par une
-  méthode appelée sur un champ. `this.B.Nom(i) == s`,
-  `this.B.Element(i).Nom == s` ou `obj.Champ.Nom() == s` sortaient en `==`
-  du C au lieu de `code_string_equals` : deux textes égaux construits à part
-  étaient « différents », sans erreur ni avertissement. Le type de retour
-  d'un appel n'était cherché que si le receveur était `this`, une variable
-  locale, un appel ou un `new` ; un champ est maintenant typé lui aussi,
-  puis la méthode est cherchée sur sa classe. Une variable déclarée sans
-  type depuis un tel appel prend aussi son vrai type au lieu de `void*`
-  (deux cas dans amc lui-même). Test `string_eq_method_on_member` (6 cas
-  sur 7 échouaient avant). Suite complète : 651 PASS / 0 FAIL / 8 SKIP.
 
 ## [v0.8.91] — 2026-11-21
 
@@ -5775,3 +5779,5 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.8.92]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.92
 [v0.8.93]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.93
 [v0.8.94]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.94
+[v0.8.95]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.95
+[v0.8.96]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.96
