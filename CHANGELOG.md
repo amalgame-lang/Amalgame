@@ -108,6 +108,13 @@ installer works again.
 
 ## [Unreleased]
 
+### Removed
+- CI : workflow `auto-close-external-prs.yml` retiré. GitHub bloque
+  `pull_request_target` par défaut dans les dépôts publics depuis le
+  2026-12-02 : le workflow échouait au démarrage (`startup_failure`) à
+  chaque PR. L'ouverture des PR est réservée aux collaborateurs par le
+  réglage du dépôt, ce qui le rend inutile.
+
 ## [v0.8.91] — 2026-11-21
 
 Compatible with gcc 14 and 15 (Ubuntu 26.04, the new `ubuntu-latest` of
