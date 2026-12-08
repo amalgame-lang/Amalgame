@@ -147,6 +147,44 @@ static inline void Console_Flush(void) {
  * src/stdlib/math.am (post-v0.7.5), the macros are gone — callers
  * use Math.PI() / Math.MaxF() etc. as qualified method calls. */
 
+/* ── Values in void* slots (lists, maps, closures, channels) ──
+   cgen stores a value in a void* slot with AMALGAME_BOX(x) and reads a
+   float back with amalgame_unbox_double(p). Integers, booleans and
+   pointers go through intptr_t, as before. A double keeps its bits:
+   through intptr_t it lost its decimals (1.5 came back as 1). Where a
+   double does not fit in a pointer, it is boxed in a cell from
+   code_alloc. The value is evaluated once. */
+static inline void* amalgame_box_word(intptr_t v) { return (void*) v; }
+
+static inline void* amalgame_box_double(double d) {
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    void* p;
+    memcpy(&p, &d, sizeof d);
+    return p;
+#else
+    double* c = (double*) code_alloc(sizeof(double));
+    *c = d;
+    return (void*) c;
+#endif
+}
+
+static inline double amalgame_unbox_double(void* p) {
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    double d;
+    memcpy(&d, &p, sizeof d);
+    return d;
+#else
+    return p ? *(double*) p : 0.0;
+#endif
+}
+
+static inline i64 amalgame_unbox_i64(void* p) { return (i64)(intptr_t) p; }
+
+#define AMALGAME_BOX(x) ({ __auto_type __amb = (x); \
+    _Generic(__amb, double: amalgame_box_double, float: amalgame_box_double, \
+             default: amalgame_box_word) \
+        (_Generic(__amb, double: __amb, float: __amb, default: (intptr_t) __amb)); })
+
 /* List generique */
 typedef struct {
     void** data;

@@ -7,6 +7,36 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.8.97] — 2026-12-08
+
+A `float` stored in a list or a map, or passed through a closure, keeps its decimals.
+
+### Fixed
+- cgen : un `float` rangé dans une liste, une table ou passé par une
+  closure perdait ses décimales. `List<float>.Add(1.5)` sortait en
+  `AmalgameList_add(l, (void*)(intptr_t)(1.5))` : le double était converti
+  en entier pour tenir dans la case `void*`, et 1.5 revenait en 1, 2.25 en
+  2, -0.125 en 0. Même chose pour les valeurs d'une `Map<K, float>`, les
+  arguments et les retours d'une `Closure<float, ...>`, `Filter`, `Map`,
+  `Any`, `Reduce` et `for v in` sur une `List<float>` ; `m.Get(k)` sur une
+  `Map<K, float>` ne compilait pas. Les valeurs passent maintenant par
+  `AMALGAME_BOX` (`runtime/_runtime.h` et `runtime/embedded/_runtime.h`) :
+  un double garde ses bits, les entiers, booléens et pointeurs passent par
+  `intptr_t` comme avant ; une case `float` se relit avec
+  `amalgame_unbox_double`. Sur une cible 32 bits, où un double ne tient pas
+  dans un pointeur, il est rangé dans une case de `code_alloc`. Un entier
+  écrit dans une case déclarée `float` (`xs.Add(1)`, `[1, 2.5]`, `f(1)` sur
+  une `Closure<float, ...>`, `m.Set(k, 1)`) est converti en double avant.
+  Test `float_in_void_slots` (17 cas, 9 échouaient avant et la partie
+  `Map` ne compilait pas). Suite complète : 668 PASS / 0 FAIL / 8 SKIP.
+
+### Removed
+- CI : workflow `auto-close-external-prs.yml` retiré. GitHub bloque
+  `pull_request_target` par défaut dans les dépôts publics depuis le
+  2026-12-02 : le workflow échouait au démarrage (`startup_failure`) à
+  chaque PR. L'ouverture des PR est réservée aux collaborateurs par le
+  réglage du dépôt, ce qui le rend inutile.
+
 ## [v0.8.96] — 2026-12-07
 
 `==` and `!=` compare the text returned by a method called on a field, not its address.
@@ -5781,3 +5811,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.8.94]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.94
 [v0.8.95]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.95
 [v0.8.96]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.96
+[v0.8.97]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.97
