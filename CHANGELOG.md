@@ -108,6 +108,25 @@ installer works again.
 
 ## [Unreleased]
 
+### Fixed
+- cgen : un `float` rangé dans une liste, une table ou passé par une
+  closure perdait ses décimales. `List<float>.Add(1.5)` sortait en
+  `AmalgameList_add(l, (void*)(intptr_t)(1.5))` : le double était converti
+  en entier pour tenir dans la case `void*`, et 1.5 revenait en 1, 2.25 en
+  2, -0.125 en 0. Même chose pour les valeurs d'une `Map<K, float>`, les
+  arguments et les retours d'une `Closure<float, ...>`, `Filter`, `Map`,
+  `Any`, `Reduce` et `for v in` sur une `List<float>` ; `m.Get(k)` sur une
+  `Map<K, float>` ne compilait pas. Les valeurs passent maintenant par
+  `AMALGAME_BOX` (`runtime/_runtime.h` et `runtime/embedded/_runtime.h`) :
+  un double garde ses bits, les entiers, booléens et pointeurs passent par
+  `intptr_t` comme avant ; une case `float` se relit avec
+  `amalgame_unbox_double`. Sur une cible 32 bits, où un double ne tient pas
+  dans un pointeur, il est rangé dans une case de `code_alloc`. Un entier
+  écrit dans une case déclarée `float` (`xs.Add(1)`, `[1, 2.5]`, `f(1)` sur
+  une `Closure<float, ...>`, `m.Set(k, 1)`) est converti en double avant.
+  Test `float_in_void_slots` (17 cas, 9 échouaient avant et la partie
+  `Map` ne compilait pas). Suite complète : 668 PASS / 0 FAIL / 8 SKIP.
+
 ### Removed
 - CI : workflow `auto-close-external-prs.yml` retiré. GitHub bloque
   `pull_request_target` par défaut dans les dépôts publics depuis le

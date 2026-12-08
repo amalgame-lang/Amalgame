@@ -1,0 +1,139 @@
+namespace Demo
+
+// Regression test: a `float` stored in a list, a map or passed through
+// a closure lost its decimals (amc v0.8.96 and earlier).
+//
+// `List<float>.Add(1.5)` lowered to `AmalgameList_add(l,
+// (void*)(intptr_t)(1.5))`: the double was converted to an integer to
+// fit the void* slot, so 1.5 came back as 1, 2.25 as 2 and -0.125 as 0.
+// Same for Map<K, float> values, Closure<float, ...> arguments and
+// returns, and the higher-order list methods.
+//
+// Fix: values go through AMALGAME_BOX (runtime/_runtime.h), which keeps
+// the bits of a double and boxes integers, booleans and pointers
+// through intptr_t as before; a float slot is read back with
+// amalgame_unbox_double. An integer written into a slot declared float
+// (`xs.Add(1)` on a List<float>, `[1, 2.5]`, `f(1)` on a
+// Closure<float, ...>) is converted to double first.
+//
+// The values are exact in binary (1.5, 2.25, -0.125, 3.75), so the
+// checks compare with `==`.
+
+public class Adder {
+    public F: Closure<float, float, float>
+
+    public Adder(f: Closure<float, float, float>) {
+        this.F = f
+    }
+
+    public float Apply(a: float, b: float) {
+        return this.F(a, b)
+    }
+
+    public float ApplyInt() {
+        return this.F(1, 2)
+    }
+}
+
+public class Program {
+    public static void Report(ok: bool, what: string, got: string) {
+        if (ok) {
+            Console.WriteLine("[PASS] float_in_void_slots — " + what)
+        } else {
+            Console.WriteLine("[FAIL] float_in_void_slots — " + what + ": got " + got)
+        }
+    }
+
+    public static void Main() {
+        // 1) List<float>: Add, Get
+        let xs = new List<float>()
+        xs.Add(1.5)
+        let x: float = 2.25
+        xs.Add(x)
+        xs.Add(-0.125)
+        let a: float = xs.Get(0)
+        let b: float = xs.Get(1)
+        let c: float = xs.Get(2)
+        Program.Report(a == 1.5 && b == 2.25 && c == -0.125, "List<float> Add/Get", a.ToString() + " " + b.ToString() + " " + c.ToString())
+
+        // 2) Set
+        xs.Set(0, 3.75)
+        let a2: float = xs.Get(0)
+        Program.Report(a2 == 3.75, "List<float> Set", a2.ToString())
+
+        // 3) an integer added to a List<float> reads back as a float
+        xs.Add(1)
+        let d: float = xs.Get(3)
+        Program.Report(d == 1.0, "List<float> Add(int)", d.ToString())
+
+        // 4) for-in over a List<float>
+        var sum: float = 0.0
+        for v in xs {
+            sum = sum + v
+        }
+        Program.Report(sum == 6.875, "for v in List<float>", sum.ToString())
+
+        // 5) list literal, declared List<float>, with integers
+        let ys: List<float> = [1, 2.5, -0.125]
+        let y0: float = ys.Get(0)
+        let y1: float = ys.Get(1)
+        let y2: float = ys.Get(2)
+        Program.Report(y0 == 1.0 && y1 == 2.5 && y2 == -0.125, "List<float> literal [1, 2.5, -0.125]", y0.ToString() + " " + y1.ToString() + " " + y2.ToString())
+
+        // 6) Remove
+        let removed: bool = ys.Remove(2.5)
+        Program.Report(removed && ys.Count() == 2, "List<float> Remove(2.5)", ys.Count().ToString())
+
+        // 7) higher-order methods
+        let big: List<float> = xs.Filter(v => v > 1.25)
+        Program.Report(big.Count() == 2, "List<float> Filter(v > 1.25)", big.Count().ToString())
+        let halves: List<float> = xs.Map(v => v / 2.0)
+        let h0: float = halves.Get(0)
+        Program.Report(h0 == 1.875, "List<float> Map(v / 2.0)", h0.ToString())
+        let anyNeg: bool = xs.Any(v => v < 0.0)
+        Program.Report(anyNeg, "List<float> Any(v < 0.0)", "false")
+        let total: float = xs.Reduce(0.0, (acc, v) => acc + v)
+        Program.Report(total == 6.875, "List<float> Reduce(0.0, acc + v)", total.ToString())
+
+        // 8) typed local closure
+        let twice: Closure<float, float> = v => v * 2.0
+        let t1: float = twice(1.25)
+        let t2: float = twice(3)
+        Program.Report(t1 == 2.5 && t2 == 6.0, "Closure<float, float> local", t1.ToString() + " " + t2.ToString())
+
+        // 9) typed closure field
+        let add: Closure<float, float, float> = (p, q) => p + q
+        let adder: Adder = new Adder(add)
+        let s1: float = adder.Apply(1.5, 2.25)
+        let s2: float = adder.ApplyInt()
+        Program.Report(s1 == 3.75 && s2 == 3.0, "Closure<float, float, float> field", s1.ToString() + " " + s2.ToString())
+
+        // 10) Map<string, float>
+        let m = new Map<string, float>()
+        m.Set("a", 1.5)
+        m.Set("b", 2)
+        let ma: float = m.Get("a")
+        let mb: float = m.Get("b")
+        Program.Report(ma == 1.5 && mb == 2.0, "Map<string, float> Set/Get", ma.ToString() + " " + mb.ToString())
+
+        // 11) other element types are unchanged
+        let ns = new List<int>()
+        ns.Add(-7)
+        ns.Add(9007199254740993)
+        let n0: int = ns.Get(0)
+        let n1: int = ns.Get(1)
+        Program.Report(n0 == -7 && n1 == 9007199254740993, "List<int> unchanged", n0.ToString() + " " + n1.ToString())
+        let ss = new List<string>()
+        ss.Add("abc")
+        Program.Report(ss.Get(0) == "abc", "List<string> unchanged", ss.Get(0))
+        let bs = new List<bool>()
+        bs.Add(true)
+        bs.Add(false)
+        let b0: bool = bs.Get(0)
+        let b1: bool = bs.Get(1)
+        Program.Report(b0 && !b1, "List<bool> unchanged", "")
+        let triple: Closure<int, int> = k => k * 3
+        let k3: int = triple(-5)
+        Program.Report(k3 == -15, "Closure<int, int> unchanged", k3.ToString())
+    }
+}

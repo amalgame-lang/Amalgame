@@ -121,6 +121,43 @@ static inline void amc_arena_pop_mark(void) {
 static inline void amc_persist_begin(void) { amc_alloc_persistent++; }
 static inline void amc_persist_end(void) { amc_alloc_persistent--; }
 
+/* ── Values in void* slots (same surface as runtime/_runtime.h) ─────────────
+ * AMALGAME_BOX(x) stores a value in a void* slot, amalgame_unbox_double(p)
+ * reads a float back. Integers, booleans and pointers go through intptr_t. A
+ * double does not fit in a 32-bit pointer: it is boxed in an 8-byte cell from
+ * code_alloc, so it follows the active region like the list that holds it.
+ */
+static inline void* amalgame_box_word(intptr_t v) { return (void*) v; }
+
+static inline void* amalgame_box_double(double d) {
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    void* p;
+    amc_memcpy(&p, &d, sizeof d);
+    return p;
+#else
+    double* c = (double*) code_alloc(sizeof(double));
+    *c = d;
+    return (void*) c;
+#endif
+}
+
+static inline double amalgame_unbox_double(void* p) {
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    double d;
+    amc_memcpy(&d, &p, sizeof d);
+    return d;
+#else
+    return p ? *(double*) p : 0.0;
+#endif
+}
+
+static inline i64 amalgame_unbox_i64(void* p) { return (i64)(intptr_t) p; }
+
+#define AMALGAME_BOX(x) ({ __auto_type __amb = (x); \
+    _Generic(__amb, double: amalgame_box_double, float: amalgame_box_double, \
+             default: amalgame_box_word) \
+        (_Generic(__amb, double: __amb, float: __amb, default: (intptr_t) __amb)); })
+
 /* ── List<T> on the arena ────────────────────────────────────────────────────
  * Same ABI as the hosted AmalgameList (runtime/_runtime.h) so the cgen emits
  * identical New/Add/Get/Set/Count calls on both targets. Backing memory comes
