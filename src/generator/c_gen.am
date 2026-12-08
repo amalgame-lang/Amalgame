@@ -76,6 +76,12 @@ public class CGen {
     // Current class being emitted (for this.Field list element type lookup)
     private CurrentClass:   string
     private CurrentRetType: string
+    // Declared C return type of the lambda whose body is being emitted
+    // ("" when unknown): its `return` boxes for that type.
+    private CurrentLambdaRetC: string
+    // Declared element C type of the list literal about to be emitted
+    // (`let xs: List<float> = [1, 2]`), read once by EmitListLiteral.
+    private ListLitElemC: string
     // Field types: two parallel lists — "ClassName.FieldName" → C type
     private FieldNames:     List<string>
     private FieldCTypes:    List<string>
@@ -250,6 +256,8 @@ public class CGen {
         this.LocalTypeCType = new List<string>()
         this.CurrentClass   = ""
         this.CurrentRetType = ""
+        this.CurrentLambdaRetC = ""
+        this.ListLitElemC = ""
         this.FieldNames     = new List<string>()
         this.FieldCTypes    = new List<string>()
         this.ListElemNames  = new List<string>()
@@ -680,6 +688,7 @@ public class CGen {
     // Phase C — emit the fn body. The id (lam.Str2) was set in Phase A.
     private void EmitOneLambdaBody(AstNode lam) {
         let idStr   = lam.Str2
+        let lamRetC: string = this.ListElemGet("__lambda_ret__", idStr)
         let envName = "LamEnv_" + idStr
         let fnName  = "lam_" + idStr + "_fn"
         let cn: int = lam.Args.Count()
@@ -745,13 +754,16 @@ public class CGen {
         // there in case the block falls through without returning.
         if (lam.Body != null) {
             let prevInLam = this.InLambdaBody
+            let prevLamRet: string = this.CurrentLambdaRetC
             this.InLambdaBody = true
+            this.CurrentLambdaRetC = lamRetC
             this.EmitBlock(lam.Body)
             this.InLambdaBody = prevInLam
-            this.Out.EmitLine("return " + this.BoxAsVoid("0") + ";")
+            this.CurrentLambdaRetC = prevLamRet
+            this.Out.EmitLine("return " + this.BoxAsVoidFor(lamRetC, "0") + ";")
         } else if (lam.Left != null) {
             let bodyStr = this.EmitExprStr(lam.Left)
-            this.Out.EmitLine("return " + this.BoxAsVoid(bodyStr) + ";")
+            this.Out.EmitLine("return " + this.BoxAsVoidFor(lamRetC, bodyStr) + ";")
         } else {
             this.Out.EmitLine("return " + this.BoxAsVoid("0") + ";")
         }
@@ -939,6 +951,7 @@ public class CGen {
             if (cpc >= 1) {
                 let cret = String_Trim(cparts.Get(cpc - 1))
                 if (String_Length(cret) > 0) { this.ListElemSet("__closure_ret__", varName, this.TypeToC(cret)) }
+                this.RecordClosureArgs("__local_closure__", varName, cparts)
             }
             return
         }
@@ -2419,6 +2432,7 @@ public class CGen {
                         if (cpc >= 1) {
                             let crawRet: string = String_Trim(cparts.Get(cpc - 1))
                             this.ListElemSet(mangled + "__closure_ret__", m.Name, this.TypeToC(crawRet))
+                            this.RecordClosureArgs(mangled, m.Name, cparts)
                         }
                     }
                 }
@@ -3212,6 +3226,7 @@ public class CGen {
                     if (cpc >= 1) {
                         let crawRet = String_Trim(cparts.Get(cpc - 1))
                         this.ListElemSet(name + "__closure_ret__", m.Name, this.TypeToC(crawRet))
+                        this.RecordClosureArgs(name, m.Name, cparts)
                     }
                 }
             }
@@ -3760,7 +3775,7 @@ public class CGen {
     // Box a value as the i64 expected by ChannelSend. Pointers and
     // scalars both round-trip through intptr_t.
     private string BoxAsVoidI64(string expr) {
-        return "(i64)(intptr_t)(" + expr + ")"
+        return "(i64)(intptr_t)AMALGAME_BOX(" + expr + ")"
     }
 
     // Recover the awaited result type R for `await <operand>`.
@@ -4289,6 +4304,10 @@ public class CGen {
                     if (pc >= 1) {
                         // Last entry is the return type.
                         typedRet = String_Trim(parts.Get(pc - 1))
+                        this.RecordClosureArgs("__local_closure__", stmt.Name, parts)
+                        if (String_Length(typedRet) > 0) {
+                            this.ListElemSet("__lambda_ret__", id, this.TypeToC(typedRet))
+                        }
                         // All preceding entries are arg types — patch
                         // the lambda's params in order (only when the
                         // param has no annotation already, so the user
@@ -4444,7 +4463,11 @@ public class CGen {
                 }
             }
             // Emit the declaration — for void* from List.Get(), emit a typed cast
+            if (String_StartsWith(stmt.Str, "List<") && String_EndsWith(stmt.Str, ">")) {
+                this.ListLitElemC = this.TypeToC(String_Trim(String_Substring(stmt.Str, 5, String_Length(stmt.Str) - 6)))
+            }
             let rhs = this.EmitExprStr(stmt.Left)
+            this.ListLitElemC = ""
             var decl = t + " " + stmt.Name + " = " + rhs + ";"
             // If inferred void* but we have a typed cast available, upgrade the variable type
             if (t == "void*") {
@@ -4469,7 +4492,7 @@ public class CGen {
             if (stmt.Left == null) {
                 if (this.InLambdaBody) {
                     // Bare `return` inside a lambda body — yield boxed 0.
-                    this.Out.EmitLine("return " + this.BoxAsVoid("0") + ";")
+                    this.Out.EmitLine("return " + this.BoxAsVoidFor(this.CurrentLambdaRetC, "0") + ";")
                 } else {
                     this.Out.EmitLine("return;")
                 }
@@ -4479,8 +4502,9 @@ public class CGen {
                     this.Out.EmitLine("return;")
                 } else if (this.InLambdaBody) {
                     // Lambda body's enclosing fn returns void*; box the
-                    // expression via intptr_t so call sites can unbox.
-                    this.Out.EmitLine("return " + this.BoxAsVoid(retExpr) + ";")
+                    // expression (for the lambda's declared return type
+                    // when known) so call sites can unbox.
+                    this.Out.EmitLine("return " + this.BoxAsVoidFor(this.CurrentLambdaRetC, retExpr) + ";")
                 } else if (String_StartsWith(retExpr, "{") && String_Length(this.CurrentRetType) > 0) {
                     // Tuple literal {a,b,...} — cast with current return type.
                     this.Out.EmitLine("return (" + this.CurrentRetType + ")" + retExpr + ";")
@@ -4932,14 +4956,14 @@ public class CGen {
                             if (String_Length(retC) == 0) { retC = "i64" }
                             if (argc == 1) {
                                 let arg0 = this.EmitExprStr(expr.Args.Get(0))
-                                let callC = "AmalgameClosure_call1(" + calleeName + ", " + this.BoxAsVoid(arg0) + ")"
+                                let callC = "AmalgameClosure_call1(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC(recvCls, mem.Name, 0), arg0) + ")"
                                 if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
                                 return this.UnboxScalar(retC, callC)
                             }
                             if (argc == 2) {
                                 let arg0 = this.EmitExprStr(expr.Args.Get(0))
                                 let arg1 = this.EmitExprStr(expr.Args.Get(1))
-                                let callC = "AmalgameClosure_call2(" + calleeName + ", " + this.BoxAsVoid(arg0) + ", " + this.BoxAsVoid(arg1) + ")"
+                                let callC = "AmalgameClosure_call2(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC(recvCls, mem.Name, 0), arg0) + ", " + this.BoxAsVoidFor(this.ClosureArgC(recvCls, mem.Name, 1), arg1) + ")"
                                 if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
                                 return this.UnboxScalar(retC, callC)
                             }
@@ -4947,7 +4971,7 @@ public class CGen {
                                 let arg0 = this.EmitExprStr(expr.Args.Get(0))
                                 let arg1 = this.EmitExprStr(expr.Args.Get(1))
                                 let arg2 = this.EmitExprStr(expr.Args.Get(2))
-                                let callC = "AmalgameClosure_call3(" + calleeName + ", " + this.BoxAsVoid(arg0) + ", " + this.BoxAsVoid(arg1) + ", " + this.BoxAsVoid(arg2) + ")"
+                                let callC = "AmalgameClosure_call3(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC(recvCls, mem.Name, 0), arg0) + ", " + this.BoxAsVoidFor(this.ClosureArgC(recvCls, mem.Name, 1), arg1) + ", " + this.BoxAsVoidFor(this.ClosureArgC(recvCls, mem.Name, 2), arg2) + ")"
                                 if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
                                 return this.UnboxScalar(retC, callC)
                             }
@@ -4979,14 +5003,14 @@ public class CGen {
                     if (String_Length(retC) == 0) { retC = "i64" }
                     if (argc == 1) {
                         let arg0 = this.EmitExprStr(expr.Args.Get(0))
-                        let callC = "AmalgameClosure_call1(" + calleeName + ", " + this.BoxAsVoid(arg0) + ")"
+                        let callC = "AmalgameClosure_call1(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC("__local_closure__", calleeName, 0), arg0) + ")"
                         if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
                         return this.UnboxScalar(retC, callC)
                     }
                     if (argc == 2) {
                         let arg0 = this.EmitExprStr(expr.Args.Get(0))
                         let arg1 = this.EmitExprStr(expr.Args.Get(1))
-                        let callC = "AmalgameClosure_call2(" + calleeName + ", " + this.BoxAsVoid(arg0) + ", " + this.BoxAsVoid(arg1) + ")"
+                        let callC = "AmalgameClosure_call2(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC("__local_closure__", calleeName, 0), arg0) + ", " + this.BoxAsVoidFor(this.ClosureArgC("__local_closure__", calleeName, 1), arg1) + ")"
                         if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
                         return this.UnboxScalar(retC, callC)
                     }
@@ -4994,7 +5018,7 @@ public class CGen {
                         let arg0 = this.EmitExprStr(expr.Args.Get(0))
                         let arg1 = this.EmitExprStr(expr.Args.Get(1))
                         let arg2 = this.EmitExprStr(expr.Args.Get(2))
-                        let callC = "AmalgameClosure_call3(" + calleeName + ", " + this.BoxAsVoid(arg0) + ", " + this.BoxAsVoid(arg1) + ", " + this.BoxAsVoid(arg2) + ")"
+                        let callC = "AmalgameClosure_call3(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC("__local_closure__", calleeName, 0), arg0) + ", " + this.BoxAsVoidFor(this.ClosureArgC("__local_closure__", calleeName, 1), arg1) + ", " + this.BoxAsVoidFor(this.ClosureArgC("__local_closure__", calleeName, 2), arg2) + ")"
                         if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
                         return this.UnboxScalar(retC, callC)
                     }
@@ -5250,6 +5274,15 @@ public class CGen {
     private string EmitListLiteral(AstNode n) {
         var s: string = "({ AmalgameList* __ll = AmalgameList_new(); "
         let nc: int = n.Children.Count()
+        // A list of floats (declared `List<float>`, or holding a float
+        // element): an integer element is converted to double before it
+        // is boxed, so `[1, 2.5]` reads back 1.0 and 2.5.
+        var litFloat: bool = this.IsFloatC(this.ListLitElemC)
+        this.ListLitElemC = ""
+        for fi in 0..nc {
+            let fc: AstNode = n.Children.Get(fi)
+            if (fc.Kind == NodeKind.LITERAL_FLOAT) { litFloat = true }
+        }
         for i in 0..nc {
             let child: AstNode = n.Children.Get(i)
             // Spread item `...expr` (v0.8.36+): the operand is an
@@ -5268,7 +5301,11 @@ public class CGen {
                 continue
             }
             let elem: string = this.EmitExprStr(child)
-            s = s + "AmalgameList_add(__ll, " + this.BoxAsVoid(elem) + "); "
+            if (litFloat && (child.Kind == NodeKind.LITERAL_INT || this.InferTypeFromExpr(child) == "i64")) {
+                s = s + "AmalgameList_add(__ll, " + this.BoxAsVoidFor("double", elem) + "); "
+            } else {
+                s = s + "AmalgameList_add(__ll, " + this.BoxAsVoid(elem) + "); "
+            }
         }
         s = s + "__ll; })"
         return s
@@ -5497,7 +5534,12 @@ public class CGen {
                 if (mname == "Set" && ac >= 2) {
                     let k2 = this.EmitExprStr(args.Get(0))
                     let v2 = this.EmitExprStr(args.Get(1))
-                    return "AmalgameMap_set(" + rxExpr + ", " + k2 + ", " + this.BoxAsVoid(v2) + ")"
+                    var setT = ""
+                    let setDot = String_IndexOf(rxElem, ".")
+                    if (setDot > 0) {
+                        setT = this.ListElemGet(String_Substring(rxElem, 0, setDot), String_Substring(rxElem, setDot + 1, String_Length(rxElem) - setDot - 1))
+                    }
+                    return "AmalgameMap_set(" + rxExpr + ", " + k2 + ", " + this.BoxAsVoidFor(setT, v2) + ")"
                 }
                 if (mname == "Has" && ac >= 1) {
                     let k2 = this.EmitExprStr(args.Get(0))
@@ -5522,6 +5564,9 @@ public class CGen {
                         castT = this.ListElemGet(nsPart, kPart)
                     }
                     if (String_Length(castT) == 0) { castT = "void*" }
+                    if (this.IsFloatC(castT)) {
+                        return this.UnboxScalar(castT, "AmalgameMap_get(" + rxExpr + ", " + k2 + ")")
+                    }
                     return "(" + castT + ")AmalgameMap_get(" + rxExpr + ", " + k2 + ")"
                 }
             }
@@ -5646,7 +5691,7 @@ public class CGen {
                 return "AmalgameList_add(" + listExpr + ", " + this.BoxIface(im, fat) + ")"
             }
             let arg0 = this.EmitExprStr(callExpr.Args.Get(0))
-            return "AmalgameList_add(" + listExpr + ", " + this.BoxAsVoid(arg0) + ")"
+            return "AmalgameList_add(" + listExpr + ", " + this.BoxAsVoidFor(elemA, arg0) + ")"
         }
         if (mname == "Set") {
             // List.Set(idx, value): replace the element at idx in place.
@@ -5661,7 +5706,7 @@ public class CGen {
                 return "AmalgameList_set(" + listExpr + ", " + idxArg + ", " + this.BoxIface(im, fat) + ")"
             }
             let valArg = this.EmitExprStr(callExpr.Args.Get(1))
-            return "AmalgameList_set(" + listExpr + ", " + idxArg + ", " + this.BoxAsVoid(valArg) + ")"
+            return "AmalgameList_set(" + listExpr + ", " + idxArg + ", " + this.BoxAsVoidFor(elemS, valArg) + ")"
         }
         if (mname == "Get") {
             let argc = callExpr.Args.Count()
@@ -5738,7 +5783,8 @@ public class CGen {
             let argc = callExpr.Args.Count()
             if (argc > 0) {
                 let arg0 = this.EmitExprStr(callExpr.Args.Get(0))
-                return "AmalgameList_remove(" + listExpr + ", " + this.BoxAsVoid(arg0) + ")"
+                let elemR: string = this.ResolveListElemC(callee)
+                return "AmalgameList_remove(" + listExpr + ", " + this.BoxAsVoidFor(elemR, arg0) + ")"
             }
         }
         if (mname == "RemoveAt") {
@@ -5780,8 +5826,41 @@ public class CGen {
             let argc = callExpr.Args.Count()
             if (argc != 2) { return "" }
             let initStr = this.EmitExprStr(callExpr.Args.Get(0))
+            // A float accumulator (the lambda's first parameter, annotated,
+            // or untyped with a float initial value) is boxed and read
+            // back as a float; any other keeps the i64 unbox. An untyped
+            // accumulator takes the type of a float initial value before
+            // the lambda body is emitted (phase C), so the body unboxes
+            // it as a float.
+            let redLam: AstNode = callExpr.Args.Get(1)
+            var accC: string = ""
+            if (redLam.Kind == NodeKind.METHOD_DECL && redLam.Name == "__lambda__" && redLam.Params.Count() > 0) {
+                let accP: AstNode = redLam.Params.Get(0)
+                let accRaw: string = accP.Str
+                if (String_Length(accRaw) > 0 && accRaw != "?") {
+                    accC = this.TypeToC(accRaw)
+                } else {
+                    let initNode: AstNode = callExpr.Args.Get(0)
+                    if (initNode.Kind == NodeKind.LITERAL_FLOAT || this.InferTypeFromExpr(initNode) == "double") {
+                        accP.Str = "float"
+                        accC = "double"
+                    }
+                }
+                // The element parameter of a List<float> is left untyped
+                // by the resolver for Reduce: type it float, so the body
+                // unboxes the element as a float.
+                if (redLam.Params.Count() > 1) {
+                    let itemP: AstNode = redLam.Params.Get(1)
+                    if ((String_Length(itemP.Str) == 0 || itemP.Str == "?") && this.ResolveListElemC(callee) == "double") {
+                        itemP.Str = "float"
+                    }
+                }
+            }
             let lamStr  = this.EmitClosureArg(callExpr.Args.Get(1))
             if (String_Length(lamStr) == 0) { return "" }
+            if (this.IsFloatC(accC)) {
+                return this.UnboxScalar(accC, "AmalgameList_reduce(" + listExpr + ", " + this.BoxAsVoidFor(accC, initStr) + ", " + lamStr + ")")
+            }
             return this.UnboxScalar("i64", "AmalgameList_reduce(" + listExpr + ", " + this.BoxAsVoid(initStr) + ", " + lamStr + ")")
         }
         if (mname == "Any") {
@@ -6172,16 +6251,61 @@ public class CGen {
     // extracted; the refactor aimed at readability, not behavior.
 
     // Box any expression to `void*` for the closure / collection ABI.
+    // AMALGAME_BOX (runtime/_runtime.h) picks the boxing from the C type
+    // of the expression: integers, booleans and pointers through
+    // intptr_t as before, a double by its bits (through intptr_t it lost
+    // its decimals: 1.5 came back as 1).
     private string BoxAsVoid(string expr) {
-        return "(void*)(intptr_t)(" + expr + ")"
+        return "AMALGAME_BOX(" + expr + ")"
+    }
+
+    private bool IsFloatC(string ctype) {
+        return ctype == "double" || ctype == "float"
+    }
+
+    // Box `expr` for a slot whose C type is known (a List<float> element,
+    // a Map<K, float> value, a Closure<float, ...> argument or return):
+    // an integer expression is converted to double first, so `1` reads
+    // back as 1.0 and not as the bits of the integer 1.
+    private string BoxAsVoidFor(string slotC, string expr) {
+        if (this.IsFloatC(slotC)) {
+            return this.BoxAsVoid("(double)(" + expr + ")")
+        }
+        return this.BoxAsVoid(expr)
     }
 
     // Unbox a `void*` back to a scalar C type. Pointer types
     // (anything for which IsCPointerType is true) should use a direct
     // cast instead — the dedicated EmitOneLambdaBody path already
-    // does so via that predicate.
+    // does so via that predicate. A float is read back from its bits
+    // (amalgame_unbox_double), the counterpart of AMALGAME_BOX; `expr`
+    // may be a void* or the i64 of a channel.
     private string UnboxScalar(string ctype, string expr) {
+        if (ctype == "double") {
+            return "amalgame_unbox_double((void*)(intptr_t)(" + expr + "))"
+        }
+        if (ctype == "float") {
+            return "((float)amalgame_unbox_double((void*)(intptr_t)(" + expr + ")))"
+        }
         return "(" + ctype + ")(intptr_t)" + expr
+    }
+
+    // C types of the arguments of a `Closure<A1, ..., R>` annotation,
+    // recorded per closure (local, field) so a call boxes each argument
+    // for its declared type (see BoxAsVoidFor).
+    private void RecordClosureArgs(string scope, string name, List<string> parts) {
+        let pc: int = parts.Count()
+        let na: int = pc - 1
+        for ai in 0..na {
+            let araw: string = String_Trim(parts.Get(ai))
+            if (String_Length(araw) > 0) {
+                this.ListElemSet(scope + "__closure_arg" + String_FromInt(ai) + "__", name, this.TypeToC(araw))
+            }
+        }
+    }
+
+    private string ClosureArgC(string scope, string name, int i) {
+        return this.ListElemGet(scope + "__closure_arg" + String_FromInt(i) + "__", name)
     }
 
     private string TypeToC(string t) {

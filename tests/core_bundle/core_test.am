@@ -545,6 +545,27 @@ class Program {
         g_lambda_v25_typed.Add(new CoreCase("lambda v2.5: CountIf", "underAge: 1"))
         Program.RunGroup("./tests/samples/lambda_v25_typed.am", "lambda_v25_typed", g_lambda_v25_typed)
 
+        // ── float_in_void_slots (17 cases) ──
+        let g_float_slots: List<CoreCase> = new List<CoreCase>()
+        g_float_slots.Add(new CoreCase("float slots: List<float> Add/Get", "[PASS] float_in_void_slots — List<float> Add/Get"))
+        g_float_slots.Add(new CoreCase("float slots: List<float> Set", "[PASS] float_in_void_slots — List<float> Set"))
+        g_float_slots.Add(new CoreCase("float slots: List<float> Add(int)", "[PASS] float_in_void_slots — List<float> Add(int)"))
+        g_float_slots.Add(new CoreCase("float slots: for v in List<float>", "[PASS] float_in_void_slots — for v in List<float>"))
+        g_float_slots.Add(new CoreCase("float slots: List<float> literal [1, 2.5, -0.125]", "[PASS] float_in_void_slots — List<float> literal [1, 2.5, -0.125]"))
+        g_float_slots.Add(new CoreCase("float slots: List<float> Remove(2.5)", "[PASS] float_in_void_slots — List<float> Remove(2.5)"))
+        g_float_slots.Add(new CoreCase("float slots: List<float> Filter(v > 1.25)", "[PASS] float_in_void_slots — List<float> Filter(v > 1.25)"))
+        g_float_slots.Add(new CoreCase("float slots: List<float> Map(v / 2.0)", "[PASS] float_in_void_slots — List<float> Map(v / 2.0)"))
+        g_float_slots.Add(new CoreCase("float slots: List<float> Any(v < 0.0)", "[PASS] float_in_void_slots — List<float> Any(v < 0.0)"))
+        g_float_slots.Add(new CoreCase("float slots: List<float> Reduce(0.0, acc + v)", "[PASS] float_in_void_slots — List<float> Reduce(0.0, acc + v)"))
+        g_float_slots.Add(new CoreCase("float slots: Closure<float, float> local", "[PASS] float_in_void_slots — Closure<float, float> local"))
+        g_float_slots.Add(new CoreCase("float slots: Closure<float, float, float> field", "[PASS] float_in_void_slots — Closure<float, float, float> field"))
+        g_float_slots.Add(new CoreCase("float slots: Map<string, float> Set/Get", "[PASS] float_in_void_slots — Map<string, float> Set/Get"))
+        g_float_slots.Add(new CoreCase("float slots: List<int> unchanged", "[PASS] float_in_void_slots — List<int> unchanged"))
+        g_float_slots.Add(new CoreCase("float slots: List<string> unchanged", "[PASS] float_in_void_slots — List<string> unchanged"))
+        g_float_slots.Add(new CoreCase("float slots: List<bool> unchanged", "[PASS] float_in_void_slots — List<bool> unchanged"))
+        g_float_slots.Add(new CoreCase("float slots: Closure<int, int> unchanged", "[PASS] float_in_void_slots — Closure<int, int> unchanged"))
+        Program.RunGroup("./tests/samples/float_in_void_slots.am", "float_in_void_slots", g_float_slots)
+
         // ── param_ts_syntax (1 cases) ──
         let g_param_ts_syntax: List<CoreCase> = new List<CoreCase>()
         g_param_ts_syntax.Add(new CoreCase("param syntax: TS-style", "box: 21"))
