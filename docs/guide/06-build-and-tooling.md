@@ -32,8 +32,9 @@ Dependencies (Linux):
   moved to the `amalgame-net-http` external package, dropping the
   libcurl link)
 
-macOS uses `brew install bdw-gc`; Windows uses MSYS2 MinGW64
-(`mingw-w64-x86_64-{gcc,gc}`). The same `snapshot/amc_lib.c` is the
+macOS uses `brew install bdw-gc`; Windows uses MSYS2 UCRT64
+(`mingw-w64-ucrt-x86_64-{gcc,gc}`; MSYS2 no longer ships `gc` for
+MINGW64). The same `snapshot/amc_lib.c` is the
 cross-platform entry point everywhere.
 
 ## `./build_amc.sh` — self-host build
@@ -237,7 +238,7 @@ carries the `.am` filenames and line numbers natively.
 | ------- | --------------------------------------------------------------------- |
 | Linux   | `lldb-dap` from LLVM 18+ (`wget https://apt.llvm.org/llvm.sh && sudo ./llvm.sh 18 && sudo apt install -y lldb-18`) |
 | macOS   | Xcode Command Line Tools 14+ (`xcode-select --install`)                |
-| Windows | gdb 14+ via MSYS2 (`pacman -S mingw-w64-x86_64-gdb`) — pending v0.8.1 |
+| Windows | gdb 14+ via MSYS2 (`pacman -S mingw-w64-ucrt-x86_64-gdb`) — pending v0.8.1 |
 
 ### Workflow — VS Code (recommended)
 

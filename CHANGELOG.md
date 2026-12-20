@@ -7,6 +7,36 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.8.98] — 2026-12-20
+
+`amc run` works on Windows ; the Windows docs point to MSYS2 UCRT64.
+
+### Fixed
+- `amc run` et `amc watch --run` échouaient sous Windows avec « '.' n'est
+  pas reconnu en tant que commande interne » : le binaire était lancé par
+  `Process.Run("./hello")`, donc par `system()` et cmd.exe, qui ne connaît
+  pas `./`. Le chemin passe maintenant par `Program.RunnablePath`, qui met
+  les séparateurs Windows (`.\hello`) ; rien ne change sous POSIX. Vérifié
+  sous Windows 11 depuis PowerShell : `amc run hello.am`, arguments après
+  `--` (dont un avec espace) et `-o sub/hello2`.
+- Build Windows : `./build_amc.sh` échouait sous MSYS2 UCRT64 (gcc 16).
+  `src/add_cmd.am` appelait `time()` sans `<time.h>` (déclaration implicite,
+  erreur en gcc 16) et l'édition de liens d'amc n'avait pas `-lws2_32`
+  (`closesocket`, `WSAStartup`). `<time.h>` est inclus, `-lws2_32` est
+  ajouté sous MINGW/MSYS/Cygwin seulement.
+
+### Docs
+- Windows : README, guides 01 et 06 (en et fr), `build_amc.sh`,
+  `install/windows/install.ps1`, le `build.ps1` généré par `amc new` et le
+  message de `amc dap` indiquaient encore MSYS2 MINGW64
+  (`pacman -S mingw-w64-x86_64-gc`), paquet qui n'existe plus. Ils
+  indiquent UCRT64 (`mingw-w64-ucrt-x86_64-{gcc,gc}`), comme la CI depuis
+  v0.8.95. Le guide 01 compile `snapshot/amc_lib.c` avec
+  `-lgc -lm -lz -lws2_32` (il manquait `-lz -lws2_32`) et ne demande plus
+  curl. `install.ps1` installe gcc et gc dans UCRT64 après MSYS2 (l'install
+  de base de MSYS2 n'a pas de gcc) et met `C:\msys64\ucrt64\bin` dans le
+  PATH.
+
 ## [v0.8.97] — 2026-12-08
 
 A `float` stored in a list or a map, or passed through a closure, keeps its decimals.
@@ -5812,3 +5842,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.8.95]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.95
 [v0.8.96]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.96
 [v0.8.97]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.97
+[v0.8.98]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.98
