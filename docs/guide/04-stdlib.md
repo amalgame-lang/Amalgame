@@ -92,10 +92,33 @@ Console.WriteLine("Hello, " + name + "!")
 | `String.Until(s, end)`                    | string  | prefix up to index `end`    |
 | `String.CharAt(s, i)`                     | string  | one-byte string             |
 
+### Runes (Unicode code points)
+
+`Length`, `Substring` and `CharAt` count **bytes**: constant time, and
+what parsers and protocols need. To work with characters as a reader
+sees them, use the rune functions, which walk the UTF-8 text:
+
+| `String.RuneCount(s)`                     | int     | number of code points       |
+| `String.RuneAt(s, i)`                     | string  | i-th code point, `""` if out of range |
+| `String.Runes(s) : List<string>`          |         | one string per code point   |
+
+An invalid or truncated byte counts as one rune and is kept as is.
+
+```kotlin
+let w = "héllo"
+String.Length(w)       // → 6 (bytes)
+String.RuneCount(w)    // → 5
+String.RuneAt(w, 1)    // → "é"
+String.ToUpper(w)      // → "HÉLLO"
+```
+
+`ToUpper` / `ToLower` never change the byte length: characters whose
+other case is longer or shorter (`ß`, `İ`, `ı`) are left unchanged.
+
 ### Transformation
 
-| `String.ToUpper(s)`                       | string  | ASCII (no Unicode tables)   |
-| `String.ToLower(s)`                       | string  | ASCII                       |
+| `String.ToUpper(s)`                       | string  | UTF-8: ASCII, Latin-1, Latin Extended-A, Greek, Cyrillic |
+| `String.ToLower(s)`                       | string  | same scope as `ToUpper`     |
 | `String.Trim(s)`                          | string  | strip leading + trailing WS |
 | `String.TrimStart(s)`                     | string  |                             |
 | `String.TrimEnd(s)`                       | string  |                             |

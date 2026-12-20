@@ -1,0 +1,50 @@
+// Stdlib test: rune (code point) functions and UTF-8 aware case mapping.
+// Run by tests/stdlib_bundle/stdlib_test.am; each [PASS] line below is
+// one assertion.
+namespace Tests
+
+import Amalgame.String
+
+public class Program {
+    public static void Check(string label, bool ok) {
+        if (ok) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label)
+        }
+    }
+
+    public static void Main() {
+        let word = "héllo wörld"
+
+        // Byte length stays a byte length; RuneCount counts code points.
+        let bytes = String.Length(word)
+        let runes = String.RuneCount(word)
+        Program.Check("rune count", bytes == 13 && runes == 11 && runes + 0 < bytes)
+        Program.Check("rune count ascii and empty", String_RuneCount("abc") == 3 && String_RuneCount("") == 0)
+        Program.Check("rune count 3 and 4 bytes", String_RuneCount("€😀") == 2 && String_Length("€😀") == 7)
+
+        // RuneAt
+        Program.Check("rune at", String.RuneAt(word, 1) == "é" && String_RuneAt(word, 7) == "ö" && String_RuneAt("€😀", 1) == "😀")
+        Program.Check("rune at out of range", String_RuneAt(word, 11) == "" && String_RuneAt(word, -1) == "")
+
+        // Runes
+        let parts = String.Runes("añ€")
+        Program.Check("runes", parts.Count() == 3 && parts.Get(1) == "ñ" && parts.Get(2) == "€")
+        let typed: List<string> = String_Runes("")
+        Program.Check("runes empty", typed.Count() == 0)
+
+        // A lone invalid byte counts as one rune and is kept as is.
+        let broken = String_Substring("é", 0, 1)
+        Program.Check("invalid byte is one rune", String_RuneCount(broken + "a") == 2)
+
+        // Case mapping: ASCII as before, plus Latin-1, Latin Extended-A,
+        // Greek and Cyrillic. Byte length never changes.
+        Program.Check("upper latin", String.ToUpper("héllo wörld") == "HÉLLO WÖRLD")
+        Program.Check("lower latin", String_ToLower("ÉCOLE ÇA ÀÎÔÛ") == "école ça àîôû")
+        Program.Check("upper extended", String_ToUpper("łódź ŝ œ ÿ") == "ŁÓDŹ Ŝ Œ Ÿ")
+        Program.Check("lower extended", String_ToLower("ŁÓDŹ Ŝ Œ Ÿ") == "łódź ŝ œ ÿ")
+        Program.Check("greek and cyrillic", String_ToUpper("αβγ ς привет") == "ΑΒΓ Σ ПРИВЕТ" && String_ToLower("ΑΒΓ ПРИВЕТ Ё") == "αβγ привет ё")
+        Program.Check("unchanged", String_ToUpper("ß 1€ ×÷") == "ß 1€ ×÷" && String_ToUpper(broken) == broken)
+    }
+}

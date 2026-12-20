@@ -324,6 +324,24 @@ class Program {
         g_string.Add(new StdlibCase("String: IsEmpty", "isEmpty = true"))
         Program.RunGroup("./tests/samples/stdlib_string.am", "", "string", g_string)
 
+        // ── runes + UTF-8 case (14 cases) ──
+        let g_runes: List<StdlibCase> = new List<StdlibCase>()
+        g_runes.Add(new StdlibCase("Runes: rune count", "[PASS] rune count"))
+        g_runes.Add(new StdlibCase("Runes: rune count ascii and empty", "[PASS] rune count ascii and empty"))
+        g_runes.Add(new StdlibCase("Runes: rune count 3 and 4 bytes", "[PASS] rune count 3 and 4 bytes"))
+        g_runes.Add(new StdlibCase("Runes: rune at", "[PASS] rune at"))
+        g_runes.Add(new StdlibCase("Runes: rune at out of range", "[PASS] rune at out of range"))
+        g_runes.Add(new StdlibCase("Runes: runes", "[PASS] runes"))
+        g_runes.Add(new StdlibCase("Runes: runes empty", "[PASS] runes empty"))
+        g_runes.Add(new StdlibCase("Runes: invalid byte is one rune", "[PASS] invalid byte is one rune"))
+        g_runes.Add(new StdlibCase("Runes: upper latin", "[PASS] upper latin"))
+        g_runes.Add(new StdlibCase("Runes: lower latin", "[PASS] lower latin"))
+        g_runes.Add(new StdlibCase("Runes: upper extended", "[PASS] upper extended"))
+        g_runes.Add(new StdlibCase("Runes: lower extended", "[PASS] lower extended"))
+        g_runes.Add(new StdlibCase("Runes: greek and cyrillic", "[PASS] greek and cyrillic"))
+        g_runes.Add(new StdlibCase("Runes: unchanged", "[PASS] unchanged"))
+        Program.RunGroup("./tests/samples/stdlib_runes.am", "", "runes", g_runes)
+
         // ── collections (12 cases) ──
         let g_collections: List<StdlibCase> = new List<StdlibCase>()
         g_collections.Add(new StdlibCase("Collections: List.Add/Count", "count: 3"))
