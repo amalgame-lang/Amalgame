@@ -130,8 +130,16 @@ at most once a day `amc build` and `amc run` send `tel.amalgame.me` the amc
 version, the operating system and the CPU architecture (for example `linux`
 and `x86_64`). Nothing else: no identifier, no file name, no code. The server
 does not keep your IP address: it derives the country from it, then discards
-it. To turn it on, set `AMALGAME_TELEMETRY=1` in your environment, or write
-`on` to `~/.amalgame/telemetry`:
+it. Turn it on or off with `amc telemetry`, which also shows exactly what
+would be sent:
+
+```bash
+amc telemetry on                     # every session
+amc telemetry status                 # current state and payload
+amc telemetry off
+```
+
+The same choice can be made with the environment or the preference file:
 
 ```bash
 export AMALGAME_TELEMETRY=1          # this shell only
@@ -139,7 +147,9 @@ echo on > ~/.amalgame/telemetry      # every session
 ```
 
 `AMALGAME_NO_TELEMETRY=1` and `DO_NOT_TRACK=1` always turn it off, even when
-it was turned on.
+it was turned on. The first `amc build` or `amc run` in an interactive
+terminal prints a one-line hint about `amc telemetry on`, once; it never
+appears in CI and never waits for an answer.
 
 ## Develop in VS Code (the easy path)
 

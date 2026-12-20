@@ -228,7 +228,7 @@ public class AddCommand {
     // compiler's bootstrap-safe equivalents.
 
     // Recursive mkdir (`mkdir -p`). True on success.
-    static bool MkdirP(path: string) {
+    public static bool MkdirP(path: string) {
         var r: int = 0
         @c { r = (i64) amalgame_pm_mkdirp(path); }
         return r != 0

@@ -365,13 +365,16 @@ pushing a `v*` tag — see `.github/workflows/release.yml`.
 
 The `amc` compiler runs entirely on the user's machine. Its only
 optional network call is a minimal usage ping, **off by default**
-since v0.8.99. If you opt in (`AMALGAME_TELEMETRY=1`, or a file
-`~/.amalgame/telemetry` containing `on`), at most once a day
+since v0.8.99. If you opt in (`amc telemetry on`, `AMALGAME_TELEMETRY=1`,
+or a file `~/.amalgame/telemetry` containing `on`), at most once a day
 `amc build` and `amc run` send `tel.amalgame.me` the amc version, the
 operating system and the CPU architecture. No identifier, no file
 name, no code; the server derives the country from the IP address and
 does not keep the address. `AMALGAME_NO_TELEMETRY=1` or
-`DO_NOT_TRACK=1` always turn it off. All other network operations are
+`DO_NOT_TRACK=1` always turn it off. `amc telemetry status` shows the
+current state and the exact payload. In an interactive terminal, the
+first `amc build` or `amc run` prints a one-line hint about the command,
+once (never in CI). All other network operations are
 initiated explicitly by the user:
 
 - `amc package add <name>` fetches a package + its index entry from
