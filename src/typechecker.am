@@ -220,6 +220,11 @@ public class TypeChecker {
         // on locals yet; cgen handles concrete elem types via its own
         // ListElem table). Same for `Map<K,V>` ↔ `Map`, `Set<T>` ↔ `Set`.
         if (this.GenericBase(eBase) == this.GenericBase(aBase)) { return true }
+        // Type parameter of a user generic class (`T`, `E`, v0.8.99):
+        // erased like the collections above. The typechecker does not
+        // substitute `Box<int>.Get(): T` → int; the cgen does, from the
+        // receiver's declared instantiation, and unboxes accordingly.
+        if (this.IsTypeParamName(eBase) || this.IsTypeParamName(aBase)) { return true }
         // null → any nullable
         if (actual == "null" && String_EndsWith(expected, "?")) { return true }
         // null → any class/string/collection type (everything that
@@ -236,6 +241,12 @@ public class TypeChecker {
     // sentinel at the C level). Everything else (string, classes,
     // List<T>, Map<K,V>, Set<T>, custom enums via boxed pointers)
     // accepts null as the legitimate "no value" marker.
+    private bool IsTypeParamName(string t) {
+        if (String_Length(t) != 1) { return false }
+        let up: string = String_ToUpper(t)
+        return t == up && String_ToLower(t) != up
+    }
+
     private bool IsPrimitiveValue(string t) {
         if (t == "int")    { return true }
         if (t == "i64")    { return true }

@@ -171,6 +171,34 @@ record Line(Point A, Point B)
 Both expand into a class with public fields + a public constructor in
 field declaration order. Useful for plain value carriers.
 
+### Generic classes
+
+Since v0.8.99 a class can take type parameters, written as single
+capital letters:
+
+```kotlin
+public class Box<T> {
+    public Item: T
+    public Box(item: T) { this.Item = item }
+    public T Get() { return this.Item }
+}
+
+let b: Box<int> = new Box<int>(41)
+let n = b.Item + 1          // n is an int
+let p = new Box<Point>(new Point(3))
+Console.WriteLine(String.FromInt(p.Get().X))
+```
+
+Generics are erased: `Box<int>` and `Box<Point>` share one C
+layout, where a `T` is stored as `void*`. At each call site, amc boxes
+the argument passed for a `T` and unboxes a `T` read back to the
+type argument of the variable, so `int`, `float`, `bool`, `string` and
+objects all work. The type argument comes from the declaration, so
+annotate a variable when its value comes from a generic factory
+(`let r: Result<int, string> = Result.Ok(3)`). A type parameter has no
+constraints: inside the class, a `T` can be stored, passed and
+returned, but not used in arithmetic or method calls.
+
 ## Enums
 
 Simple enum:

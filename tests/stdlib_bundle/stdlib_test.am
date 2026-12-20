@@ -370,6 +370,16 @@ class Program {
         g_json.Add(new StdlibCase("Json: chained calls", "[PASS] chained calls"))
         Program.RunGroup("./tests/samples/stdlib_json.am", "src/stdlib/json.am", "json", g_json)
 
+        // ── result (6 cases) ──
+        let g_result: List<StdlibCase> = new List<StdlibCase>()
+        g_result.Add(new StdlibCase("Result: ok int", "[PASS] ok int"))
+        g_result.Add(new StdlibCase("Result: err string", "[PASS] err string"))
+        g_result.Add(new StdlibCase("Result: value-or", "[PASS] value-or"))
+        g_result.Add(new StdlibCase("Result: ok float", "[PASS] ok float"))
+        g_result.Add(new StdlibCase("Result: object value, int error", "[PASS] object value, int error"))
+        g_result.Add(new StdlibCase("Result: reassign", "[PASS] reassign"))
+        Program.RunGroup("./tests/samples/stdlib_result.am", "src/stdlib/result.am", "result", g_result)
+
         // ── msgpack (14 cases) ──
         let g_msgpack: List<StdlibCase> = new List<StdlibCase>()
         g_msgpack.Add(new StdlibCase("MP: encode nil", "[PASS] encode nil"))

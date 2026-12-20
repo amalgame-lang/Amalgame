@@ -791,6 +791,45 @@ vs `Amalgame_Database_DuckDB_Open`) with no link collision.
 - No explicit transactions API (run `BEGIN`/`COMMIT` via `Exec`).
 - No prepared statements / no Parquet helpers (next milestones).
 
+## Result — errors as values
+
+`import Amalgame.Result` (since v0.8.99). `Result<T, E>` holds either a
+success value of type `T` or an error of type `E`. Use it for errors
+the caller is expected to handle; keep `throw` for bugs and
+unrecoverable failures.
+
+```kotlin
+import Amalgame.Result
+
+public static Result<int, string> ParsePort(s: string) {
+    let n: int = String.ToInt(s)
+    if (n <= 0 || n > 65535) { return Result.Err("bad port: " + s) }
+    return Result.Ok(n)
+}
+
+let r = Program.ParsePort(arg)
+if (r.IsErr()) {
+    Console.WriteError(r.Error)
+    return
+}
+let port: int = r.Value
+```
+
+| Member | Returns | Notes |
+|---|---|---|
+| `Result.Ok(value)` | `Result<T, E>` | Success |
+| `Result.Err(error)` | `Result<T, E>` | Failure |
+| `r.IsOk()` / `r.IsErr()` | `bool` | |
+| `r.Value` | `T` | Unset (null / 0) on a failure |
+| `r.Error` | `E` | Unset (null / 0) on a success |
+| `r.ValueOr(fallback)` | `T` | `fallback` on a failure |
+| `r.ErrorOr(fallback)` | `E` | `fallback` on a success |
+
+`Result` is a generic class (see the language tour), not an enum, so
+it is tested with `IsOk()` rather than `match`. Annotate the variable or
+the method's return type with the full `Result<T, E>`: that is where
+`r.Value` gets its type.
+
 ## What's missing
 
 - Bigger Math (trig, logs)

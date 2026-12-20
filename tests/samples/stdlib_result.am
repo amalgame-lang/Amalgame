@@ -1,0 +1,83 @@
+// Stdlib test: Amalgame.Result — Result<T, E> on erased generics.
+// Run by tests/stdlib_bundle/stdlib_test.am; each [PASS] line below is
+// one assertion.
+namespace Demo
+
+import Amalgame.Result
+
+public class Point {
+    public X: int
+    public Point(x: int) { this.X = x }
+}
+
+public class Program {
+    public static Result<int, string> ParsePort(s: string) {
+        let n: int = String_ToInt(s)
+        if (n <= 0 || n > 65535) { return Result.Err("bad port: " + s) }
+        return Result.Ok(n)
+    }
+
+    public static Result<float, string> Ratio(a: int, b: int) {
+        if (b == 0) { return Result.Err("division by zero") }
+        return Result.Ok(a / (b * 1.0))
+    }
+
+    public static Result<Point, int> Locate(ok: bool) {
+        if (ok) { return Result.Ok(new Point(7)) }
+        return Result.Err(404)
+    }
+
+    public static void Main() {
+        // int value
+        let r = Program.ParsePort("8080")
+        if (r.IsOk() && !r.IsErr() && r.Value + 1 == 8081) {
+            Console.WriteLine("[PASS] ok int")
+        } else {
+            Console.WriteLine("[FAIL] ok int")
+        }
+
+        // string error
+        let bad: Result<int, string> = Program.ParsePort("99999")
+        if (bad.IsErr() && bad.Error == "bad port: 99999") {
+            Console.WriteLine("[PASS] err string")
+        } else {
+            Console.WriteLine("[FAIL] err string")
+        }
+
+        // ValueOr / ErrorOr
+        if (bad.ValueOr(80) == 80 && r.ValueOr(80) == 8080 && r.ErrorOr("none") == "none") {
+            Console.WriteLine("[PASS] value-or")
+        } else {
+            Console.WriteLine("[FAIL] value-or")
+        }
+
+        // float value keeps its decimals through the void* slot
+        let q = Program.Ratio(3, 2)
+        let qv: float = q.Value
+        if (q.IsOk() && qv > 1.49 && qv < 1.51) {
+            Console.WriteLine("[PASS] ok float")
+        } else {
+            Console.WriteLine("[FAIL] ok float")
+        }
+
+        // object value and int error
+        let p = Program.Locate(true)
+        let miss = Program.Locate(false)
+        if (p.Value.X == 7 && miss.IsErr() && miss.Error == 404) {
+            Console.WriteLine("[PASS] object value, int error")
+        } else {
+            Console.WriteLine("[FAIL] object value, int error")
+        }
+
+        // built directly, then reassigned
+        var s: Result<string, string> = Result.Ok("hi")
+        if (s.Value == "hi") {
+            s = Result.Err("gone")
+        }
+        if (s.IsErr() && s.Error == "gone") {
+            Console.WriteLine("[PASS] reassign")
+        } else {
+            Console.WriteLine("[FAIL] reassign")
+        }
+    }
+}

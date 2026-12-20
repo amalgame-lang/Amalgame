@@ -125,6 +125,9 @@ public class CGen {
     private TryFinals: List<AstNode>
     private LoopTryBase: List<int>
     private TryCounter: int
+    // v0.8.99 erased generics: node currently emitted WITHOUT its
+    // unboxing wrapper (see the MEMBER / CALL arms of EmitExprStr).
+    private GenSkipNode: AstNode
 
     // v0.8.0+: per-statement `#line N "foo.am"` directives so gcc/clang
     // record .am line numbers in DWARF (via DW_AT_decl_file +
@@ -270,6 +273,7 @@ public class CGen {
         this.TryFinals   = new List<AstNode>()
         this.LoopTryBase = new List<int>()
         this.TryCounter  = 0
+        this.GenSkipNode = null
         this.ListLitElemC = ""
         this.FieldNames     = new List<string>()
         this.FieldCTypes    = new List<string>()
@@ -556,6 +560,7 @@ public class CGen {
             if (decl.Kind == NodeKind.CLASS_DECL && !decl.Flag2) {
                 let name = this.SymName(decl.Name)
                 var ctorFound = false
+                this.GenParamsSet(name, decl.Str3)
                 let members = decl.Children.Count()
                 for j in 0..members {
                     let m = decl.Children.Get(j)
@@ -982,6 +987,20 @@ public class CGen {
             }
             return
         }
+        // User generic instantiation (`let r: Result<int, string>`): keep
+        // the raw type so `r.Value` / `r.Get()` unbox to the type argument.
+        if (String_Length(this.GenBaseName(rawType)) > 0) {
+            // `Res<T, E>` (a generic factory's declared return) carries no
+            // type argument: keep the annotation's instantiation instead.
+            let glt: int = String_IndexOf(rawType, "<")
+            let gargs: List<string> = this.SplitTopLevelCommas(String_Substring(rawType, glt + 1, String_Length(rawType) - glt - 2))
+            var concrete: bool = false
+            for gi in 0..gargs.Count() {
+                if (!this.IsTypeParamName(String_Trim(gargs.Get(gi)))) { concrete = true }
+            }
+            if (concrete) { this.ListElemSet("__local_gen__", varName, rawType) }
+            return
+        }
         if (String_StartsWith(rawType, "List<") && String_EndsWith(rawType, ">")) {
             let inner = String_Substring(rawType, 5, String_Length(rawType) - 6)
             if (String_Length(inner) > 0) {
@@ -1082,12 +1101,140 @@ public class CGen {
     // (`let nums = g.nums`) keeps its element type. Only generic fields
     // are recorded: the lookup is a linear scan.
     private void FieldRawSet(string className, string fieldName, string rawType) {
-        if (!String_Contains(rawType, "<")) { return }
+        if (!String_Contains(rawType, "<") && !this.IsTypeParamName(rawType)) { return }
         this.ListElemSet(className + "__field_raw__", fieldName, rawType)
     }
 
     private string FieldRawGet(string className, string fieldName) {
         return this.ListElemGet(className + "__field_raw__", fieldName)
+    }
+
+    // ── Erased generics for user classes (v0.8.99) ───
+    // `class Box<T>` keeps ONE C layout: a field / param / return of type
+    // T is `void*` (TypeToC already lowered single-letter names that
+    // way), and `Box<int>` is just `Box*`. The type arguments live only
+    // in the cgen: a call boxes an argument bound to a T slot
+    // (AMALGAME_BOX), and a read of a T field or of a method returning T
+    // is unboxed to the type argument of the receiver's instantiation.
+    // No C declaration changes, so objects precompiled by an older amc
+    // stay link-compatible.
+    private bool IsTypeParamName(string t) {
+        if (String_Length(t) != 1) { return false }
+        let up: string = String_ToUpper(t)
+        return t == up && String_ToLower(t) != up
+    }
+
+    // Base name of a user generic instantiation (`Result<int, string>`
+    // → `Result`), "" for anything else (builtin collections included).
+    private string GenBaseName(string raw) {
+        let lt: int = String_IndexOf(raw, "<")
+        if (lt <= 0 || !String_EndsWith(raw, ">")) { return "" }
+        let base: string = String_Trim(String_Substring(raw, 0, lt))
+        if (base == "List" || base == "Map" || base == "Set" || base == "Closure") { return "" }
+        return base
+    }
+
+    private void GenParamsSet(string mangled, string csv) {
+        if (String_Length(csv) > 0) { this.ListElemSet("__gen_params__", mangled, csv) }
+    }
+
+    // Instantiation (`Result<int, string>`) of a receiver expression, ""
+    // when unknown or not a user generic.
+    private string GenInstOf(AstNode recv) {
+        if (recv == null) { return "" }
+        let k = recv.Kind
+        var raw: string = ""
+        if (k == NodeKind.IDENTIFIER) {
+            raw = this.ListElemGet("__local_gen__", recv.Name)
+        } else if (k == NodeKind.MEMBER && recv.Left != null) {
+            var owner: string = ""
+            if (recv.Left.Kind == NodeKind.THIS_EXPR) {
+                owner = this.CurrentClass
+            } else {
+                owner = String_Replace(this.InferTypeFromExpr(recv.Left), "*", "")
+            }
+            if (String_Length(owner) > 0) { raw = this.FieldRawGet(owner, recv.Name) }
+        } else if (k == NodeKind.CALL && recv.Left != null && recv.Left.Kind == NodeKind.MEMBER) {
+            let owner2: string = this.GenOwnerOf(recv.Left.Left)
+            if (String_Length(owner2) > 0) { raw = this.MethodRetRawGet(owner2, recv.Left.Name) }
+        }
+        if (String_Length(this.GenBaseName(raw)) == 0) { return "" }
+        return raw
+    }
+
+    // Mangled class owning a member reached through `recv`: a static
+    // `Class.X` or an instance expression.
+    private string GenOwnerOf(AstNode recv) {
+        if (recv == null) { return "" }
+        if (recv.Kind == NodeKind.THIS_EXPR) { return this.CurrentClass }
+        if (recv.Kind == NodeKind.IDENTIFIER) {
+            let nm: string = recv.Name
+            let lt: string = this.LocalTypeGet(nm)
+            if (String_Length(lt) > 0) { return String_Replace(lt, "*", "") }
+            let fc: string = String_Substring(nm, 0, 1)
+            if (fc == String_ToUpper(fc) && fc != String_ToLower(fc)) {
+                return String_Replace(this.TypeToC(nm), "*", "")
+            }
+            return ""
+        }
+        return String_Replace(this.InferTypeFromExpr(recv), "*", "")
+    }
+
+    // Substitute a declared type `declRaw` (a type parameter) against the
+    // instantiation `inst`. Returns the type argument's raw type, or "".
+    private string GenSubst(string inst, string declRaw) {
+        if (!this.IsTypeParamName(declRaw)) { return "" }
+        let base: string = this.GenBaseName(inst)
+        if (String_Length(base) == 0) { return "" }
+        let mangled: string = String_Replace(this.TypeToC(base), "*", "")
+        let csv: string = this.ListElemGet("__gen_params__", mangled)
+        if (String_Length(csv) == 0) { return "" }
+        let params: List<string> = String_Split(csv, ",")
+        let lt: int = String_IndexOf(inst, "<")
+        let inner: string = String_Substring(inst, lt + 1, String_Length(inst) - lt - 2)
+        let args: List<string> = this.SplitTopLevelCommas(inner)
+        let pn: int = params.Count()
+        for pi in 0..pn {
+            if (String_Trim(params.Get(pi)) == declRaw && pi < args.Count()) {
+                let a: string = String_Trim(args.Get(pi))
+                // Still a type parameter (code inside a generic class):
+                // nothing to unbox.
+                if (this.IsTypeParamName(a)) { return "" }
+                return a
+            }
+        }
+        return ""
+    }
+
+    // Type argument read by `recv.Field` (MEMBER) when Field is typed
+    // by a type parameter of the receiver's class; "" otherwise.
+    private string GenMemberActual(AstNode expr) {
+        if (expr.Left == null || expr.Flag) { return "" }
+        if (expr.Left.Kind == NodeKind.THIS_EXPR) { return "" }
+        let inst: string = this.GenInstOf(expr.Left)
+        if (String_Length(inst) == 0) { return "" }
+        let owner: string = String_Replace(this.TypeToC(this.GenBaseName(inst)), "*", "")
+        return this.GenSubst(inst, this.FieldRawGet(owner, expr.Name))
+    }
+
+    // Type argument returned by `recv.Method(...)` when Method returns a
+    // type parameter of the receiver's class; "" otherwise.
+    private string GenCallActual(AstNode expr) {
+        if (expr.Left == null || expr.Left.Kind != NodeKind.MEMBER) { return "" }
+        let recv: AstNode = expr.Left.Left
+        if (recv == null || recv.Kind == NodeKind.THIS_EXPR) { return "" }
+        let inst: string = this.GenInstOf(recv)
+        if (String_Length(inst) == 0) { return "" }
+        let owner: string = String_Replace(this.TypeToC(this.GenBaseName(inst)), "*", "")
+        return this.GenSubst(inst, this.MethodRetRawGet(owner, expr.Left.Name))
+    }
+
+    // Read a `void*` slot back as the type argument `actualRaw`.
+    private string GenUnbox(string actualRaw, string cexpr) {
+        let ct: string = this.TypeToC(actualRaw)
+        if (ct == "void*" || ct == "void") { return cexpr }
+        if (this.IsCPointerType(ct)) { return "((" + ct + ")(" + cexpr + "))" }
+        return "(" + this.UnboxScalar(ct, cexpr) + ")"
     }
 
     private void MethodRetSet(string className, string methodName, string ctype) {
@@ -1261,6 +1408,8 @@ public class CGen {
             return this.LocalTypeGet(expr.Name)
         }
         NodeKind.MEMBER => {
+            let gMemT: string = this.GenMemberActual(expr)
+            if (String_Length(gMemT) > 0) { return this.TypeToC(gMemT) }
             // this.Field → look up field type
             if (expr.Left != null) {
                 let lk = expr.Left.Kind
@@ -1378,6 +1527,8 @@ public class CGen {
         }
         // method call returning a known type — check callee
         NodeKind.CALL => {
+            let gCallT: string = this.GenCallActual(expr)
+            if (String_Length(gCallT) > 0) { return this.TypeToC(gCallT) }
             // MCU (§5.3): persist(x) is type-transparent — the persistent
             // copy keeps x's C type, so `let c = persist(new T())` declares
             // `T* c` and member access lowers correctly.
@@ -2431,6 +2582,7 @@ public class CGen {
             let decl: AstNode = kids.Get(i)
             if (decl.Kind != NodeKind.CLASS_DECL) { continue }
             let mangled: string = nsPrefix + "_" + decl.Name
+            this.GenParamsSet(mangled, decl.Str3)
             // External interface: emit the itab struct body so consumer
             // code can dispatch through it; no object struct / methods.
             if (decl.Flag2) {
@@ -2863,6 +3015,10 @@ public class CGen {
             if (this.IsInterface(p.Str)) {
                 this.ParamIfaceKeys.Add(mangled + "#" + String_FromInt(pi))
                 this.ParamIfaceVals.Add(this.IfaceMangledFor(p.Str))
+            } else if (!p.Flag && this.IsTypeParamName(p.Str)) {
+                // Generic slot (`v: T`, lowered to void*): box the argument.
+                this.ParamIfaceKeys.Add(mangled + "#" + String_FromInt(pi))
+                this.ParamIfaceVals.Add("__box__")
             }
         }
     }
@@ -2877,7 +3033,14 @@ public class CGen {
         let n: int = this.ParamIfaceKeys.Count()
         for i in 0..n {
             if (this.ParamIfaceKeys.Get(i) == key) {
-                return this.CoerceToIface(this.ParamIfaceVals.Get(i), argExpr)
+                let pv: string = this.ParamIfaceVals.Get(i)
+                if (pv == "__box__") {
+                    // A T inside a generic class is already void*.
+                    let at: string = this.InferTypeFromExpr(argExpr)
+                    if (at == "void*") { return this.EmitExprStr(argExpr) }
+                    return this.BoxAsVoid(this.EmitExprStr(argExpr))
+                }
+                return this.CoerceToIface(pv, argExpr)
             }
         }
         return this.EmitExprStr(argExpr)
@@ -4949,6 +5112,18 @@ public class CGen {
             return name
         }
         NodeKind.MEMBER => {
+            // v0.8.99 erased generics: `r.Value` of type T unboxes to the
+            // receiver's type argument (`Result<int, E>` → i64).
+            if (expr != this.GenSkipNode) {
+                let gMem: string = this.GenMemberActual(expr)
+                if (String_Length(gMem) > 0) {
+                    let prevSkipM: AstNode = this.GenSkipNode
+                    this.GenSkipNode = expr
+                    let rawM: string = this.EmitExprStr(expr)
+                    this.GenSkipNode = prevSkipM
+                    return this.GenUnbox(gMem, rawM)
+                }
+            }
             // Null-safe access: `obj?.field` → `(obj ? obj->field : NULL)`.
             // Note: assumes `obj` has no side effects (we evaluate it twice).
             // Use a let-binding for complex receivers.
@@ -4986,6 +5161,16 @@ public class CGen {
             return target + "->" + expr.Name
         }
         NodeKind.BINARY => {
+            // v0.8.99: `r.Value = x` on a T field stores the boxed value.
+            if (expr.Str == "=" && expr.Left != null && expr.Left.Kind == NodeKind.MEMBER) {
+                if (String_Length(this.GenMemberActual(expr.Left)) > 0) {
+                    let prevSkipA: AstNode = this.GenSkipNode
+                    this.GenSkipNode = expr.Left
+                    let lhsA: string = this.EmitExprStr(expr.Left)
+                    this.GenSkipNode = prevSkipA
+                    return lhsA + " = " + this.BoxAsVoid(this.EmitExprStr(expr.Right))
+                }
+            }
             var left  = this.EmitExprStr(expr.Left)
             let op    = expr.Str
             var right = this.EmitExprStr(expr.Right)
@@ -5146,6 +5331,18 @@ public class CGen {
             return expr.Str + operand
         }
         NodeKind.CALL => {
+            // v0.8.99 erased generics: `r.Get()` returning T unboxes to
+            // the receiver's type argument.
+            if (expr != this.GenSkipNode) {
+                let gCall: string = this.GenCallActual(expr)
+                if (String_Length(gCall) > 0) {
+                    let prevSkipC: AstNode = this.GenSkipNode
+                    this.GenSkipNode = expr
+                    let rawC: string = this.EmitExprStr(expr)
+                    this.GenSkipNode = prevSkipC
+                    return this.GenUnbox(gCall, rawC)
+                }
+            }
             // ── Closure call via MEMBER access (v0.8.30+) ─────────
             // `this.Fn(x)`, `obj.Handler(req)`, etc. — when the
             // referenced field has type `Closure` (lowered to
@@ -6598,6 +6795,9 @@ public class CGen {
         if (String_StartsWith(t, "Set<")) {
             return "AmalgameSet*"
         }
+        // v0.8.99: user generic `Box<int>` erases to `Box*` (see GenBaseName).
+        let genBase: string = this.GenBaseName(t)
+        if (String_Length(genBase) > 0) { return this.TypeToC(genBase) }
         if (t == "List") { return "AmalgameList*" }
         if (t == "Map")  { return "AmalgameMap*" }
         if (t == "Set")  { return "AmalgameSet*" }
