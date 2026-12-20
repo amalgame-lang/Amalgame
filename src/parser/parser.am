@@ -835,6 +835,8 @@ public class Parser {
         this.SkipNewlines()
         var lastPos = 0
         var hadProgress = true
+        // Statements after a `defer` go into the defer's try body.
+        var target: AstNode = block
         while (!this.IsEnd() && !this.CheckValue("}")) {
             this.SkipNewlines()
             if (this.CheckValue("}")) { break }
@@ -848,7 +850,10 @@ public class Parser {
             lastPos = this.Pos
             hadProgress = false
             let stmt = this.ParseStmt()
-            block.Children.Add(stmt)
+            target.Children.Add(stmt)
+            if (stmt.Kind == NodeKind.TRY_STMT && stmt.Str3 == "__defer__") {
+                target = stmt.Body
+            }
             hadProgress = true
             this.SkipNewlines()
         }
@@ -904,6 +909,21 @@ public class Parser {
             "loop"   => { if (this.Peek(1).Value == "{") { return this.ParseLoop() } }
             "setup"  => { if (this.Peek(1).Value == "{") { return this.ParseSetup() } }
             "region" => { if (this.Peek(1).Value == "{") { return this.ParseRegion() } }
+            // v0.8.99 deterministic cleanup, also CONTEXTUAL: `using` only
+            // when followed by `(let` / `(var`, `defer` only when followed
+            // on the same line by a name, `this` or `{`. Existing code that
+            // names a variable `using` or `defer` keeps compiling.
+            "using" => {
+                if (this.Peek(1).Value == "(" && (this.Peek(2).Value == "let" || this.Peek(2).Value == "var")) {
+                    return this.ParseUsing()
+                }
+            }
+            "defer" => {
+                let nx = this.Peek(1)
+                if (nx.Line == tok.Line && (nx.Type == TokenType.IDENTIFIER || nx.Value == "this" || nx.Value == "{")) {
+                    return this.ParseDefer()
+                }
+            }
             _ => { }
         }
         return this.ParseExpr()
@@ -988,6 +1008,66 @@ public class Parser {
             this.SkipNewlines()
             node.Cond = this.ParseBlock()
         }
+        return node
+    }
+
+    // ── using / defer (v0.8.99) — desugar to try/finally ─────────
+    //
+    // using (let x = e) { B }
+    //   ≡ { let x = e; try { B } finally { if (x != null) { x.Close() } } }
+    //   BLOCK{Str3="__using__"} [VAR_DECL x, TRY_STMT{Str3="__using__"}]
+    //
+    // defer S  (rest R of the enclosing block)
+    //   ≡ try { R } finally { S }
+    //   TRY_STMT{Str3="__defer__", Body=R, Cond=S-block}; ParseBlock moves
+    //   the statements that follow into Body, so several defers in one
+    //   block run in reverse order. S runs when the block exits: normal
+    //   end, return, break, continue or exception.
+    //
+    // Both stay tagged so `amc fmt` prints the source form back; the
+    // later passes only see ordinary BLOCK / TRY_STMT / IF_STMT nodes.
+    private AstNode ParseUsing() {
+        let tok = this.Advance()      // 'using'
+        this.Expect("(")
+        let decl = this.ParseVarDecl()
+        this.Expect(")")
+        this.SkipNewlines()
+        let body = this.ParseBlock()
+        let ln = tok.Line
+        let cl = tok.Column
+        let close = Ast.Call(Ast.Member(Ast.Ident(decl.Name, ln, cl), "Close", ln, cl), ln, cl)
+        let closeBlock = Ast.Block(ln, cl)
+        closeBlock.Children.Add(close)
+        let notNull = Ast.Binary(Ast.Ident(decl.Name, ln, cl), "!=", new AstNode(NodeKind.LITERAL_NULL, ln, cl), ln, cl)
+        let guardIf = Ast.If(notNull, closeBlock, ln, cl)
+        let fin = Ast.Block(ln, cl)
+        fin.Children.Add(guardIf)
+        let tryN = new AstNode(NodeKind.TRY_STMT, ln, cl)
+        tryN.Body = body
+        tryN.Cond = fin
+        tryN.Str3 = "__using__"
+        let outer = Ast.Block(ln, cl)
+        outer.Str3 = "__using__"
+        outer.Str2 = body.Str2
+        outer.Children.Add(decl)
+        outer.Children.Add(tryN)
+        return outer
+    }
+
+    private AstNode ParseDefer() {
+        let tok = this.Advance()      // 'defer'
+        var act: AstNode = null
+        if (this.CheckValue("{")) {
+            act = this.ParseBlock()
+            act.Flag = true           // written as `defer { … }`
+        } else {
+            act = Ast.Block(tok.Line, tok.Column)
+            act.Children.Add(this.ParseStmt())
+        }
+        let node = new AstNode(NodeKind.TRY_STMT, tok.Line, tok.Column)
+        node.Str3 = "__defer__"
+        node.Cond = act
+        node.Body = Ast.Block(tok.Line, tok.Column)
         return node
     }
 

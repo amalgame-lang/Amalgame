@@ -370,6 +370,51 @@ try {
 L'implémentation est basée sur `setjmp`/`longjmp` au niveau C — aucun
 coût de déroulement de pile quand aucun throw ne se déclenche.
 
+Depuis v0.8.99, `finally` s'exécute dès que l'on quitte le bloc `try` :
+fin normale, `return`, `break`, `continue` ou exception. Un `try` avec
+seulement `finally` transmet l'exception une fois `finally` exécuté.
+Un throw dans `catch` part vers le gestionnaire extérieur, après
+`finally`. Une exception que personne n'attrape arrête le programme
+avec `Unhandled exception: <type>: <message>` et le code de sortie 1.
+
+### Nettoyage : `using` et `defer`
+
+`using` ferme une ressource à la fin de son bloc, quelle que soit la
+façon d'en sortir. Il appelle `Close()` sur la variable, sauf si elle
+vaut `null` :
+
+```kotlin
+using (let f = new LogFile("app.log")) {
+    f.Write("started")
+    if (failed) { return }      // f.Close() s'exécute ici aussi
+}                               // et ici
+```
+
+`defer` exécute une instruction à la fin du bloc qui la contient.
+Plusieurs `defer` dans un même bloc s'exécutent dans l'ordre inverse.
+Utilisez-le pour les API qui ferment par un appel de fonction plutôt
+que par une méthode :
+
+```kotlin
+let db = SQLite.Open("app.db")
+defer SQLite.Close(db)
+
+SQLite.Begin(db)
+var committed = false
+defer {
+    if (!committed) { SQLite.Rollback(db) }   // annule sur return ou throw
+}
+SQLite.ExecBind(db, "INSERT INTO t (v) VALUES (?)", params)
+SQLite.Commit(db)
+committed = true
+```
+
+L'instruction après `defer` s'exécute à la sortie du bloc : ses
+arguments sont donc lus à ce moment-là, pas quand `defer` est atteint.
+Les deux formes sont traduites en `try`/`finally`, sans coût à
+l'exécution quand rien n'est levé. `using` et `defer` sont des mots-clés
+contextuels : des variables de ces noms fonctionnent toujours.
+
 ## Tuples
 
 ```kotlin

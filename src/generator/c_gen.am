@@ -118,6 +118,14 @@ public class CGen {
     // other's emit context.
     private InLambdaBody: bool
 
+    // v0.8.99: active try frames (see EmitTry / EmitTryUnwind) and the
+    // frame count at the start of each enclosing loop.
+    private TrySuffixes: List<string>
+    private TryRestores: List<int>
+    private TryFinals: List<AstNode>
+    private LoopTryBase: List<int>
+    private TryCounter: int
+
     // v0.8.0+: per-statement `#line N "foo.am"` directives so gcc/clang
     // record .am line numbers in DWARF (via DW_AT_decl_file +
     // DW_AT_decl_line on each insn). `amc dap` then forwards plain
@@ -257,6 +265,11 @@ public class CGen {
         this.CurrentClass   = ""
         this.CurrentRetType = ""
         this.CurrentLambdaRetC = ""
+        this.TrySuffixes = new List<string>()
+        this.TryRestores = new List<int>()
+        this.TryFinals   = new List<AstNode>()
+        this.LoopTryBase = new List<int>()
+        this.TryCounter  = 0
         this.ListLitElemC = ""
         this.FieldNames     = new List<string>()
         this.FieldCTypes    = new List<string>()
@@ -757,7 +770,21 @@ public class CGen {
             let prevLamRet: string = this.CurrentLambdaRetC
             this.InLambdaBody = true
             this.CurrentLambdaRetC = lamRetC
+            // The lambda is its own C function: try frames and loops of
+            // the enclosing method must not be unwound by its returns.
+            let prevTS: List<string> = this.TrySuffixes
+            let prevTR: List<int> = this.TryRestores
+            let prevTF: List<AstNode> = this.TryFinals
+            let prevLB: List<int> = this.LoopTryBase
+            this.TrySuffixes = new List<string>()
+            this.TryRestores = new List<int>()
+            this.TryFinals   = new List<AstNode>()
+            this.LoopTryBase = new List<int>()
             this.EmitBlock(lam.Body)
+            this.TrySuffixes = prevTS
+            this.TryRestores = prevTR
+            this.TryFinals   = prevTF
+            this.LoopTryBase = prevLB
             this.InLambdaBody = prevInLam
             this.CurrentLambdaRetC = prevLamRet
             this.Out.EmitLine("return " + this.BoxAsVoidFor(lamRetC, "0") + ";")
@@ -4115,6 +4142,180 @@ public class CGen {
         }
     }
 
+    // ── try / catch / finally (v0.8.99) ──────────────
+    // Each active try block pushes a frame while its body (restore=1:
+    // _am_ex.env still points at our setjmp) or its catch block
+    // (restore=0: the previous handler is already back) is emitted.
+    // A return/break/continue walks the frames from the innermost one
+    // down to its target (function or loop), restoring the handler and
+    // inlining each pending finally block.
+    private void TryPush(string suffix, int restore, AstNode fin) {
+        this.TrySuffixes.Add(suffix)
+        this.TryRestores.Add(restore)
+        this.TryFinals.Add(fin)
+    }
+
+    private void TryPop() {
+        let n: int = this.TrySuffixes.Count()
+        if (n == 0) { return }
+        this.TrySuffixes.RemoveAt(n - 1)
+        this.TryRestores.RemoveAt(n - 1)
+        this.TryFinals.RemoveAt(n - 1)
+    }
+
+    // Loop depth bookkeeping: break/continue only unwind the frames
+    // pushed since the innermost loop started.
+    private void LoopEnter() { this.LoopTryBase.Add(this.TrySuffixes.Count()) }
+
+    private void LoopExit() {
+        let n: int = this.LoopTryBase.Count()
+        if (n > 0) { this.LoopTryBase.RemoveAt(n - 1) }
+    }
+
+    private int LoopBase() {
+        let n: int = this.LoopTryBase.Count()
+        if (n == 0) { return 0 }
+        return this.LoopTryBase.Get(n - 1)
+    }
+
+    private void EmitTryUnwind(int base) {
+        let n: int = this.TrySuffixes.Count()
+        if (n <= base) { return }
+        let sufs: List<string> = new List<string>()
+        let rests: List<int> = new List<int>()
+        let fins: List<AstNode> = new List<AstNode>()
+        for i in base..n {
+            sufs.Add(this.TrySuffixes.Get(i))
+            rests.Add(this.TryRestores.Get(i))
+            fins.Add(this.TryFinals.Get(i))
+        }
+        // Innermost first. Each finally block is emitted with its own
+        // frame (and the inner ones) popped, so a return inside a
+        // finally block only unwinds the outer frames.
+        var k: int = n - base - 1
+        while (k >= 0) {
+            this.TryPop()
+            if (rests.Get(k) == 1) {
+                this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + sufs.Get(k) + ", sizeof(jmp_buf));")
+            }
+            let fin: AstNode = fins.Get(k)
+            if (fin != null) {
+                this.Out.EmitLine("{")
+                this.Out.Indent_()
+                this.EmitBlock(fin)
+                this.Out.Dedent()
+                this.Out.EmitLine("}")
+            }
+            k = k - 1
+        }
+        let cnt: int = n - base
+        for j in 0..cnt {
+            this.TryPush(sufs.Get(j), rests.Get(j), fins.Get(j))
+        }
+    }
+
+    // `return [expr]` with try frames open: compute the value into a
+    // temporary while the handlers are still in place (the expression
+    // may throw), then unwind every frame of the function and return.
+    private void EmitReturnThroughTry(AstNode stmt) {
+        this.TryCounter = this.TryCounter + 1
+        let tmp: string = "_am_ret_" + String_FromInt(this.TryCounter)
+        var hasVal: bool = false
+        if (stmt.Left != null) {
+            let retExpr = this.EmitExprStr(stmt.Left)
+            if (retExpr != "_unknown_") {
+                hasVal = true
+                if (this.InLambdaBody) {
+                    this.Out.EmitLine("void* " + tmp + " = " + this.BoxAsVoidFor(this.CurrentLambdaRetC, retExpr) + ";")
+                } else if (String_StartsWith(retExpr, "{") && String_Length(this.CurrentRetType) > 0) {
+                    this.Out.EmitLine(this.CurrentRetType + " " + tmp + " = (" + this.CurrentRetType + ")" + retExpr + ";")
+                } else {
+                    this.Out.EmitLine("__auto_type " + tmp + " = " + retExpr + ";")
+                }
+            }
+        }
+        this.EmitTryUnwind(0)
+        if (hasVal) {
+            this.Out.EmitLine("return " + tmp + ";")
+        } else if (this.InLambdaBody) {
+            this.Out.EmitLine("return " + this.BoxAsVoidFor(this.CurrentLambdaRetC, "0") + ";")
+        } else {
+            this.Out.EmitLine("return;")
+        }
+    }
+
+    private void EmitTry(AstNode stmt) {
+        // catch + finally → try { try { body } catch { … } } finally { … }
+        if (stmt.Else != null && stmt.Cond != null) {
+            let inner = new AstNode(NodeKind.TRY_STMT, stmt.Line, stmt.Column)
+            inner.Body = stmt.Body
+            inner.Else = stmt.Else
+            inner.Name = stmt.Name
+            let wrap = new AstNode(NodeKind.BLOCK, stmt.Line, stmt.Column)
+            wrap.Children.Add(inner)
+            let outer = new AstNode(NodeKind.TRY_STMT, stmt.Line, stmt.Column)
+            outer.Body = wrap
+            outer.Cond = stmt.Cond
+            this.EmitTry(outer)
+            return
+        }
+        this.TryCounter = this.TryCounter + 1
+        let suffix: string = String_FromInt(stmt.Line) + "_" + String_FromInt(this.TryCounter)
+        let hasCatch: bool = stmt.Else != null
+        this.Out.EmitLine("{")
+        this.Out.Indent_()
+        this.Out.EmitLine("jmp_buf _am_prev_env_" + suffix + ";")
+        this.Out.EmitLine("memcpy(&_am_prev_env_" + suffix + ", &_am_ex.env, sizeof(jmp_buf));")
+        if (!hasCatch) {
+            this.Out.EmitLine("volatile int _am_pend_" + suffix + " = 0;")
+            this.Out.EmitLine("void* volatile _am_pv_" + suffix + " = NULL;")
+            this.Out.EmitLine("code_string volatile _am_pt_" + suffix + " = NULL;")
+            this.Out.EmitLine("code_string volatile _am_pm_" + suffix + " = NULL;")
+        }
+        this.Out.EmitLine("int _am_caught_" + suffix + " = setjmp(_am_ex.env);")
+        this.Out.EmitLine("if (_am_caught_" + suffix + " == 0) {")
+        this.Out.Indent_()
+        this.TryPush(suffix, 1, stmt.Cond)
+        if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
+        this.TryPop()
+        this.Out.EmitLine("_am_ex.active = 0;")
+        this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
+        this.Out.Dedent()
+        this.Out.EmitLine("} else {")
+        this.Out.Indent_()
+        this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
+        if (hasCatch) {
+            if (String_Length(stmt.Name) > 0) {
+                this.Out.EmitLine("void* " + stmt.Name + " = _am_ex.value;")
+                this.LocalTypeSet(stmt.Name, "void*")
+            }
+            this.Out.EmitLine("_am_ex.active = 0;")
+            this.TryPush(suffix, 0, stmt.Cond)
+            this.EmitBlock(stmt.Else)
+            this.TryPop()
+        } else {
+            this.Out.EmitLine("_am_pend_" + suffix + " = 1;")
+            this.Out.EmitLine("_am_pv_" + suffix + " = _am_ex.value;")
+            this.Out.EmitLine("_am_pt_" + suffix + " = _am_ex.type;")
+            this.Out.EmitLine("_am_pm_" + suffix + " = _am_ex.message;")
+            this.Out.EmitLine("_am_ex.active = 0;")
+        }
+        this.Out.Dedent()
+        this.Out.EmitLine("}")
+        if (stmt.Cond != null) {
+            this.Out.EmitLine("{")
+            this.Out.Indent_()
+            this.EmitBlock(stmt.Cond)
+            this.Out.Dedent()
+            this.Out.EmitLine("}")
+        }
+        if (!hasCatch) {
+            this.Out.EmitLine("if (_am_pend_" + suffix + ") { _am_throw(_am_pv_" + suffix + ", _am_pt_" + suffix + ", _am_pm_" + suffix + "); }")
+        }
+        this.Out.Dedent()
+        this.Out.EmitLine("}")
+    }
+
     private void EmitBlock(AstNode block) {
         let count = block.Children.Count()
         for i in 0..count {
@@ -4174,31 +4375,19 @@ public class CGen {
             //   }
             // Suffix uses the source line of the `try` token so nested try/catch
             // blocks get distinct local names.
-            let suffix = String_FromInt(stmt.Line)
-            this.Out.EmitLine("{")
-            this.Out.Indent_()
-            this.Out.EmitLine("jmp_buf _am_prev_env_" + suffix + ";")
-            this.Out.EmitLine("memcpy(&_am_prev_env_" + suffix + ", &_am_ex.env, sizeof(jmp_buf));")
-            this.Out.EmitLine("int _am_caught_" + suffix + " = setjmp(_am_ex.env);")
-            this.Out.EmitLine("if (_am_caught_" + suffix + " == 0) {")
-            this.Out.Indent_()
-            if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
-            this.Out.EmitLine("_am_ex.active = 0;")
-            this.Out.Dedent()
-            this.Out.EmitLine("} else {")
-            this.Out.Indent_()
-            if (String_Length(stmt.Name) > 0) {
-                this.Out.EmitLine("void* " + stmt.Name + " = _am_ex.value;")
-                this.LocalTypeSet(stmt.Name, "void*")
-            }
-            this.Out.EmitLine("_am_ex.active = 0;")
-            if (stmt.Else != null) { this.EmitBlock(stmt.Else) }
-            this.Out.Dedent()
-            this.Out.EmitLine("}")
-            this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
-            if (stmt.Cond != null) { this.EmitBlock(stmt.Cond) }
-            this.Out.Dedent()
-            this.Out.EmitLine("}")
+            //
+            // v0.8.99 semantics (see EmitTry):
+            //   - the previous handler is restored BEFORE the catch block
+            //     runs, so a throw inside catch reaches the outer handler
+            //     instead of looping back to this setjmp;
+            //   - `try { } finally { }` without catch rethrows after the
+            //     finally block instead of swallowing the exception;
+            //   - catch + finally lowers as try/finally around try/catch,
+            //     so finally also runs when the catch block throws;
+            //   - return / break / continue inside the try or catch block
+            //     restore the handler and run the pending finally blocks
+            //     (EmitTryUnwind) before leaving.
+            this.EmitTry(stmt)
             return
         }
         NodeKind.INLINE_C => {
@@ -4535,6 +4724,12 @@ public class CGen {
             this.Out.EmitLine(decl)
         }
         NodeKind.RETURN_STMT => {
+            // Inside try/catch: evaluate the value first, then restore
+            // the handlers and run the pending finally blocks.
+            if (this.TrySuffixes.Count() > 0) {
+                this.EmitReturnThroughTry(stmt)
+                return
+            }
             if (stmt.Left == null) {
                 if (this.InLambdaBody) {
                     // Bare `return` inside a lambda body — yield boxed 0.
@@ -4570,7 +4765,9 @@ public class CGen {
         NodeKind.WHILE_STMT => {
             this.Out.EmitLine("while (" + this.EmitExprStr(stmt.Cond) + ") {")
             this.Out.Indent_()
+            this.LoopEnter()
             if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
+            this.LoopExit()
             this.Out.Dedent()
             this.Out.EmitLine("}")
         }
@@ -4588,7 +4785,9 @@ public class CGen {
                         this.Out.EmitLine("for (i64 " + vn + " = " + startExpr + "; " + vn + " < " + endExpr + "; " + vn + "++) {")
                         this.LocalTypeSet(vn, "i64")
                         this.Out.Indent_()
+                        this.LoopEnter()
                         if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
+                        this.LoopExit()
                         this.Out.Dedent()
                         this.Out.EmitLine("}")
                         this.LocalTypeSet(vn, "")
@@ -4635,7 +4834,9 @@ public class CGen {
                 this.Out.EmitLine(elemC + " " + vn + " = " + this.UnboxScalar(elemC, rawElem) + ";")
             }
             this.LocalTypeSet(vn, elemC)
+            this.LoopEnter()
             if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
+            this.LoopExit()
             this.Out.Dedent()
             this.Out.EmitLine("}")
             this.Out.Dedent()
@@ -4643,9 +4844,11 @@ public class CGen {
             this.LocalTypeSet(vn, "")
         }
         NodeKind.BREAK_STMT => {
+            this.EmitTryUnwind(this.LoopBase())
             this.Out.EmitLine("break;")
         }
         NodeKind.CONTINUE_STMT => {
+            this.EmitTryUnwind(this.LoopBase())
             this.Out.EmitLine("continue;")
         }
         NodeKind.BINARY => {
