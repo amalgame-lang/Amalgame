@@ -66,6 +66,11 @@ void App_Program_Main(code_string* args) {
 int main(int argc, char** argv) {
     GC_INIT();
     code_runtime_init_args(argc, argv);
+    if (setjmp(_am_ex.env) != 0) {
+        fflush(stdout);
+        fprintf(stderr, "Unhandled exception: %s: %s\n", _am_ex.type, _am_ex.message);
+        return 1;
+    }
     App_Program_Main((code_string*)argv);
     return code_exit_code;
 }

@@ -241,6 +241,11 @@ void Demo_Program_Main() {
 int main(int argc, char** argv) {
     GC_INIT();
     code_runtime_init_args(argc, argv);
+    if (setjmp(_am_ex.env) != 0) {
+        fflush(stdout);
+        fprintf(stderr, "Unhandled exception: %s: %s\n", _am_ex.type, _am_ex.message);
+        return 1;
+    }
     Demo_Program_Main();
     return code_exit_code;
 }
