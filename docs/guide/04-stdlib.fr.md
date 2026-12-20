@@ -651,12 +651,17 @@ SQLite.Exec(db, "INSERT INTO users (name, age) VALUES ('Alice', 30)")
 SQLite.Exec(db, "INSERT INTO users (name, age) VALUES ('Bob', 25)")
 let id: int = SQLite.LastInsertId(db)            // 2
 
-// La liste externe n'a pas d'annotation car le parseur rejette les
-// génériques imbriqués (`List<List<string>>`). La liste interne est
-// annotée pour que le cgen puisse résoudre `.Get(int)` en résultat typé.
+// Lignes en texte : List<List<string>>, NULL revient en "".
 let rows = SQLite.QueryAll(db, "SELECT id, name FROM users ORDER BY id")
-let firstRow: List<string> = rows.Get(0)
-let firstName: string = firstRow.Get(1)          // "Alice"
+let firstName: string = rows.Get(0).Get(1)       // "Alice"
+
+// Paramétré et typé (sqlite v0.5+) : marqueurs `?`, NULL distingué.
+let minAge: List<string> = new List<string>()
+minAge.Add("26")
+let older = SQLite.Query(db, "SELECT id, name, age FROM users WHERE age >= ?", minAge)
+for i in 0..SQLite.RowCount(older) {
+    let age: int = SQLite.GetInt(older, i, 2)    // 30
+}
 
 SQLite.Close(db)
 ```
@@ -670,17 +675,37 @@ SQLite.Close(db)
 | `SQLite.QueryAll(db, sql: string)`    | `List<List<string>>`   | Lignes × colonnes en texte. Liste vide si aucune ligne OU erreur   |
 | `SQLite.LastInsertId(db)`             | `int`                  | Rowid du dernier INSERT sur ce handle                              |
 | `SQLite.Changes(db)`                  | `int`                  | Nombre de lignes du dernier INSERT/UPDATE/DELETE                   |
-| `SQLite.LastError(db)`                | `string`               | Instantané du message d'erreur le plus récent ; vide si aucun      |
+| `SQLite.LastError(db)`                | `string`               | Erreur de la dernière opération ; vide en cas de succès            |
+| `SQLite.ExecBind(db, sql, params)`    | `bool`                 | Marqueurs `?` liés depuis une `List<string>` (v0.4+)               |
+| `SQLite.QueryBindAll(db, sql, params)`| `List<List<string>>`   | SELECT paramétré, lignes en texte (v0.4+)                          |
+| `SQLite.Begin` / `Commit` / `Rollback`| `bool`                 | Transactions (v0.4+)                                               |
+| `SQLite.Query(db, sql, params)`       | `SQLiteRows`           | Requête paramétrée, résultat typé (v0.5+)                          |
+| `SQLite.RowCount` / `ColumnCount`     | `int`                  | Forme du résultat (v0.5+)                                          |
+| `SQLite.ColumnName` / `ColumnIndex`   | `string` / `int`       | Noms de colonnes ; `ColumnIndex` vaut -1 si le nom est inconnu (v0.5+) |
+| `SQLite.IsNull(rows, row, col)`       | `bool`                 | NULL SQL, distinct de `''` (v0.5+)                                 |
+| `SQLite.GetString` / `GetInt` / `GetFloat` / `GetBool` | `string` / `int` / `float` / `bool` | Accesseurs typés (v0.5+) |
+| `SQLite.RowsError(rows)`              | `string`               | Erreur de la requête ou du dernier accesseur (v0.5+)               |
 
-**Forme du résultat :** `QueryAll` retourne chaque valeur de colonne
-en texte (via `sqlite3_column_text`). Les colonnes NULL deviennent des
-chaînes vides. Convertissez les numériques dans Amalgame selon le
-besoin (`String_ToInt(row.Get(0))`).
+**Forme du résultat :** `QueryAll` et `QueryBindAll` retournent
+chaque valeur de colonne en texte (via `sqlite3_column_text`), et
+les colonnes NULL deviennent des chaînes vides. `Query` distingue
+NULL (`IsNull`) et convertit les cellules à la demande. Ses
+accesseurs ne plantent jamais : une cellule NULL, un indice hors
+limites ou une valeur non convertible renvoie la valeur nulle du
+type (`0`, `0.0`, `false`, `""`), et les deux derniers cas
+renseignent `RowsError`.
+
+**PostgreSQL :** le package `postgresql` (v0.4+,
+`amc package add postgresql`, libpq du système) expose la même API
+`ExecBind` / `QueryBindAll` / `Begin` / `Commit` / `Rollback` /
+`Query` / `Get*` / `IsNull`, avec les marqueurs `$1`, `$2` au lieu de
+`?`. On passe d'un pilote à l'autre en changeant les marqueurs et le
+nom de la classe.
 
 **Liaison :** le manifeste du package déclare `sqlite3.c` sous son
 tableau `[stdlib].sources`, donc depuis v0.5.2 **`amc test` le lie
 automatiquement** — précompile chaque source une fois vers un `.o`
-en cache dans `/tmp`, puis l'ajoute (avec `-ldl -lpthread`) à la
+en cache dans le répertoire temporaire, puis l'ajoute (avec `-ldl -lpthread`) à la
 commande de liaison de chaque binaire de test. Aucune étape `gcc`
 manuelle n'est nécessaire.
 
@@ -698,18 +723,11 @@ gcc -O2 -Iruntime your_program.c sqlite3.o -lgc -lm -ldl -lpthread -o your_progr
 Un futur `amc build` câblera cette étape pour les binaires non-test
 également, en réutilisant la même mécanique `[stdlib].sources`.
 
-**Limitations v1 :**
-
-- **Pas de liaison de paramètres.** Tout le SQL est passé en chaînes
-  brutes, donc les appelants DOIVENT échapper manuellement toute
-  entrée utilisateur ou s'en tenir à du SQL entièrement de confiance.
-  La liaison d'instructions préparées avec `?` est la demande v2.
-- **Colonnes texte uniquement.** Les types numériques sont retournés
-  sous leur représentation chaîne. Les accesseurs typés (`AsInt(0)` /
-  `AsBytes(0)`) arrivent avec la liaison `?` en v2.
-- **Pas de transactions explicites.** Exécutez `BEGIN` / `COMMIT` /
-  `ROLLBACK` via `Exec` pour l'instant ; une API `db.Begin()` /
-  `Commit()` arrive en v2.
+**Pas encore pris en charge :** réutilisation d'instructions
+préparées, paramètres typés (le côté liaison est une
+`List<string>`), colonnes BLOB, marqueurs nommés. Ne construisez
+jamais une requête en concaténant une entrée utilisateur : utilisez
+`ExecBind`, `QueryBindAll` ou `Query`.
 
 ## Database.DuckDB — analytics embarqué via package opt-in
 

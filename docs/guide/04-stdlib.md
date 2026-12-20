@@ -640,12 +640,17 @@ SQLite.Exec(db, "INSERT INTO users (name, age) VALUES ('Alice', 30)")
 SQLite.Exec(db, "INSERT INTO users (name, age) VALUES ('Bob', 25)")
 let id: int = SQLite.LastInsertId(db)            // 2
 
-// Outer list has no annotation because the parser rejects nested
-// generics (`List<List<string>>`). Inner list is annotated so the
-// cgen can resolve `.Get(int)` to the typed result.
+// Text rows: List<List<string>>, NULL comes back as "".
 let rows = SQLite.QueryAll(db, "SELECT id, name FROM users ORDER BY id")
-let firstRow: List<string> = rows.Get(0)
-let firstName: string = firstRow.Get(1)          // "Alice"
+let firstName: string = rows.Get(0).Get(1)       // "Alice"
+
+// Parameterised + typed (sqlite v0.5+): `?` placeholders, NULL kept apart.
+let minAge: List<string> = new List<string>()
+minAge.Add("26")
+let older = SQLite.Query(db, "SELECT id, name, age FROM users WHERE age >= ?", minAge)
+for i in 0..SQLite.RowCount(older) {
+    let age: int = SQLite.GetInt(older, i, 2)    // 30
+}
 
 SQLite.Close(db)
 ```
@@ -659,16 +664,35 @@ SQLite.Close(db)
 | `SQLite.QueryAll(db, sql: string)`    | `List<List<string>>`   | Rows × columns as text. Empty list on no rows OR error             |
 | `SQLite.LastInsertId(db)`             | `int`                  | Rowid of the most recent INSERT on this handle                     |
 | `SQLite.Changes(db)`                  | `int`                  | Row count of the most recent INSERT/UPDATE/DELETE                  |
-| `SQLite.LastError(db)`                | `string`               | Snapshot of the most recent error message; empty if none           |
+| `SQLite.LastError(db)`                | `string`               | Error of the last operation; empty on success                      |
+| `SQLite.ExecBind(db, sql, params)`    | `bool`                 | `?` placeholders bound from a `List<string>` (v0.4+)               |
+| `SQLite.QueryBindAll(db, sql, params)`| `List<List<string>>`   | Parameterised SELECT, text rows (v0.4+)                            |
+| `SQLite.Begin` / `Commit` / `Rollback`| `bool`                 | Transactions (v0.4+)                                               |
+| `SQLite.Query(db, sql, params)`       | `SQLiteRows`           | Parameterised statement, typed result set (v0.5+)                  |
+| `SQLite.RowCount` / `ColumnCount`     | `int`                  | Result shape (v0.5+)                                               |
+| `SQLite.ColumnName` / `ColumnIndex`   | `string` / `int`       | Column names; `ColumnIndex` is -1 for an unknown name (v0.5+)      |
+| `SQLite.IsNull(rows, row, col)`       | `bool`                 | SQL NULL, distinct from `''` (v0.5+)                               |
+| `SQLite.GetString` / `GetInt` / `GetFloat` / `GetBool` | `string` / `int` / `float` / `bool` | Typed cell accessors (v0.5+) |
+| `SQLite.RowsError(rows)`              | `string`               | Query error, or the last accessor error (v0.5+)                    |
 
-**Result shape:** `QueryAll` returns every column value as text
-(via `sqlite3_column_text`). NULL columns become empty strings.
-Convert numerics in Amalgame as needed (`String_ToInt(row.Get(0))`).
+**Result shape:** `QueryAll` and `QueryBindAll` return every column
+value as text (via `sqlite3_column_text`), and NULL columns become
+empty strings. `Query` keeps NULL apart (`IsNull`) and parses cells
+on demand. Its accessors never crash: a NULL cell, an out-of-range
+index or a cell that does not parse returns the zero value (`0`,
+`0.0`, `false`, `""`), and the last two set `RowsError`.
+
+**PostgreSQL:** the `postgresql` package (v0.4+,
+`amc package add postgresql`, system libpq) exposes the same
+`ExecBind` / `QueryBindAll` / `Begin` / `Commit` / `Rollback` /
+`Query` / `Get*` / `IsNull` API, with `$1`, `$2` placeholders instead
+of `?`. Code moves between the two drivers by changing the
+placeholders and the class name.
 
 **Linking:** the package's manifest declares `sqlite3.c` under its
 `[stdlib].sources` array, so since v0.5.2 **`amc test` links it
-automatically** — pre-compiles each source once to a cached `/tmp`
-`.o`, then appends it (plus `-ldl -lpthread`) to every test
+automatically** — pre-compiles each source once to a cached `.o`
+in the temp directory, then appends it (plus `-ldl -lpthread`) to every test
 binary's link command. No manual `gcc` step needed.
 
 For ad-hoc `amc <file>.am` builds (outside `amc test`), the
@@ -685,16 +709,10 @@ gcc -O2 -Iruntime your_program.c sqlite3.o -lgc -lm -ldl -lpthread -o your_progr
 A future `amc build` will wire this step for non-test binaries
 too, reusing the same `[stdlib].sources` machinery.
 
-**v1 limitations:**
-
-- **No parameter binding.** All SQL is passed as raw strings, so
-  callers MUST escape any user input by hand or stick to fully-
-  trusted SQL. Prepared-statement `?` binding is the v2 ask.
-- **Text-only columns.** Numeric types are returned as their
-  string representation. Typed accessors (`AsInt(0)` / `AsBytes(0)`)
-  ride alongside `?` binding in v2.
-- **No explicit transactions.** Run `BEGIN` / `COMMIT` / `ROLLBACK`
-  via `Exec` for now; a `db.Begin()` / `Commit()` API lands in v2.
+**Not yet supported:** prepared-statement reuse, typed parameters
+(the binding side is a `List<string>`), BLOB columns, named
+placeholders. Never build SQL by concatenating user input: use
+`ExecBind`, `QueryBindAll` or `Query`.
 
 ## Database.DuckDB — embedded analytics via opt-in package
 
