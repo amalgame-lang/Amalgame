@@ -1050,6 +1050,19 @@ public class CGen {
         return result
     }
 
+    // Raw Amalgame type of a generic field (`List<int>`, `Map<string,
+    // Foo>`, `Closure<int, string>`), kept so a local bound to the field
+    // (`let nums = g.nums`) keeps its element type. Only generic fields
+    // are recorded: the lookup is a linear scan.
+    private void FieldRawSet(string className, string fieldName, string rawType) {
+        if (!String_Contains(rawType, "<")) { return }
+        this.ListElemSet(className + "__field_raw__", fieldName, rawType)
+    }
+
+    private string FieldRawGet(string className, string fieldName) {
+        return this.ListElemGet(className + "__field_raw__", fieldName)
+    }
+
     private void MethodRetSet(string className, string methodName, string ctype) {
         let key = className + "::" + methodName
         this.MethodRetNames.Add(key)
@@ -1573,6 +1586,19 @@ public class CGen {
                                             if (String_Length(etV) > 0) { return etV }
                                         }
                                     }
+                                }
+                                // v0.8.99: obj.Field.Get(k) where Field is a
+                                // user class with its own Get (e.g.
+                                // `Json.Parse(s).Value.Get("k")`, Value being a
+                                // JsonValue). Infer the field's class and look
+                                // up its `Get`; without this the call degraded
+                                // to void* and the next chained call lowered to
+                                // `void_AsString(...)`.
+                                let recvTF    = this.InferTypeFromExpr(ll)
+                                let recvBareF = String_Replace(recvTF, "*", "")
+                                if (String_Length(recvBareF) > 0) {
+                                    let urtF = this.MethodRetGet(recvBareF, "Get")
+                                    if (String_Length(urtF) > 0) { return urtF }
                                 }
                             }
                             if (ll.Kind == NodeKind.IDENTIFIER) {
@@ -2405,6 +2431,7 @@ public class CGen {
                     let rawType: string = m.Str
                     let ftype: string   = this.TypeToC(rawType)
                     this.FieldTypeSet(mangled, m.Name, ftype)
+                    this.FieldRawSet(mangled, m.Name, rawType)
                     if (String_StartsWith(rawType, "List<")) {
                         let inner: string = String_Substring(rawType, 5, String_Length(rawType) - 6)
                         let elemC: string = this.TypeToC(inner)
@@ -3191,6 +3218,7 @@ public class CGen {
                 let rawType = m.Str
                 let ftype = this.TypeToC(rawType)
                 this.FieldTypeSet(name, m.Name, ftype)
+                this.FieldRawSet(name, m.Name, rawType)
                 // Track element type for List<T> fields
                 if (String_StartsWith(rawType, "List<")) {
                     // Extract T from "List<T>"
@@ -4370,6 +4398,24 @@ public class CGen {
                 if (String_Length(stmt.Left.Str2) > 0) {
                     let synth = stmt.Left.Name + "<" + stmt.Left.Str2 + ">"
                     this.TrackGenericLocal(stmt.Name, synth)
+                }
+            }
+            //   4. Field alias: `let nums = g.nums` / `let xs = this.items`
+            //      where the field is declared `List<int>` (v0.8.99).
+            //      Without it `nums.Get(i)` stayed void* (-Wint-conversion).
+            if (String_Length(stmt.Str) == 0 && stmt.Left != null
+                && stmt.Left.Kind == NodeKind.MEMBER && stmt.Left.Left != null) {
+                var recvFA: string = ""
+                if (stmt.Left.Left.Kind == NodeKind.THIS_EXPR) {
+                    recvFA = this.CurrentClass
+                } else {
+                    recvFA = String_Replace(this.InferTypeFromExpr(stmt.Left.Left), "*", "")
+                }
+                if (String_Length(recvFA) > 0) {
+                    let rawFA: string = this.FieldRawGet(recvFA, stmt.Left.Name)
+                    if (String_Length(rawFA) > 0) {
+                        this.TrackGenericLocal(stmt.Name, rawFA)
+                    }
                 }
             }
             // Future-local tracking: `let f = <async-fn call>` records the

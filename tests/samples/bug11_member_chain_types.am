@@ -1,0 +1,101 @@
+namespace Demo
+
+import Amalgame.Collections
+
+// Regression test for two cgen type-inference losses (amc v0.8.98):
+//
+// 1. `obj.Field.Get(k).Method()` where Field is a user class with its
+//    own `Get`. The `.Get` branch of InferTypeFromExpr only looked for a
+//    List/Map field, then returned void*, so the next call lowered to
+//    `void_Method(...)` (implicit declaration, gcc error).
+//    Seen with `Json.Parse(s).Value.Get("k").AsString()`.
+//
+// 2. `let nums = g.nums` where `nums: List<int>`. The alias lost its
+//    element type, so `nums.Get(i)` stayed void* and assigning it to an
+//    int failed with gcc 14 (-Wint-conversion).
+
+public class Node {
+    public Label: string
+    public Kids: Map<string, Node>
+
+    public Node(label: string) {
+        this.Label = label
+        this.Kids = new Map<string, Node>()
+    }
+
+    public Node Get(key: string) {
+        return this.Kids.Get(key)
+    }
+
+    public string Name() {
+        return this.Label
+    }
+}
+
+public class Holder {
+    public Root: Node
+    public Nums: List<int>
+
+    public Holder() {
+        this.Root = new Node("root")
+        this.Nums = new List<int>()
+    }
+
+    public int SumViaThis() {
+        let xs = this.Nums
+        var s: int = 0
+        for i in 0..xs.Count() {
+            let n: int = xs.Get(i)
+            s = s + n
+        }
+        return s
+    }
+}
+
+public class Program {
+    public static void Main() {
+        let h: Holder = new Holder()
+        let a: Node = new Node("alpha")
+        let b: Node = new Node("beta")
+        a.Kids.Set("b", b)
+        h.Root.Kids.Set("a", a)
+
+        // 1a) obj.Field.Get(k).Method()
+        let n1 = h.Root.Get("a").Name()
+        if (n1 == "alpha") {
+            Console.WriteLine("[PASS] bug11 — obj.Field.Get(k).Method()")
+        } else {
+            Console.WriteLine("[FAIL] bug11 — obj.Field.Get(k).Method()")
+        }
+
+        // 1b) obj.Field.Get(k).Get(k2).Method()
+        let n2 = h.Root.Get("a").Get("b").Name()
+        if (n2 == "beta") {
+            Console.WriteLine("[PASS] bug11 — obj.Field.Get(k).Get(k2).Method()")
+        } else {
+            Console.WriteLine("[FAIL] bug11 — obj.Field.Get(k).Get(k2).Method()")
+        }
+
+        // 2a) let alias = obj.ListField; alias.Get(i) as int
+        h.Nums.Add(3)
+        h.Nums.Add(4)
+        let nums = h.Nums
+        var total: int = 0
+        for i in 0..nums.Count() {
+            let v: int = nums.Get(i)
+            total = total + v
+        }
+        if (total == 7) {
+            Console.WriteLine("[PASS] bug11 — field alias keeps List<int>")
+        } else {
+            Console.WriteLine("[FAIL] bug11 — field alias keeps List<int>")
+        }
+
+        // 2b) let alias = this.ListField inside a method
+        if (h.SumViaThis() == 7) {
+            Console.WriteLine("[PASS] bug11 — this.field alias keeps List<int>")
+        } else {
+            Console.WriteLine("[FAIL] bug11 — this.field alias keeps List<int>")
+        }
+    }
+}

@@ -658,6 +658,14 @@ class Program {
         g_bug10_list_string_eq.Add(new CoreCase("bug10: localList.Get == concatVar", "[PASS] bug10 — localList.Get(i) == concatVar"))
         Program.RunGroup("./tests/samples/bug10_list_string_eq.am", "bug10_list_string_eq", g_bug10_list_string_eq)
 
+        // ── bug11_member_chain_types (4 cases) ──
+        let g_bug11: List<CoreCase> = new List<CoreCase>()
+        g_bug11.Add(new CoreCase("bug11: obj.Field.Get(k).Method()", "[PASS] bug11 — obj.Field.Get(k).Method()"))
+        g_bug11.Add(new CoreCase("bug11: obj.Field.Get.Get.Method()", "[PASS] bug11 — obj.Field.Get(k).Get(k2).Method()"))
+        g_bug11.Add(new CoreCase("bug11: field alias List<int>", "[PASS] bug11 — field alias keeps List<int>"))
+        g_bug11.Add(new CoreCase("bug11: this.field alias List<int>", "[PASS] bug11 — this.field alias keeps List<int>"))
+        Program.RunGroup("./tests/samples/bug11_member_chain_types.am", "bug11_member_chain_types", g_bug11)
+
         // ── let_block_scope (6 cases) ──
         let g_let_block_scope: List<CoreCase> = new List<CoreCase>()
         g_let_block_scope.Add(new CoreCase("let_block_scope: sibling-1", "[PASS] block-1 x=1"))
