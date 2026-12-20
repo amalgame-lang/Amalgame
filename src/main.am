@@ -805,8 +805,11 @@ public class AmalgameCompiler {
 //
 // Garde-fous : best-effort et NON BLOQUANT (curl/wget lancé en arrière-plan
 // `&`, timeout 3 s) ; jamais d'erreur remontée ; throttlé 1×/jour (timestamp
-// dans ~/.amalgame/.tel_last, PAS un identifiant) ; opt-out via les variables
-// d'env AMALGAME_NO_TELEMETRY ou DO_NOT_TRACK. On VÉRIFIE qu'un transport est
+// dans ~/.amalgame/.tel_last, PAS un identifiant). OPT-IN depuis v0.8.99 :
+// aucun ping tant que l'utilisateur ne l'a pas demandé, par
+// AMALGAME_TELEMETRY=1 (ou on/true/yes) ou par un fichier
+// ~/.amalgame/telemetry contenant « on ». AMALGAME_NO_TELEMETRY et
+// DO_NOT_TRACK coupent toujours, même si l'opt-in est présent. On VÉRIFIE qu'un transport est
 // présent avant d'appeler : curl en premier, repli sur wget, et si aucun des
 // deux n'est installé on saute le ping en silence — amc compile quand même
 // (zéro dépendance dure, un compilateur ne doit jamais souffrir de sa télémétrie).
@@ -815,6 +818,22 @@ public class Telemetry {
         if (String_Length(Env_Get("AMALGAME_NO_TELEMETRY")) > 0) { return true }
         if (String_Length(Env_Get("DO_NOT_TRACK")) > 0) { return true }
         return false
+    }
+
+    private static bool isOn(string v) {
+        let s: string = String_ToLower(String_Trim(v))
+        return s == "1" || s == "on" || s == "true" || s == "yes"
+    }
+
+    // Opt-in explicite : variable d'env, sinon fichier ~/.amalgame/telemetry.
+    public static bool OptedIn() {
+        if (Telemetry.optedOut()) { return false }
+        if (Telemetry.isOn(Env_Get("AMALGAME_TELEMETRY"))) { return true }
+        let dir: string = PackageRegistry.AmalgameStateDir()
+        if (String_Length(dir) == 0) { return false }
+        let path: string = Path_Combine(dir, "telemetry")
+        if (!File.Exists(path)) { return false }
+        return Telemetry.isOn(File.ReadAll(path))
     }
 
     // True si `tool` est sur le PATH. `command -v` est un builtin POSIX
@@ -842,7 +861,7 @@ public class Telemetry {
 
     // Ping best-effort. Ne lève jamais, ne bloque jamais.
     public static void Ping() {
-        if (Telemetry.optedOut()) { return }
+        if (!Telemetry.OptedIn()) { return }
         let now: int = AddCommand.NowSeconds()
         if (now <= 0) { return }
         if (Telemetry.throttled(now)) { return }

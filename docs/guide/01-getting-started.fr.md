@@ -128,16 +128,21 @@ amc --version
 
 ### Télémétrie
 
-Au plus une fois par jour, `amc build` et `amc run` envoient à `tel.amalgame.me`
-la version d'amc, le système et l'architecture du processeur (par exemple
-`linux` et `x86_64`). Rien d'autre : ni identifiant, ni nom de fichier, ni
-code. Le serveur ne garde pas votre adresse IP : il en déduit le pays, puis
-l'oublie. Pour la couper, définissez `AMALGAME_NO_TELEMETRY=1` (ou
-`DO_NOT_TRACK=1`) dans votre environnement :
+La télémétrie est **désactivée par défaut** (depuis v0.8.99). Si vous choisissez
+de l'activer, au plus une fois par jour, `amc build` et `amc run` envoient à
+`tel.amalgame.me` la version d'amc, le système et l'architecture du processeur
+(par exemple `linux` et `x86_64`). Rien d'autre : ni identifiant, ni nom de
+fichier, ni code. Le serveur ne garde pas votre adresse IP : il en déduit le
+pays, puis l'oublie. Pour l'activer, définissez `AMALGAME_TELEMETRY=1` dans
+votre environnement, ou écrivez `on` dans `~/.amalgame/telemetry` :
 
 ```bash
-export AMALGAME_NO_TELEMETRY=1
+export AMALGAME_TELEMETRY=1          # ce shell seulement
+echo on > ~/.amalgame/telemetry      # toutes les sessions
 ```
+
+`AMALGAME_NO_TELEMETRY=1` et `DO_NOT_TRACK=1` la coupent toujours, même
+si elle a été activée.
 
 ## Développer dans VS Code (la voie facile)
 
