@@ -145,11 +145,18 @@ if (-not $GccFound -and -not $NoGcc) {
         Info "Installing MinGW via winget..."
         try {
             winget install --id=MSYS2.MSYS2 -e --silent
-            # Add MinGW to PATH for this session
-            $MinGWBin = "C:\msys64\mingw64\bin"
-            if (Test-Path $MinGWBin) {
+            # The MSYS2 base install ships no gcc: pull gcc + Boehm GC into
+            # UCRT64 (MSYS2 no longer builds gc for MINGW64).
+            $MsysBash = "C:\msys64\usr\bin\bash.exe"
+            if (Test-Path $MsysBash) {
+                $env:MSYSTEM = "UCRT64"
+                & $MsysBash -lc "pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gc"
+            }
+            # Add UCRT64 gcc to PATH for this session
+            $MinGWBin = "C:\msys64\ucrt64\bin"
+            if (Test-Path "$MinGWBin\gcc.exe") {
                 $env:PATH = "$MinGWBin;$env:PATH"
-                Success "MinGW installed"
+                Success "MSYS2 UCRT64 gcc installed"
             }
         } catch {
             Warn "winget install failed. Please install MinGW manually:"
@@ -167,12 +174,9 @@ if (-not $GccFound -and -not $NoGcc) {
 # ── Runtime dependencies ───────────────────────────────────
 Header "Runtime dependencies..."
 
-Info "Boehm GC and libcurl are required for Amalgame programs."
-Info "If you use MSYS2, install them with:"
-Info "  pacman -S mingw-w64-x86_64-gc mingw-w64-x86_64-curl"
-Info ""
-Info "For Amalgame.Net (HTTP/TCP/UDP):"
-Info "  pacman -S mingw-w64-x86_64-curl"
+Info "Boehm GC is required for Amalgame programs."
+Info "If you use MSYS2 (UCRT64 shell), install it with:"
+Info "  pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gc"
 Write-Host ""
 
 # ── Add to PATH ───────────────────────────────────────────

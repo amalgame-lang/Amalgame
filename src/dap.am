@@ -1985,7 +1985,7 @@ public class DapServer {
             Console.WriteError("            → /usr/lib/llvm-18/bin/lldb-dap")
             Console.WriteError("            — or — apt install gdb  (any distro's recent gdb is fine)")
             Console.WriteError("  macOS:    xcode-select --install  (lldb-dap ships with Xcode CLT 14+)")
-            Console.WriteError("  Windows:  pacman -S mingw-w64-x86_64-gdb  (gdb 14+ has --dap, MSYS2)")
+            Console.WriteError("  Windows:  pacman -S mingw-w64-ucrt-x86_64-gdb  (gdb 14+ has --dap, MSYS2 UCRT64)")
             Console.WriteError("")
             Console.WriteError("Then re-run `amc dap`. Use `amc build -g entry.am` first to embed")
             Console.WriteError("DWARF debug info so breakpoints can target .am source lines.")

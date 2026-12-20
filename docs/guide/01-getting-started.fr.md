@@ -73,16 +73,23 @@ gcc -O2 -Iruntime src/amc_lib.c \
 auto-hébergé — il est versionné dans git, donc n'importe quelle plateforme
 disposant d'un `gcc` fonctionnel peut bootstrapper depuis un clone propre.
 
-### Windows (MSYS2 MINGW64)
+### Windows (MSYS2 UCRT64)
+
+Utilisez le terminal **MSYS2 UCRT64** : MSYS2 ne fournit plus `gc` pour
+MINGW64 (`target not found: mingw-w64-x86_64-gc`).
 
 ```bash
-pacman -S mingw-w64-x86_64-{gcc,gc,curl}
+pacman -S mingw-w64-ucrt-x86_64-{gcc,gc}
 git clone https://github.com/amalgame-lang/Amalgame.git
 cd Amalgame
-gcc -O2 -Iruntime src/amc_lib.c \
-    -lgc -lm -o amc.exe
+gcc -O2 -Iruntime snapshot/amc_lib.c \
+    -lgc -lm -lz -lws2_32 -o amc.exe
 ./amc.exe --version
 ```
+
+Avec l'archive Windows pré-compilée, `amc build` / `amc run` ont
+seulement besoin de `gcc` dans le `PATH` : ajoutez `C:\msys64\ucrt64\bin`
+au `PATH` de votre utilisateur.
 
 Pour un installeur `.exe` pré-packagé qui embarque un MinGW64 portable,
 voir `install/windows/amalgame.iss` (script Inno Setup).
