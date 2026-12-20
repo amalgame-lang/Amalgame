@@ -7,7 +7,7 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
-## [Unreleased]
+## [v0.8.98] — 2026-12-20
 
 `amc run` works on Windows ; the Windows docs point to MSYS2 UCRT64.
 
@@ -5842,3 +5842,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.8.95]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.95
 [v0.8.96]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.96
 [v0.8.97]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.97
+[v0.8.98]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.98
