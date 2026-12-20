@@ -220,13 +220,15 @@ Pipeline par fichier de test :
    et, pour chaque package déclarant `[stdlib].sources`,
    `Program.PreCompilePackageSources` compile chaque `.c` une fois
    avec `gcc -O2 -I<amcRuntime> -w -c …` vers un
-   `/tmp/amc-pkg-<class>-<leaf>.o` mis en cache. Les chemins `.o` sont injectés
+   `<tempdir>/amc-pkg-<class>-<leaf>.o` mis en cache, où `<tempdir>` vaut
+   `Program.TempDir()` : `%TEMP%` sous Windows, sinon `$TMPDIR`, sinon
+   `/tmp`. Les chemins `.o` sont injectés
    dans l'étape de linkage par test ci-dessous.
 1. **Découverte** — appel shell à `find <dir> -name '*_test.am' -type f`
    via `Process.RunCapture`. Portable sur POSIX et Windows
    MSYS2 (le chemin Windows de la CI).
 2. **Compilation vers C** — invoque le binaire `amc` en cours d'exécution sur le
-   fichier (chemin depuis `Args_Get(0)`) avec `-o /tmp/amc_test_<idx>` et
+   fichier (chemin depuis `Args_Get(0)`) avec `-o <tmp>/amc_test_<idx>` et
    `--quiet`. Émet `<tmp>.c`.
 3. **Compilation vers natif** — `gcc -O2 -Iruntime -I'<amcRuntime>'
    <tmp>.c <pkg-objs…> -lgc -lm -ldl -lpthread -o <tmp>`.
