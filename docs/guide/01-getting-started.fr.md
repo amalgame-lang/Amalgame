@@ -133,8 +133,16 @@ de l'activer, au plus une fois par jour, `amc build` et `amc run` envoient à
 `tel.amalgame.me` la version d'amc, le système et l'architecture du processeur
 (par exemple `linux` et `x86_64`). Rien d'autre : ni identifiant, ni nom de
 fichier, ni code. Le serveur ne garde pas votre adresse IP : il en déduit le
-pays, puis l'oublie. Pour l'activer, définissez `AMALGAME_TELEMETRY=1` dans
-votre environnement, ou écrivez `on` dans `~/.amalgame/telemetry` :
+pays, puis l'oublie. Activez-la ou coupez-la avec `amc telemetry`, qui montre
+aussi exactement ce qui serait envoyé :
+
+```bash
+amc telemetry on                     # toutes les sessions
+amc telemetry status                 # état actuel et contenu envoyé
+amc telemetry off
+```
+
+Le même choix peut se faire par l'environnement ou le fichier de préférence :
 
 ```bash
 export AMALGAME_TELEMETRY=1          # ce shell seulement
@@ -142,7 +150,9 @@ echo on > ~/.amalgame/telemetry      # toutes les sessions
 ```
 
 `AMALGAME_NO_TELEMETRY=1` et `DO_NOT_TRACK=1` la coupent toujours, même
-si elle a été activée.
+si elle a été activée. Le premier `amc build` ou `amc run` dans un terminal
+interactif affiche une fois une ligne d'aide sur `amc telemetry on` ; elle
+n'apparaît jamais en CI et n'attend aucune réponse.
 
 ## Développer dans VS Code (la voie facile)
 

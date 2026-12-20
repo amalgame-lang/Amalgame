@@ -1646,6 +1646,18 @@ class Program {
             unsetAll + "./amc migrate '" + migTs + "' --provider claude-api --no-cache",
             "claude-api: ANTHROPIC_API_KEY not set")
 
+        // ── amc telemetry (6) ──
+        // Isolated HOME so the user's own choice is never read or changed.
+        let th: string = bdir + "/telhome"
+        Program.ShellExit("mkdir -p '" + th + "'")
+        let tenv: string = "HOME='" + th + "' USERPROFILE='" + th + "' env -u AMALGAME_TELEMETRY -u AMALGAME_NO_TELEMETRY -u DO_NOT_TRACK "
+        Program.RunCmdGrep("telemetry: off by default", tenv + "./amc telemetry", "Telemetry: off (default (off))")
+        Program.RunCmdGrep("telemetry: on prints payload", tenv + "./amc telemetry on", "\"kind\":\"amc\"")
+        Program.RunCmdGrep("telemetry: status after on", tenv + "./amc telemetry status", "Telemetry: on")
+        Program.RunCmdGrep("telemetry: opt-out env wins", tenv + "DO_NOT_TRACK=1 ./amc telemetry status", "Telemetry: off (AMALGAME_NO_TELEMETRY / DO_NOT_TRACK set)")
+        Program.RunCmdGrep("telemetry: off", tenv + "./amc telemetry off && " + tenv + "./amc telemetry status", "Telemetry: off")
+        Program.RunCmdGrep("telemetry: bad argument", tenv + "./amc telemetry maybe", "unknown argument 'maybe'")
+
         // Cleanup
         Program.ShellExit("rm -rf '" + bdir + "'")
     }

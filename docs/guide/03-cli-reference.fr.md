@@ -34,6 +34,7 @@ Les en-têtes du runtime se trouvent dans `runtime/` à la racine du projet.
 | `migrate <file\|dir>`   | Traduction source-vers-Amalgame assistée par LLM               | chap. 8 |
 | `generate "<prompt>"`  | Prose-vers-Amalgame assistée par LLM                            | chap. 8 |
 | `explain <file.am>`    | Amalgame-vers-prose assistée par LLM                            | chap. 8 |
+| `telemetry [on\|off\|status]` | Ping d'usage quotidien sur option : l'activer, le couper, ou afficher l'état et le contenu envoyé (`status` par défaut) | chap. 1 |
 
 Chaque sous-commande gère ses propres flags et codes de sortie ; consultez
 le chapitre référencé ou `--help` pour la surface complète.
@@ -320,8 +321,11 @@ Le comportement de ce script est décrit au chapitre 6.
 
 ## Environnement
 
-Le CLI est hermétique — il ne lit pas les variables d'environnement. Les
-en-têtes du runtime côté compilation proviennent de `gcc -I<runtime-dir>`.
+La compilation est hermétique : elle ne dépend d'aucune variable
+d'environnement. Les seules que le CLI lit sont les interrupteurs de
+télémétrie (`AMALGAME_TELEMETRY`, `AMALGAME_NO_TELEMETRY`, `DO_NOT_TRACK` ;
+voir chap. 1) et les marqueurs de CI habituels (`CI`, `GITHUB_ACTIONS`, …),
+qui font taire l'aide sur la télémétrie. Les en-têtes du runtime côté compilation proviennent de `gcc -I<runtime-dir>`.
 
 ## Débogage du compilateur
 
