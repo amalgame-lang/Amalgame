@@ -21,7 +21,7 @@
 #
 # Modules covered:
 #   - Standalone (no cross-stdlib references):
-#     path, math, math_vec, json, toml
+#     path, math, math_vec, json, toml, result
 #   - Cross-stdlib (uses `--external` to thread other modules through):
 #     msgpack (references Json's JsonValue)
 #
@@ -65,7 +65,7 @@ fi
 #
 # Standalone modules — no cross-stdlib references. amc compiles
 # each one in isolation.
-MODULES_STANDALONE="path math math_vec json toml"
+MODULES_STANDALONE="path math math_vec json toml result"
 
 # Cross-stdlib modules — passed `--external <dep.am>` so the cgen
 # routes inter-module references through the dependency's own

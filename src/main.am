@@ -305,6 +305,7 @@ public class AmalgameCompiler {
             // same on-disk .am facade.
             let stdlibEntries: List<string> = new List<string>()
             stdlibEntries.Add("Amalgame.Path|path.am")
+            stdlibEntries.Add("Amalgame.Result|result.am")
             stdlibEntries.Add("Amalgame.Math|math.am")
             stdlibEntries.Add("Amalgame.Math.Vec|math_vec.am")
             stdlibEntries.Add("Amalgame.Formats.Json|json.am")

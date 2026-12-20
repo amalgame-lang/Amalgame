@@ -809,6 +809,45 @@ distincts (`Amalgame_Database_SQLite_Open` vs
 - Pas d'instructions préparées / pas d'utilitaires Parquet (prochains
   jalons).
 
+## Result — les erreurs comme valeurs
+
+`import Amalgame.Result` (depuis v0.8.99). `Result<T, E>` contient soit
+une valeur de succès de type `T`, soit une erreur de type `E`.
+Utilisez-le pour les erreurs que l'appelant doit traiter ; gardez
+`throw` pour les bugs et les échecs irrécupérables.
+
+```kotlin
+import Amalgame.Result
+
+public static Result<int, string> ParsePort(s: string) {
+    let n: int = String.ToInt(s)
+    if (n <= 0 || n > 65535) { return Result.Err("bad port: " + s) }
+    return Result.Ok(n)
+}
+
+let r = Program.ParsePort(arg)
+if (r.IsErr()) {
+    Console.WriteError(r.Error)
+    return
+}
+let port: int = r.Value
+```
+
+| Membre | Renvoie | Notes |
+|---|---|---|
+| `Result.Ok(value)` | `Result<T, E>` | Succès |
+| `Result.Err(error)` | `Result<T, E>` | Échec |
+| `r.IsOk()` / `r.IsErr()` | `bool` | |
+| `r.Value` | `T` | Non défini (null / 0) en cas d'échec |
+| `r.Error` | `E` | Non défini (null / 0) en cas de succès |
+| `r.ValueOr(fallback)` | `T` | `fallback` en cas d'échec |
+| `r.ErrorOr(fallback)` | `E` | `fallback` en cas de succès |
+
+`Result` est une classe générique (voir le tour du langage), pas un
+enum : on le teste avec `IsOk()` plutôt qu'avec `match`. Annotez la
+variable ou le type de retour de la méthode avec le `Result<T, E>`
+complet : c'est de là que `r.Value` tire son type.
+
 ## Ce qui manque
 
 - Math plus riche (trigonométrie, logarithmes)

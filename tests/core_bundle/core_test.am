@@ -666,6 +666,15 @@ class Program {
         g_bug11.Add(new CoreCase("bug11: this.field alias List<int>", "[PASS] bug11 — this.field alias keeps List<int>"))
         Program.RunGroup("./tests/samples/bug11_member_chain_types.am", "bug11_member_chain_types", g_bug11)
 
+        // ── generic_classes (5 cases) ──
+        let g_generic_classes: List<CoreCase> = new List<CoreCase>()
+        g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))
+        g_generic_classes.Add(new CoreCase("generics: object", "[PASS] generic object"))
+        g_generic_classes.Add(new CoreCase("generics: float", "[PASS] generic float"))
+        g_generic_classes.Add(new CoreCase("generics: pair from method", "[PASS] generic pair from method"))
+        g_generic_classes.Add(new CoreCase("generics: field write", "[PASS] generic field write"))
+        Program.RunGroup("./tests/samples/generic_classes.am", "generic_classes", g_generic_classes)
+
         // ── let_block_scope (6 cases) ──
         let g_let_block_scope: List<CoreCase> = new List<CoreCase>()
         g_let_block_scope.Add(new CoreCase("let_block_scope: sibling-1", "[PASS] block-1 x=1"))

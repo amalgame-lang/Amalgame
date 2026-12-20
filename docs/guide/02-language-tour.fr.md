@@ -175,6 +175,35 @@ Les deux se déroulent en une classe avec des champs publics et un
 constructeur public dans l'ordre de déclaration des champs. Utile pour
 les simples porteurs de valeurs.
 
+### Classes génériques
+
+Depuis v0.8.99, une classe peut prendre des paramètres de type, écrits
+en une majuscule :
+
+```kotlin
+public class Box<T> {
+    public Item: T
+    public Box(item: T) { this.Item = item }
+    public T Get() { return this.Item }
+}
+
+let b: Box<int> = new Box<int>(41)
+let n = b.Item + 1          // n est un int
+let p = new Box<Point>(new Point(3))
+Console.WriteLine(String.FromInt(p.Get().X))
+```
+
+Les génériques sont effacés : `Box<int>` et `Box<Point>` partagent une
+seule représentation C, où un `T` est stocké en `void*`. À chaque
+appel, amc emballe l'argument passé pour un `T` et déballe un `T` lu
+vers l'argument de type de la variable : `int`, `float`, `bool`,
+`string` et les objets fonctionnent. L'argument de type vient de la
+déclaration : annotez une variable dont la valeur vient d'une fabrique
+générique (`let r: Result<int, string> = Result.Ok(3)`). Un paramètre
+de type n'a pas de contrainte : dans la classe, un `T` se stocke, se
+passe et se renvoie, mais ne sert ni au calcul ni aux appels de
+méthode.
+
 ## Énumérations
 
 Énumération simple :
