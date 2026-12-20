@@ -154,10 +154,12 @@ gcc -O2 -Iruntime -I"$GC_PREFIX/include" -L"$GC_PREFIX/lib" \
 ./amc --version
 ```
 
-### Windows (MSYS2 MINGW64)
+### Windows (MSYS2 UCRT64)
+
+Use the **MSYS2 UCRT64** shell: MSYS2 no longer ships `gc` for MINGW64.
 
 ```bash
-pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-gc
+pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gc
 git clone https://github.com/amalgame-lang/Amalgame.git && cd Amalgame
 gcc -O2 -Iruntime snapshot/amc_lib.c -lgc -lm -lz -lws2_32 -o amc.exe
 ./amc.exe --version

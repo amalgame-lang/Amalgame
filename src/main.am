@@ -900,6 +900,17 @@ public class Program {
         }
     }
 
+    // Path of a freshly-built binary, ready to hand to Process.Run.
+    // Process.Run goes through system(), i.e. cmd.exe on Windows,
+    // which rejects "./hello" ('.' is not recognized as a command).
+    // Native separators (".\hello") work in cmd.exe; POSIX is untouched.
+    public static string RunnablePath(string p) {
+        if (Program.IsWindows()) {
+            return String_Replace(p, "/", "\\")
+        }
+        return p
+    }
+
 
     // ── MCU target descriptors (docs/proposals/amc-embedded.md §3) ──
     // Phase 1 keeps the table tiny and hardcoded; it moves next to the
@@ -2381,7 +2392,7 @@ public class Program {
             return buildRc
         }
         // Assemble the run command. User args are passed through.
-        var runCmd: string = outBin
+        var runCmd: string = Program.RunnablePath(outBin)
         let na: int = userArgs.Count()
         for ai in 0..na {
             let ua: string = userArgs.Get(ai)
@@ -2479,7 +2490,7 @@ public class Program {
         Console.WriteLine("✓ Built " + outBin)
         if (runAfter) {
             Console.WriteLine("── running")
-            return Process.Run(outBin)
+            return Process.Run(Program.RunnablePath(outBin))
         }
         return 0
     }

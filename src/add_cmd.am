@@ -56,6 +56,7 @@ import Amalgame.Formats.Toml
     #include <stdlib.h>
     #include <sys/stat.h>
     #include <errno.h>
+    #include <time.h>
     #ifdef _WIN32
         #include <windows.h>
         #include <direct.h>
@@ -1129,8 +1130,8 @@ public class AddCommand {
 
     public static int NowSeconds() {
         // Native epoch seconds — no shelling to `date +%s` (cmd.exe's
-        // `date` is interactive and has no `+%s`). time() needs no
-        // explicit include: the runtime prelude already pulls <time.h>.
+        // `date` is interactive and has no `+%s`). <time.h> is included
+        // explicitly above: the runtime prelude doesn't pull it on Windows.
         @c { return (i64) time(NULL); }
     }
 

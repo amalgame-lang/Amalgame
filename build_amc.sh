@@ -56,7 +56,7 @@ if ! echo '#include <gc.h>' | gcc -E -x c - >/dev/null 2>&1; then
     echo "WARNING: <gc.h> not found — libgc-dev / bdw-gc may be missing." >&2
     echo "         Debian/Ubuntu: apt install libgc-dev" >&2
     echo "         macOS:         brew install bdw-gc" >&2
-    echo "         MSYS2:         pacman -S mingw-w64-x86_64-gc" >&2
+    echo "         MSYS2 UCRT64:  pacman -S mingw-w64-ucrt-x86_64-gc" >&2
 fi
 
 # ── Step 0: Substitute build provenance into amc_buildinfo.am.
@@ -88,7 +88,7 @@ else
     echo "  • libgc-dev   (Debian/Ubuntu: apt install libgc-dev)" >&2
     echo "                (Fedora:        dnf install gc-devel)" >&2
     echo "                (macOS Homebrew: brew install bdw-gc)" >&2
-    echo "                (MSYS2:         pacman -S mingw-w64-x86_64-gc)" >&2
+    echo "                (MSYS2 UCRT64:  pacman -S mingw-w64-ucrt-x86_64-gc)" >&2
     echo "" >&2
     echo "Then:" >&2
     echo "  gcc -O2 -Iruntime \\" >&2
@@ -147,10 +147,15 @@ echo "=== Step 3: Compile amc ==="
 # directly into `src/stdlib/amc_buildinfo.am` as AM literal
 # strings, which are already baked into the amc_lib.c we're
 # about to link.
+# Windows (MSYS2 UCRT64): amc's socket code needs Winsock (-lws2_32).
+EXTRA_LIBS=""
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) EXTRA_LIBS="-lws2_32" ;;
+esac
 gcc -Iruntime $PKG_INCLUDES \
     -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable \
     src/amc_lib.c \
-    -lgc -lm -lz -o amc
+    -lgc -lm -lz $EXTRA_LIBS -o amc
 echo "✅ amc built $(date)"
 
 # ── Step 4: Pre-compile the user-facing stdlib into lib/libamalgame.a
