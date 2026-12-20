@@ -1570,10 +1570,11 @@ public class CGen {
                     let calleeLocalType = this.LocalTypeGet(expr.Left.Name)
                     if (calleeLocalType == "__macro__") { return "i64" }
                 }
-                if (calleeStr == "String_Length" || calleeStr == "String_IndexOf" || calleeStr == "String_LastIndexOf" || calleeStr == "String_ToInt") { return "i64" }
+                if (calleeStr == "String_Length" || calleeStr == "String_RuneCount" || calleeStr == "String_IndexOf" || calleeStr == "String_LastIndexOf" || calleeStr == "String_ToInt") { return "i64" }
                 if (calleeStr == "String_ToFloat") { return "double" }
                 if (calleeStr == "String_ToBool") { return "code_bool" }
                 if (calleeStr == "String_Contains" || calleeStr == "String_StartsWith" || calleeStr == "String_EndsWith" || calleeStr == "String_IsEmpty") { return "code_bool" }
+                if (calleeStr == "String_Split" || calleeStr == "String_Runes") { return "AmalgameList*" }
                 if (String_StartsWith(calleeStr, "String_")) { return "code_string" }
                 // Process args + exit code (runtime globals)
                 if (calleeStr == "Args_Count" || calleeStr == "Exit_Get") { return "i64" }
@@ -1630,7 +1631,7 @@ public class CGen {
                 // didn't track these, so an unannotated `let n = String_IndexOf(...)`
                 // would default to `code_string`, breaking arithmetic
                 // on the result. Listing them here fixes generic users.
-                if (calleeStr == "String_Length" || calleeStr == "String_IndexOf" || calleeStr == "String_LastIndexOf" || calleeStr == "String_ToInt") { return "i64" }
+                if (calleeStr == "String_Length" || calleeStr == "String_RuneCount" || calleeStr == "String_IndexOf" || calleeStr == "String_LastIndexOf" || calleeStr == "String_ToInt") { return "i64" }
                 if (calleeStr == "String_StartsWith" || calleeStr == "String_EndsWith" || calleeStr == "String_Contains" || calleeStr == "String_IsEmpty") { return "code_bool" }
                 if (calleeStr == "TcpServer_Listen") { return "AmalgameTcpServer*" }
                 if (calleeStr == "TcpServer_Accept") { return "AmalgameTcpConn*" }
@@ -2052,9 +2053,10 @@ public class CGen {
     // Best-effort C return type for a stdlib-style call name (e.g. "String_Length").
     // Returns "" when unknown so the caller can pick a fallback.
     private string BuiltinCallReturnType(string cName) {
-        if (cName == "String_Length" || cName == "String_IndexOf" || cName == "String_LastIndexOf" || cName == "String_ToInt") { return "i64" }
+        if (cName == "String_Length" || cName == "String_RuneCount" || cName == "String_IndexOf" || cName == "String_LastIndexOf" || cName == "String_ToInt") { return "i64" }
         if (cName == "String_ToFloat") { return "double" }
         if (cName == "String_IsEmpty" || cName == "String_Contains" || cName == "String_StartsWith" || cName == "String_EndsWith" || cName == "String_ToBool") { return "code_bool" }
+        if (cName == "String_Split" || cName == "String_Runes") { return "AmalgameList*" }
         if (String_StartsWith(cName, "String_")) { return "code_string" }
         // Math_X flat-name return types — gone post-v0.7.5 Math.h
         // migration. Math.X qualified calls lower via namespace

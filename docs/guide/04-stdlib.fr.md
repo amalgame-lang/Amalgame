@@ -91,10 +91,35 @@ Console.WriteLine("Hello, " + name + "!")
 | `String.Until(s, end)`                    | string  | préfixe jusqu'à l'index `end`   |
 | `String.CharAt(s, i)`                     | string  | chaîne d'un octet               |
 
+### Runes (points de code Unicode)
+
+`Length`, `Substring` et `CharAt` comptent des **octets** : temps constant,
+et c'est ce dont les parseurs et les protocoles ont besoin. Pour traiter
+les caractères tels qu'un lecteur les voit, utilisez les fonctions runes,
+qui parcourent le texte UTF-8 :
+
+| `String.RuneCount(s)`                     | int     | nombre de points de code        |
+| `String.RuneAt(s, i)`                     | string  | i-ème point de code, `""` hors limites |
+| `String.Runes(s) : List<string>`          |         | une chaîne par point de code    |
+
+Un octet invalide ou tronqué compte pour une rune et est conservé tel quel.
+
+```kotlin
+let w = "héllo"
+String.Length(w)       // → 6 (octets)
+String.RuneCount(w)    // → 5
+String.RuneAt(w, 1)    // → "é"
+String.ToUpper(w)      // → "HÉLLO"
+```
+
+`ToUpper` / `ToLower` ne changent jamais la longueur en octets : les
+caractères dont l'autre casse est plus longue ou plus courte (`ß`, `İ`, `ı`)
+restent inchangés.
+
 ### Transformation
 
-| `String.ToUpper(s)`                       | string  | ASCII (pas de tables Unicode)   |
-| `String.ToLower(s)`                       | string  | ASCII                           |
+| `String.ToUpper(s)`                       | string  | UTF-8 : ASCII, Latin-1, Latin étendu A, grec, cyrillique |
+| `String.ToLower(s)`                       | string  | même périmètre que `ToUpper`    |
 | `String.Trim(s)`                          | string  | supprime les espaces en début et fin |
 | `String.TrimStart(s)`                     | string  |                                 |
 | `String.TrimEnd(s)`                       | string  |                                 |

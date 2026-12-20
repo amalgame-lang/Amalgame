@@ -553,6 +553,9 @@ public class FullResolver {
         this.DeclareGlobal("String_FromFloat",  "string", false)
         this.DeclareGlobal("String_From",       "string", false)
         this.DeclareGlobal("String_CharAt",     "string", false)
+        this.DeclareGlobal("String_RuneCount",  "int",    false)
+        this.DeclareGlobal("String_RuneAt",     "string", false)
+        this.DeclareGlobal("String_Runes",      "List<string>", false)
         // Net — TCP/UDP sockets only. The libcurl-backed Http_*
         // helpers used to live here through v0.8.30 but were
         // dropped in v0.8.31 — amc no longer links against libcurl.
