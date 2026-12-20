@@ -675,7 +675,14 @@ public class AmalgameCompiler {
         let lines     = gen.GetLines()
         let lineCount = lines.Count()
         let outC      = outputName + ".c"
-        File.WriteAll(outC, "")
+        if (!File.WriteAll(outC, "")) {
+            // Missing directory or no write permission (e.g. "/tmp/x"
+            // on native Windows, where C:\tmp does not exist). Fail loudly
+            // instead of printing "Build OK" over a file that was never written.
+            Console.WriteError("amc: cannot write " + outC + " (does the directory exist?)")
+            this.ExitCode = 1
+            return
+        }
         for k in 0..lineCount {
             File.AppendAll(outC, lines.Get(k) + "\n")
         }
@@ -909,6 +916,31 @@ public class Program {
             return String_Replace(p, "/", "\\")
         }
         return p
+    }
+
+    // Directory for amc's scratch files (`amc test` binaries, package
+    // objects). "/tmp" does not exist for native Windows programs (it
+    // resolves to C:\tmp). On Windows use TEMP / TMP (always set, and
+    // converted to native paths by MSYS shells, unlike TMPDIR); elsewhere
+    // honour TMPDIR. Forward slashes so sh (MSYS/git) and the C runtime
+    // resolve the same path, as AddCommand.CacheRoot does.
+    public static string TempDir() {
+        if (!Program.IsWindows()) {
+            let tmpdir: string = Env_Get("TMPDIR")
+            if (String_Length(tmpdir) > 0) {
+                return tmpdir
+            }
+        } else {
+            let temp: string = Env_Get("TEMP")
+            if (String_Length(temp) > 0) {
+                return String_Replace(temp, "\\", "/")
+            }
+            let tmp: string = Env_Get("TMP")
+            if (String_Length(tmp) > 0) {
+                return String_Replace(tmp, "\\", "/")
+            }
+        }
+        return "/tmp"
     }
 
 
@@ -1284,7 +1316,7 @@ public class Program {
             if (!ciMode) { Console.WriteLine("── " + path) }
 
             // Step 1 — amc <test>.am -o <tmp>  → produces <tmp>.c
-            let outBin = "/tmp/amc_test_" + String_FromInt(li)
+            let outBin = Program.TempDir() + "/amc_test_" + String_FromInt(li)
             let outC   = outBin + ".c"
             let amcCmd = amcPath + " " + path + " -o " + outBin + " --quiet"
             let cr = Process.RunCapture(amcCmd)
@@ -1392,7 +1424,7 @@ public class Program {
             // Step 3 — run and parse stdout for tag lines. Anything
             // not matching a tag is preserved as test stdout (for
             // debugging), printed indented under the tag lines.
-            let rr = Process.RunCapture(outBin)
+            let rr = Process.RunCapture(Program.RunnablePath(outBin))
             let outLines: List<string> = String_Split(rr.Stdout, "\n")
             let on = outLines.Count()
             for ln in 0..on {
@@ -1442,7 +1474,7 @@ public class Program {
     //      — persistent, written by `amc package add` when the
     //      manifest declares `[stdlib].precompile = true`. Survives
     //      reboots, shared across all `amc test` invocations.
-    //   2. `/tmp/amc-pkg-<class>-<basename>.o`
+    //   2. `<TempDir>/amc-pkg-<class>-<basename>.o` (Program.TempDir)
     //      — volatile, written here on the lazy path when (1) misses.
     //      Wiped on reboot but cheap to rebuild.
     //   3. Compile fresh.
@@ -1511,7 +1543,7 @@ public class Program {
 
             // ── AM path: single combined .o per package ───
             if (amSources.Count() > 0) {
-                let amObj: string = "/tmp/amc-pkg-" + p.ClassName + ".o"
+                let amObj: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + ".o"
                 let amCacheObj: string = persistentDir + "/" + p.ClassName + ".o"
                 var skipAm: bool = false
                 if (File.Exists(amCacheObj)) {
@@ -1587,7 +1619,7 @@ public class Program {
                     out.Add(persistentObj)
                     continue
                 }
-                let objPath: string = "/tmp/amc-pkg-" + p.ClassName + "-" + srcLeaf + ".o"
+                let objPath: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + "-" + srcLeaf + ".o"
                 if (File.Exists(objPath)) {
                     out.Add(objPath)
                     continue
