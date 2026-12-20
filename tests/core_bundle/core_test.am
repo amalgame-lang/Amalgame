@@ -658,6 +658,14 @@ class Program {
         g_bug10_list_string_eq.Add(new CoreCase("bug10: localList.Get == concatVar", "[PASS] bug10 — localList.Get(i) == concatVar"))
         Program.RunGroup("./tests/samples/bug10_list_string_eq.am", "bug10_list_string_eq", g_bug10_list_string_eq)
 
+        // ── bug11_member_chain_types (4 cases) ──
+        let g_bug11: List<CoreCase> = new List<CoreCase>()
+        g_bug11.Add(new CoreCase("bug11: obj.Field.Get(k).Method()", "[PASS] bug11 — obj.Field.Get(k).Method()"))
+        g_bug11.Add(new CoreCase("bug11: obj.Field.Get.Get.Method()", "[PASS] bug11 — obj.Field.Get(k).Get(k2).Method()"))
+        g_bug11.Add(new CoreCase("bug11: field alias List<int>", "[PASS] bug11 — field alias keeps List<int>"))
+        g_bug11.Add(new CoreCase("bug11: this.field alias List<int>", "[PASS] bug11 — this.field alias keeps List<int>"))
+        Program.RunGroup("./tests/samples/bug11_member_chain_types.am", "bug11_member_chain_types", g_bug11)
+
         // ── let_block_scope (6 cases) ──
         let g_let_block_scope: List<CoreCase> = new List<CoreCase>()
         g_let_block_scope.Add(new CoreCase("let_block_scope: sibling-1", "[PASS] block-1 x=1"))
@@ -929,6 +937,20 @@ class Program {
         g_try_catch.Add(new CoreCase("try: finally", "finally runs"))
         g_try_catch.Add(new CoreCase("try: done", "done"))
         Program.RunGroup("./tests/samples/try_catch.am", "try_catch", g_try_catch)
+
+        // ── using_defer (10 cases) ──
+        let g_using_defer: List<CoreCase> = new List<CoreCase>()
+        g_using_defer.Add(new CoreCase("cleanup: finally on return", "[PASS] finally on return"))
+        g_using_defer.Add(new CoreCase("cleanup: finally rethrows", "[PASS] finally rethrows"))
+        g_using_defer.Add(new CoreCase("cleanup: throw in catch", "[PASS] throw in catch"))
+        g_using_defer.Add(new CoreCase("cleanup: finally on break/continue", "[PASS] finally on break/continue"))
+        g_using_defer.Add(new CoreCase("cleanup: using normal end", "[PASS] using normal end"))
+        g_using_defer.Add(new CoreCase("cleanup: using on return", "[PASS] using on return"))
+        g_using_defer.Add(new CoreCase("cleanup: using on throw", "[PASS] using on throw"))
+        g_using_defer.Add(new CoreCase("cleanup: defer order", "[PASS] defer order"))
+        g_using_defer.Add(new CoreCase("cleanup: defer on return", "[PASS] defer on return"))
+        g_using_defer.Add(new CoreCase("cleanup: contextual keywords", "[PASS] contextual keywords"))
+        Program.RunGroup("./tests/samples/using_defer.am", "using_defer", g_using_defer)
 
         // ── if_expr (4 cases) ──
         let g_if_expr: List<CoreCase> = new List<CoreCase>()

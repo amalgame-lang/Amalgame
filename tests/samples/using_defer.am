@@ -1,0 +1,214 @@
+namespace Demo
+
+import Amalgame.Collections
+
+// v0.8.99 deterministic cleanup: `using`, `defer`, and the try/finally
+// fixes they rely on (finally runs on return/break/continue and on a
+// throw; try/finally without catch rethrows; a throw inside catch
+// reaches the outer handler and still runs finally).
+
+public class Boom {
+    public Message: string
+
+    public Boom(string msg) {
+        this.Message = msg
+    }
+}
+
+public class Res {
+    public Name: string
+    public Log: List<string>
+
+    public Res(name: string, log: List<string>) {
+        this.Name = name
+        this.Log = log
+        this.Log.Add("open " + name)
+    }
+
+    public void Close() {
+        this.Log.Add("close " + this.Name)
+    }
+}
+
+public class Program {
+    public static string Joined(log: List<string>) {
+        var s: string = ""
+        for i in 0..log.Count() {
+            if (i > 0) { s = s + "," }
+            s = s + log.Get(i)
+        }
+        return s
+    }
+
+    public static int ReturnInsideTry(log: List<string>) {
+        try {
+            log.Add("body")
+            return 42
+        } finally {
+            log.Add("finally")
+        }
+        return 0
+    }
+
+    public static int ReturnInsideUsing(log: List<string>) {
+        using (let r = new Res("a", log)) {
+            log.Add("use " + r.Name)
+            return 7
+        }
+        return 0
+    }
+
+    public static void ThrowInsideUsing(log: List<string>) {
+        using (let r = new Res("b", log)) {
+            log.Add("use " + r.Name)
+            throw new Boom("boom")
+        }
+    }
+
+    public static void Defers(log: List<string>) {
+        log.Add("start")
+        defer log.Add("d1")
+        defer {
+            log.Add("d2")
+        }
+        log.Add("end")
+    }
+
+    public static int DeferOnReturn(log: List<string>, early: bool) {
+        defer log.Add("cleanup")
+        if (early) {
+            return 1
+        }
+        log.Add("late")
+        return 2
+    }
+
+    public static void Main() {
+        // 1) return inside try runs finally, value preserved
+        let l1 = new List<string>()
+        let v1 = Program.ReturnInsideTry(l1)
+        if (v1 == 42 && Program.Joined(l1) == "body,finally") {
+            Console.WriteLine("[PASS] finally on return")
+        } else {
+            Console.WriteLine("[FAIL] finally on return: " + Program.Joined(l1))
+        }
+
+        // 2) try/finally without catch rethrows after finally
+        let l2 = new List<string>()
+        try {
+            try {
+                l2.Add("inner")
+                throw new Boom("x")
+            } finally {
+                l2.Add("finally")
+            }
+            l2.Add("not reached")
+        } catch e {
+            l2.Add("outer caught")
+        }
+        if (Program.Joined(l2) == "inner,finally,outer caught") {
+            Console.WriteLine("[PASS] finally rethrows")
+        } else {
+            Console.WriteLine("[FAIL] finally rethrows: " + Program.Joined(l2))
+        }
+
+        // 3) throw inside catch: outer handler gets it, finally still runs
+        let l3 = new List<string>()
+        try {
+            try {
+                throw new Boom("first")
+            } catch e {
+                l3.Add("catch")
+                throw new Boom("second")
+            } finally {
+                l3.Add("finally")
+            }
+        } catch e2 {
+            l3.Add("outer")
+        }
+        if (Program.Joined(l3) == "catch,finally,outer") {
+            Console.WriteLine("[PASS] throw in catch")
+        } else {
+            Console.WriteLine("[FAIL] throw in catch: " + Program.Joined(l3))
+        }
+
+        // 4) break / continue inside try run finally
+        let l4 = new List<string>()
+        for i in 0..5 {
+            try {
+                if (i == 1) { continue }
+                if (i == 3) { break }
+                l4.Add("i" + String_FromInt(i))
+            } finally {
+                l4.Add("f" + String_FromInt(i))
+            }
+        }
+        if (Program.Joined(l4) == "i0,f0,f1,i2,f2,f3") {
+            Console.WriteLine("[PASS] finally on break/continue")
+        } else {
+            Console.WriteLine("[FAIL] finally on break/continue: " + Program.Joined(l4))
+        }
+
+        // 5) using closes on normal end
+        let l5 = new List<string>()
+        using (let r = new Res("n", l5)) {
+            l5.Add("use " + r.Name)
+        }
+        if (Program.Joined(l5) == "open n,use n,close n") {
+            Console.WriteLine("[PASS] using normal end")
+        } else {
+            Console.WriteLine("[FAIL] using normal end: " + Program.Joined(l5))
+        }
+
+        // 6) using closes on return
+        let l6 = new List<string>()
+        let v6 = Program.ReturnInsideUsing(l6)
+        if (v6 == 7 && Program.Joined(l6) == "open a,use a,close a") {
+            Console.WriteLine("[PASS] using on return")
+        } else {
+            Console.WriteLine("[FAIL] using on return: " + Program.Joined(l6))
+        }
+
+        // 7) using closes on throw, exception propagates
+        let l7 = new List<string>()
+        try {
+            Program.ThrowInsideUsing(l7)
+        } catch e {
+            l7.Add("caught")
+        }
+        if (Program.Joined(l7) == "open b,use b,close b,caught") {
+            Console.WriteLine("[PASS] using on throw")
+        } else {
+            Console.WriteLine("[FAIL] using on throw: " + Program.Joined(l7))
+        }
+
+        // 8) defers run in reverse order at block exit
+        let l8 = new List<string>()
+        Program.Defers(l8)
+        if (Program.Joined(l8) == "start,end,d2,d1") {
+            Console.WriteLine("[PASS] defer order")
+        } else {
+            Console.WriteLine("[FAIL] defer order: " + Program.Joined(l8))
+        }
+
+        // 9) defer runs on early and late return
+        let l9 = new List<string>()
+        let a9 = Program.DeferOnReturn(l9, true)
+        let b9 = Program.DeferOnReturn(l9, false)
+        if (a9 == 1 && b9 == 2 && Program.Joined(l9) == "cleanup,late,cleanup") {
+            Console.WriteLine("[PASS] defer on return")
+        } else {
+            Console.WriteLine("[FAIL] defer on return: " + Program.Joined(l9))
+        }
+
+        // 10) `using` and `defer` stay valid identifiers
+        let using = 3
+        var defer = 4
+        defer = defer + using
+        if (defer == 7) {
+            Console.WriteLine("[PASS] contextual keywords")
+        } else {
+            Console.WriteLine("[FAIL] contextual keywords")
+        }
+    }
+}

@@ -367,6 +367,7 @@ class Program {
         g_json.Add(new StdlibCase("Json: encode escape", "[PASS] encode escape"))
         g_json.Add(new StdlibCase("Json: round-trip nested", "[PASS] round-trip nested"))
         g_json.Add(new StdlibCase("Json: escape direct", "[PASS] escape direct"))
+        g_json.Add(new StdlibCase("Json: chained calls", "[PASS] chained calls"))
         Program.RunGroup("./tests/samples/stdlib_json.am", "src/stdlib/json.am", "json", g_json)
 
         // ── msgpack (14 cases) ──

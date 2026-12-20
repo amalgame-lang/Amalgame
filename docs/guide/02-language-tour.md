@@ -364,6 +364,49 @@ try {
 The implementation is `setjmp`/`longjmp`-based at the C level — no
 stack unwinding cost when no throw fires.
 
+Since v0.8.99, `finally` runs whenever the `try` block is left: normal
+end, `return`, `break`, `continue`, or an exception. A `try` with only
+`finally` passes the exception on once `finally` has run. A throw
+inside `catch` goes to the outer handler, after `finally` has run. An
+exception that nobody catches stops the program with
+`Unhandled exception: <type>: <message>` and exit code 1.
+
+### Cleanup: `using` and `defer`
+
+`using` closes a resource when its block ends, whatever the way out. It
+calls `Close()` on the variable, unless the variable is `null`:
+
+```kotlin
+using (let f = new LogFile("app.log")) {
+    f.Write("started")
+    if (failed) { return }      // f.Close() runs here too
+}                               // and here
+```
+
+`defer` runs a statement when the enclosing block ends. Several
+`defer` in one block run in reverse order. Use it for APIs that close
+through a function call rather than a method:
+
+```kotlin
+let db = SQLite.Open("app.db")
+defer SQLite.Close(db)
+
+SQLite.Begin(db)
+var committed = false
+defer {
+    if (!committed) { SQLite.Rollback(db) }   // rolls back on return or throw
+}
+SQLite.ExecBind(db, "INSERT INTO t (v) VALUES (?)", params)
+SQLite.Commit(db)
+committed = true
+```
+
+The statement after `defer` runs at block exit, so its arguments are
+read at that point, not when `defer` is reached. Both forms are lowered
+to `try`/`finally`, with no runtime cost when nothing throws. `using`
+and `defer` are contextual keywords: variables with those names still
+work.
+
 ## Tuples
 
 ```kotlin

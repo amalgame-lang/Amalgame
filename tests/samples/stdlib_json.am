@@ -253,5 +253,15 @@ class Program {
         } else {
             Console.WriteLine("[FAIL] escape direct got=" + escapedStr)
         }
+
+        // ── Chained calls on the parse result (v0.8.99) ─
+        let ch = Json.Parse("{\"k\": \"v\", \"n\": {\"x\": \"deep\"}}")
+        let ch1 = ch.Value.Get("k").AsString()
+        let ch2 = ch.Value.Get("n").Get("x").AsString()
+        if (ch1 == "v" && ch2 == "deep") {
+            Console.WriteLine("[PASS] chained calls")
+        } else {
+            Console.WriteLine("[FAIL] chained calls")
+        }
     }
 }

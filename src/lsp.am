@@ -2985,6 +2985,8 @@ public class LspServer {
         items = items + ",{\"label\":\"setup\",\"kind\":15,\"detail\":\"MCU: run-once / persistent setup block\",\"insertText\":\"setup {\\n\\t$0\\n}\",\"insertTextFormat\":2}"
         items = items + ",{\"label\":\"region\",\"kind\":15,\"detail\":\"MCU: lexical sub-arena\",\"insertText\":\"region {\\n\\t$0\\n}\",\"insertTextFormat\":2}"
         items = items + ",{\"label\":\"persist\",\"kind\":15,\"detail\":\"MCU: keep a value past the tick reset\",\"insertText\":\"persist($0)\",\"insertTextFormat\":2}"
+        items = items + ",{\"label\":\"using\",\"kind\":15,\"detail\":\"Close a resource when the block exits\",\"insertText\":\"using (let $1 = $2) {\\n\\t$0\\n}\",\"insertTextFormat\":2}"
+        items = items + ",{\"label\":\"defer\",\"kind\":15,\"detail\":\"Run a statement when the enclosing block exits\",\"insertText\":\"defer $0\",\"insertTextFormat\":2}"
         first = false
         let gn: int = resolver.GlobalCount()
         for gi in 0..gn {

@@ -432,6 +432,10 @@ public class Formatter {
             this.Line("break")
         } else if (k == NodeKind.CONTINUE_STMT) {
             this.Line("continue")
+        } else if (k == NodeKind.TRY_STMT && n.Str3 == "__defer__") {
+            this.EmitDefer(n)
+        } else if (k == NodeKind.BLOCK && n.Str3 == "__using__") {
+            this.EmitUsing(n)
         } else if (k == NodeKind.TRY_STMT) {
             this.EmitTry(n)
         } else if (k == NodeKind.THROW_STMT) {
@@ -443,6 +447,47 @@ public class Formatter {
         } else {
             // Expression statement (assignment, call, etc.)
             this.Line(this.EmitExpr(n))
+        }
+    }
+
+    // using / defer are desugared by the parser (see ParseUsing /
+    // ParseDefer); print them back in their source form.
+    private void EmitUsing(AstNode n) {
+        let decl: AstNode = n.Children.Get(0)
+        let tryN: AstNode = n.Children.Get(1)
+        this.Line("using (" + this.VarDeclStr(decl) + ") {")
+        this.In_()
+        if (tryN.Body != null) { this.EmitInline(tryN.Body) }
+        this.De_()
+        this.Close("}")
+    }
+
+    private void EmitDefer(AstNode n) {
+        let act: AstNode = n.Cond
+        var single: bool = !act.Flag && act.Children.Count() == 1
+        if (single) {
+            let s: AstNode = act.Children.Get(0)
+            let sk = s.Kind
+            if (sk == NodeKind.CALL || sk == NodeKind.MEMBER || sk == NodeKind.BINARY || sk == NodeKind.ASSIGN || sk == NodeKind.IDENTIFIER) {
+                this.Line("defer " + this.EmitExpr(s))
+            } else {
+                single = false
+            }
+        }
+        if (!single) {
+            this.Line("defer {")
+            this.In_()
+            this.EmitInline(act)
+            this.De_()
+            this.Close("}")
+        }
+        // The statements that followed the defer in the source.
+        let rest: AstNode = n.Body
+        let count = rest.Children.Count()
+        for i in 0..count {
+            let s: AstNode = rest.Children.Get(i)
+            this.Sync(s.Line)
+            this.EmitStmt(s)
         }
     }
 
@@ -623,6 +668,10 @@ public class Formatter {
     }
 
     private void EmitVarDecl(AstNode n, bool topLevel) {
+        this.Line(this.VarDeclStr(n))
+    }
+
+    private string VarDeclStr(AstNode n) {
         var kw = "let"
         if (n.Flag) { kw = "var" }
         var s = kw + " " + n.Name
@@ -633,7 +682,7 @@ public class Formatter {
             let init: AstNode = n.Left
             s = s + " = " + this.EmitExpr(init)
         }
-        this.Line(s)
+        return s
     }
 
     private void EmitReturn(AstNode n) {
