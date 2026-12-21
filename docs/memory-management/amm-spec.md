@@ -1,4 +1,4 @@
-# AMM — Amalgame Memory Model
+# AMM — Amalgame Memory Management
 ## Spécification v0.4 (DESIGN / ROADMAP — non implémenté)
 
 > ⚠️ **Statut : proposition de design, PAS encore implémentée.**
