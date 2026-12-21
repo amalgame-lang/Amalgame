@@ -343,23 +343,17 @@ short version, ordered by unlocked-value per day of work:
 
 ## Contributing
 
-Workflow is a simplified gitflow:
+**Outside pull requests are not accepted at this time**: Amalgame is
+developed by its author alone, and pull requests from forks are closed
+without review. You can still use the language, report bugs as issues,
+and fork it under the Apache-2.0 licence. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the policy and what you can do.
 
-- `main` carries release tags only.
-- `develop` is the integration branch; PRs target it.
-- Features land via `feature/<name>` branches.
-
-```bash
-git checkout develop
-git checkout -b feature/my-thing
-# ...
-./build_amc.sh && ./tests/run_all_tests.sh
-git push -u origin feature/my-thing
-gh pr create --base develop
-```
-
-CI runs on every push and pull request. Releases are produced by
-pushing a `v*` tag — see `.github/workflows/release.yml`.
+For reference, the maintainer's workflow is a simplified gitflow:
+`main` carries release tags only, `develop` is the integration branch,
+and changes land through `feature/<name>` branches. CI runs on every
+push. Releases are produced by pushing a `v*` tag — see
+`.github/workflows/release.yml`.
 
 ## Project policies
 
