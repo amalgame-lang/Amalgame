@@ -2,14 +2,14 @@
 ## Spécification v0.4 (DESIGN / ROADMAP — non implémenté)
 
 > ⚠️ **Statut : proposition de design, PAS encore implémentée.**
-> AMM décrit le modèle mémoire *cible* d'Amalgame. À ce jour le
+> AMM décrit la gestion mémoire *cible* d'Amalgame. À ce jour le
 > compilateur `amc` n'implémente **aucun** de ces mécanismes
 > (lifetimes inférés, régions, move semantics) : le runtime actuel
 > utilise le **Boehm GC** (`runtime/_runtime.h`). AMM est planifié
 > pour une version future (voir `amm-roadmap.md`). Tout ce qui suit
 > est un objectif de conception, pas une fonctionnalité disponible.
 
-> AMM *vise* à être le modèle mémoire natif d'Amalgame, reposant sur un système de **lifetimes automatiques** inférés par le compilateur, complétés par des lifetimes déclarables et des lambdas de libération pour les cas métier complexes : zéro GC, zéro annotation obligatoire, zéro dépendance externe.
+> AMM *vise* à être la gestion mémoire native d'Amalgame, reposant sur un système de **lifetimes automatiques** inférés par le compilateur, complétés par des lifetimes déclarables et des lambdas de libération pour les cas métier complexes : zéro GC, zéro annotation obligatoire, zéro dépendance externe.
 
 ---
 
