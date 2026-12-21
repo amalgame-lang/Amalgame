@@ -401,7 +401,7 @@ public class MigrateCommand {
         var failed: int = 0
         for j in 0..total {
             let path: string = candidates.Get(j)
-            let perFileLang: string = langHint
+            var perFileLang: string = langHint
             if (String_Length(perFileLang) == 0) {
                 perFileLang = langs.Get(j)
             }

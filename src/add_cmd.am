@@ -1810,7 +1810,7 @@ public class AddCommand {
         // argv[0] amc was launched with — if a bare name, $PATH
         // resolves it; if a full path, it's used directly. Works
         // cross-platform (no /proc dependency).
-        let amcPath: string = Args_Get(0)
+        var amcPath: string = Args_Get(0)
         if (String_Length(amcPath) == 0) { amcPath = "amc" }
         return Process_Run("\"" + amcPath + "\" package add \"" + url + "@" + tag + "\"")
     }
@@ -2103,7 +2103,7 @@ public class AddCommand {
                 }
             }
             if (skip) { continue }
-            let badge: string = "  "
+            var badge: string = "  "
             if (tierS == "official") { badge = "✓ " }
             Console.WriteLine(badge + nameS + " — " + descS)
             Console.WriteLine("    " + urlS + " (" + tierS + ", " + licS + ")")

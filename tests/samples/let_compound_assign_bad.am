@@ -1,0 +1,14 @@
+namespace Tests
+
+// Negative-test sample (#661): a compound assignment (`+=`) on a
+// `let` binding is a rebinding too, also inside a loop body.
+
+public class Program {
+    public static void Main(string[] args) {
+        let acc = ""
+        for i in 0..3 {
+            acc += "a"
+        }
+        Console.WriteLine(acc)
+    }
+}
