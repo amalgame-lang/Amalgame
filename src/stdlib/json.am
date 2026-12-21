@@ -703,6 +703,15 @@ public class Json {
     // RFC 8259 mandatory escapes (\" \\ \b \f \n \r \t) plus
     // \u-escapes for any other ASCII control (0x00-0x1F).
     public static string EscapeString(string s) {
+        // Nothing to escape (the usual case) → return s as is: the loop
+        // below allocates several strings per character.
+        if (!String_Contains(s, "\"") && !String_Contains(s, "\\")
+            && !String_Contains(s, "\n") && !String_Contains(s, "\t")
+            && !String_Contains(s, String_FromByte(13))
+            && !String_Contains(s, String_FromCodepoint(8))
+            && !String_Contains(s, String_FromCodepoint(12))) {
+            return s
+        }
         let n: int = String_Length(s)
         var out: string = ""
         for i in 0..n {
