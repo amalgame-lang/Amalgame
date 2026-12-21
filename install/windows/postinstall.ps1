@@ -15,6 +15,9 @@
 #       • Both steps are skipped if their respective MSI property
 #         (INSTALL_VSCODE_EXT=0 / INSTALL_SAMPLE=0) is set on the
 #         msiexec command line. Defaults are on.
+#       • `amc telemetry install`: one install ping, then the daily
+#         usage ping is on unless AMC_NO_TELEMETRY=1 is set in the
+#         environment of msiexec; an earlier choice is kept.
 #
 #   -Mode uninstall
 #       • Best-effort `code --uninstall-extension amalgame.amalgame`
@@ -142,6 +145,17 @@ if ($Mode -eq "install") {
                     Pop-Location
                 }
             }
+        }
+    }
+}
+
+if ($Mode -eq "install") {
+    $amcTel = Join-Path $InstallLocation "bin\amc.exe"
+    if (Test-Path $amcTel) {
+        try {
+            & $amcTel telemetry install 2>&1 | Add-Content $LogPath
+        } catch {
+            Log "telemetry install failed: $($_.Exception.Message)"
         }
     }
 }

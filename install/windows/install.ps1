@@ -217,6 +217,16 @@ try {
     Fail "Installation failed — amc.exe not working: $_"
 }
 
+# ── Telemetry ─────────────────────────────────────────────
+# One install ping (amc version, OS, CPU architecture), then the daily
+# usage ping is on unless $env:AMC_NO_TELEMETRY = "1"; an earlier choice
+# is kept on upgrade. AMALGAME_NO_TELEMETRY / DO_NOT_TRACK turn everything
+# off. Never fails the install.
+Header "Telemetry..."
+try {
+    & "$BinDir\amc.exe" telemetry install 2>$null | ForEach-Object { Write-Host "  $_" }
+} catch { }
+
 # ── Done ──────────────────────────────────────────────────
 Write-Host @"
 

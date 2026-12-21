@@ -34,7 +34,7 @@ Les en-têtes du runtime se trouvent dans `runtime/` à la racine du projet.
 | `migrate <file\|dir>`   | Traduction source-vers-Amalgame assistée par LLM               | chap. 8 |
 | `generate "<prompt>"`  | Prose-vers-Amalgame assistée par LLM                            | chap. 8 |
 | `explain <file.am>`    | Amalgame-vers-prose assistée par LLM                            | chap. 8 |
-| `telemetry [on\|off\|status]` | Ping d'usage quotidien sur option : l'activer, le couper, ou afficher l'état et le contenu envoyé (`status` par défaut) | chap. 1 |
+| `telemetry [on\|off\|status\|install]` | Ping d'usage quotidien : l'activer, le couper, ou afficher l'état et le contenu envoyé (`status` par défaut). `install` est lancé par les installeurs officiels : un ping d'installation, puis le ping quotidien activé sauf avec `AMC_NO_TELEMETRY=1` | chap. 1 |
 
 Chaque sous-commande gère ses propres flags et codes de sortie ; consultez
 le chapitre référencé ou `--help` pour la surface complète.
