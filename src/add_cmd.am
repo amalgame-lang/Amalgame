@@ -590,7 +590,12 @@ public class AddCommand {
                 let depKey: string = depKeys.Get(di)
                 let depVal: TomlValue = depsTable.Get(depKey)
                 var transSpec: string = ""
+                // The short form's value is a version floor the
+                // parent needs (`>=0.29.2`): honoured both when
+                // reusing a cached copy and when picking a tag below.
+                var transConstraint: string = ""
                 if (depVal.IsString()) {
+                    transConstraint = String_Trim(depVal.AsString())
                     // Short form: `amalgame-crypto = ">=0.3.0"`.
                     // Resolve the package name to its packages-index
                     // shortname (curated, not mechanically derivable).
@@ -617,8 +622,19 @@ public class AddCommand {
                 // version via a stale packages-index, then get auto-included
                 // alongside the newer one (two versions of the same header,
                 // and on Windows the older, unported one breaks the build).
+                // A cached copy older than the parent's floor is NOT
+                // reused: that is how a stale net-http made the newest
+                // `web` releases fail to build.
                 let depCached: string = AddCommand.LatestCacheRuntimeDir(depKey)
-                if (String_Length(depCached) > 0) {
+                var cachedOk: bool = String_Length(depCached) > 0
+                if (cachedOk && String_Length(transConstraint) > 0) {
+                    let cachedTag: string = AddCommand.TagOfCacheRuntimeDir(depCached)
+                    if (!PackageRegistry.VersionSatisfies(cachedTag, transConstraint)) {
+                        Console.WriteLine("── " + mfNameStr + " needs " + depKey + " " + transConstraint + " — cached " + cachedTag + " is too old ──")
+                        cachedOk = false
+                    }
+                }
+                if (cachedOk) {
                     Console.WriteLine("── " + mfNameStr + " depends on " + depKey + " — already cached, reusing ──")
                     // Reusing the cached copy must still declare it in the
                     // project: the facade precompile below and `amc build`
@@ -629,6 +645,18 @@ public class AddCommand {
                     continue
                 }
                 Console.WriteLine("── " + mfNameStr + " depends on " + depKey + " — auto-installing ──")
+                // Pick the newest indexed tag that meets the floor (and
+                // this amc), instead of letting RunOne pick the newest
+                // amc-compatible tag regardless of the floor.
+                if (String_Length(transConstraint) > 0 && AddCommand.IsShortname(transSpec)) {
+                    let floorTag: string = AddCommand.ResolveLatestCompatibleWithin(transSpec, transConstraint)
+                    if (String_Length(floorTag) == 0) {
+                        Console.WriteError("transitive dependency " + depKey + " " + transConstraint + " cannot be satisfied")
+                        return 1
+                    }
+                    Console.WriteLine("Auto-resolved '" + transSpec + "' → '" + transSpec + "@" + floorTag + "' (latest matching " + transConstraint + ", compatible with amc " + PackageRegistry.AmcVersion() + ")")
+                    transSpec = transSpec + "@" + floorTag
+                }
                 let trc: int = AddCommand.RunOne(transSpec, noPrecompile)
                 if (trc != 0) {
                     Console.WriteError("transitive dependency " + depKey + " failed (" + transSpec + ")")
@@ -2030,9 +2058,10 @@ public class AddCommand {
 
     // Walk the [[version]] array, filter by `package == pkgName`,
     // and print each tag with a compat marker against `amcVer`.
-    // Ordering follows the index file: assumed newest-last (the
-    // schema doc tells contributors to append). `--latest` marker
-    // goes on the last compatible tag in iteration order.
+    // Newest version first, by version comparison: the index is
+    // appended to as releases are registered, so its order is not
+    // version order. The "latest compatible" marker goes on the
+    // highest compatible tag.
     public static void PrintVersionsForPackage(TomlValue verArr, string pkgName, string amcVer) {
         if (!verArr.IsArray()) {
             Console.WriteLine("    versions: (no [[version]] entries in index)")
@@ -2059,19 +2088,21 @@ public class AddCommand {
             Console.WriteLine("    versions: (none indexed yet — use full URL form)")
             return
         }
-        // Determine the latest compatible tag (last one in iteration
-        // order that passes VersionSatisfies). Marker shown next to it.
+        // Newest version first — compared as versions, not by file
+        // position (the index is appended to, not sorted). The first
+        // compatible one in that order is the latest compatible;
+        // marker shown next to it.
+        let order: List<int> = AddCommand.TagOrderNewestFirst(tags)
         var latestCompat: int = -1
         for j in 0..count {
-            let req: string = reqs.Get(j)
-            if (PackageRegistry.VersionSatisfies(amcVer, req)) {
-                latestCompat = j
+            let oj: int = order.Get(j)
+            if (latestCompat < 0 && PackageRegistry.VersionSatisfies(amcVer, reqs.Get(oj))) {
+                latestCompat = oj
             }
         }
         Console.WriteLine("    versions:")
-        // Iterate newest-first for the user (reverse the file order).
-        var k: int = count - 1
-        while (k >= 0) {
+        for oi in 0..count {
+            let k: int = order.Get(oi)
             let tag: string = tags.Get(k)
             let req: string = reqs.Get(k)
             var line: string = "      " + tag
@@ -2091,7 +2122,6 @@ public class AddCommand {
                 line = line + "  ← latest compatible"
             }
             Console.WriteLine(line)
-            k = k - 1
         }
     }
 
@@ -2116,10 +2146,12 @@ public class AddCommand {
             }
         }
         let count: int = tags.Count()
+        let order: List<int> = AddCommand.TagOrderNewestFirst(tags)
         var latestCompat: int = -1
         for j in 0..count {
-            if (PackageRegistry.VersionSatisfies(amcVer, reqs.Get(j))) {
-                latestCompat = j
+            let oj: int = order.Get(j)
+            if (latestCompat < 0 && PackageRegistry.VersionSatisfies(amcVer, reqs.Get(oj))) {
+                latestCompat = oj
             }
         }
         var out: string = "{\n"
@@ -2133,10 +2165,10 @@ public class AddCommand {
             return
         }
         out = out + "\n"
-        // Emit newest-first (reverse iteration), same order as the
-        // text renderer, so jq users see the same ordering.
-        var k: int = count - 1
-        while (k >= 0) {
+        // Emit newest-first, same order as the text renderer, so jq
+        // users see the same ordering.
+        for oi in 0..count {
+            let k: int = order.Get(oi)
             let tag: string = tags.Get(k)
             let req: string = reqs.Get(k)
             var compat: bool = true
@@ -2157,11 +2189,10 @@ public class AddCommand {
                 entryOut = entryOut + ", \"latest_compatible\": false"
             }
             entryOut = entryOut + "}"
-            if (k > 0) {
+            if (oi + 1 < count) {
                 entryOut = entryOut + ","
             }
             out = out + entryOut + "\n"
-            k = k - 1
         }
         out = out + "  ]\n}"
         Console.WriteLine(out)
@@ -2397,9 +2428,19 @@ public class AddCommand {
 
     // Latest tag for `pkgName` whose `required-amalgame` is satisfied
     // by `amcVer`. Returns "" when none of the indexed tags qualify
-    // (or no tags at all). Same iteration / "newest = last" convention
-    // used everywhere else in the index.
+    // (or no tags at all).
     public static string LatestCompatibleTag(TomlValue verArr, string pkgName, string amcVer) {
+        return AddCommand.LatestMatchingTag(verArr, pkgName, amcVer, "")
+    }
+
+    // Highest tag for `pkgName` whose `required-amalgame` is satisfied
+    // by `amcVer` AND which itself satisfies `tagConstraint` (a
+    // dependency floor such as ">=0.29.2"; "" = any). Compared as
+    // versions, never by position: [[version]] entries are appended
+    // to the index as releases are registered, so file order is not
+    // version order (a back-filled v0.29.2 can sit after v0.30.0).
+    // Returns "" when no entry qualifies.
+    public static string LatestMatchingTag(TomlValue verArr, string pkgName, string amcVer, string tagConstraint) {
         if (!verArr.IsArray()) { return "" }
         let n: int = verArr.Count()
         var found: string = ""
@@ -2409,11 +2450,45 @@ public class AddCommand {
             let tag: string = entry.Get("tag").AsString()
             let req: string = entry.Get("required-amalgame").AsString()
             if (String_Length(tag) == 0) { continue }
-            if (String_Length(req) == 0 || PackageRegistry.VersionSatisfies(amcVer, req)) {
+            if (!PackageRegistry.VersionSatisfies(amcVer, req)) { continue }
+            if (!PackageRegistry.VersionSatisfies(tag, tagConstraint)) { continue }
+            if (AddCommand.TagIsNewer(tag, found)) {
                 found = tag
             }
         }
         return found
+    }
+
+    // True when tag `cand` ranks above `best` ("" ranks below
+    // everything): a higher (major, minor, patch), or the same triple
+    // without a pre-release suffix (v1.0.0 over v1.0.0-rc.1).
+    public static bool TagIsNewer(string cand, string best) {
+        if (String_Length(best) == 0) { return true }
+        let c: int = PackageRegistry.CompareCmp(cand, best)
+        if (c != 0) { return c > 0 }
+        return String_IndexOf(cand, "-") < 0 && String_IndexOf(best, "-") >= 0
+    }
+
+    // Indices of `tags`, newest version first (TagIsNewer order; ties
+    // keep index order). Used by the version listings, which used to
+    // print the index in reverse file order.
+    public static List<int> TagOrderNewestFirst(List<string> tags) {
+        let n: int = tags.Count()
+        let used: List<bool> = new List<bool>()
+        for i in 0..n { used.Add(false) }
+        let order: List<int> = new List<int>()
+        for r in 0..n {
+            var best: int = -1
+            for j in 0..n {
+                if (used.Get(j)) { continue }
+                if (best < 0 || AddCommand.TagIsNewer(tags.Get(j), tags.Get(best))) {
+                    best = j
+                }
+            }
+            used.Set(best, true)
+            order.Add(best)
+        }
+        return order
     }
 
     // Minimal JSON string escape: backslash, double-quote, and the
@@ -2653,9 +2728,8 @@ public class AddCommand {
                 unindexed = unindexed + 1
                 continue
             }
-            // Walk [[version]] for this shortname newest-last, keep
-            // the last-compatible tag we see. That's the candidate
-            // upgrade target.
+            // Highest compatible tag for this shortname (by version,
+            // not file position). That's the candidate upgrade target.
             var latestCompat:    string = ""
             var latestCompatReq: string = ""
             if (verArr.IsArray()) {
@@ -2665,7 +2739,8 @@ public class AddCommand {
                     if (v.Get("package").AsString() != shortname) { continue }
                     let tag: string = v.Get("tag").AsString()
                     let req: string = v.Get("required-amalgame").AsString()
-                    if (PackageRegistry.VersionSatisfies(amcVer, req)) {
+                    if (String_Length(tag) == 0) { continue }
+                    if (PackageRegistry.VersionSatisfies(amcVer, req) && AddCommand.TagIsNewer(tag, latestCompat)) {
                         latestCompat = tag
                         latestCompatReq = req
                     }
@@ -2979,6 +3054,13 @@ public class AddCommand {
     // found (printing a clear error for the user first). The
     // returned tag does NOT include a leading `@`.
     public static string ResolveLatestCompatible(string shortname) {
+        return AddCommand.ResolveLatestCompatibleWithin(shortname, "")
+    }
+
+    // Same, restricted to tags that satisfy `tagConstraint` — the
+    // floor a parent package declares for this dependency
+    // (`amalgame-net-http = ">=0.29.2"`). "" = no constraint.
+    public static string ResolveLatestCompatibleWithin(string shortname, string tagConstraint) {
         let indexSrc: string = AddCommand.FetchIndex()
         if (String_Length(indexSrc) == 0) {
             Console.WriteError("could not fetch packages-index — auto-resolve needs the index.")
@@ -2998,19 +3080,10 @@ public class AddCommand {
         }
         let amcVer: string = PackageRegistry.AmcVersion()
         let n: int = verArr.Count()
-        // Walk newest-last (index convention: append on release),
-        // track the last compatible tag we see. After the loop,
-        // that's the latest compatible.
-        var latestCompat: string = ""
         var anyForShortname: bool = false
         for i in 0..n {
-            let entry: TomlValue = verArr.At(i)
-            if (entry.Get("package").AsString() != shortname) { continue }
-            anyForShortname = true
-            let tag: string = entry.Get("tag").AsString()
-            let req: string = entry.Get("required-amalgame").AsString()
-            if (PackageRegistry.VersionSatisfies(amcVer, req)) {
-                latestCompat = tag
+            if (verArr.At(i).Get("package").AsString() == shortname) {
+                anyForShortname = true
             }
         }
         if (!anyForShortname) {
@@ -3019,8 +3092,15 @@ public class AddCommand {
             Console.WriteError("       `amc package add github.com/<owner>/<repo>@<tag>`")
             return ""
         }
+        // Highest qualifying version — not the last one in file order
+        // (the index is appended to, not sorted).
+        let latestCompat: string = AddCommand.LatestMatchingTag(verArr, shortname, amcVer, tagConstraint)
         if (String_Length(latestCompat) == 0) {
-            Console.WriteError("No version of '" + shortname + "' is compatible with your amc " + amcVer + ".")
+            if (String_Length(tagConstraint) > 0) {
+                Console.WriteError("No version of '" + shortname + "' matching " + tagConstraint + " is compatible with your amc " + amcVer + ".")
+            } else {
+                Console.WriteError("No version of '" + shortname + "' is compatible with your amc " + amcVer + ".")
+            }
             Console.WriteError("       Run `amc package versions " + shortname + "` to see all tags + their constraints.")
             return ""
         }
@@ -3263,6 +3343,17 @@ public class AddCommand {
             let k: string = keys.Get(i)
             if (deps.Get(k).IsString()) { AddCommand.RegisterCachedDep(k, depth + 1) }
         }
+    }
+
+    // Tag of a cached package from its runtime/ dir path:
+    // <cache>/…/<depKey>/<tag>_<sha>/runtime → <tag>.
+    public static string TagOfCacheRuntimeDir(string runtimeDir) {
+        let pkgDir: string = String_Substring(runtimeDir, 0, String_Length(runtimeDir) - 8)
+        let leafStart: int = String_LastIndexOf(pkgDir, "/") + 1
+        let leaf: string = String_Substring(pkgDir, leafStart, String_Length(pkgDir) - leafStart)
+        let us: int = String_LastIndexOf(leaf, "_")
+        if (us <= 0) { return leaf }
+        return String_Substring(leaf, 0, us)
     }
 
     public static string LatestCacheRuntimeDir(string depKey) {

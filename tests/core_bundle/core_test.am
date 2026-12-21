@@ -1823,6 +1823,42 @@ class Program {
         Program.RunCmdGrep("telemetry install: keeps an earlier off", ienv + "./amc telemetry install", "Telemetry: off. Turn it on")
         Program.RunCmdAbsent("telemetry install: DO_NOT_TRACK sends nothing", ienv + "DO_NOT_TRACK=1 ./amc telemetry install", "would send")
 
+        // ── amc package add: newest compatible tag + dependency floors (#656) ──
+        // Offline: a hand-written index in a throwaway HOME (freshly
+        // written, so amc does not re-fetch it) and a throwaway package
+        // cache. The index lists tags out of version order, as the real
+        // one does once a release is back-filled. Indexed URLs point at
+        // localhost, so a clone after resolution fails at once: only the
+        // resolution lines are checked.
+        let ph: string = bdir + "/pkghome"
+        let pc: string = bdir + "/pkgcache"
+        let pp: string = bdir + "/pkgproj"
+        Program.ShellExit("mkdir -p '" + ph + "/.amalgame/cache' '" + pp + "' '" + pc + "/localhost/amalgame-lang/amalgame-zza/v0.2.0_deadbeef' '" + pc + "/github.com/amalgame-lang/amalgame-zzb/v0.9.0_deadbeef/runtime'")
+        var pidx: string = ""
+        pidx = pidx + "[[package]]\nname = \"zza\"\nurl = \"localhost/amalgame-lang/amalgame-zza\"\ntier = \"listed\"\n\n"
+        pidx = pidx + "[[package]]\nname = \"zzb\"\nurl = \"localhost/amalgame-lang/amalgame-zzb\"\ntier = \"listed\"\n\n"
+        pidx = pidx + "[[package]]\nname = \"zzc\"\nurl = \"localhost/amalgame-lang/amalgame-zzc\"\ntier = \"listed\"\n\n"
+        pidx = pidx + "[[version]]\npackage = \"zzc\"\ntag = \"v0.10.0\"\nrequired-amalgame = \">=0.0.1\"\n\n"
+        pidx = pidx + "[[version]]\npackage = \"zzc\"\ntag = \"v0.11.0\"\nrequired-amalgame = \">=99.0.0\"\n\n"
+        pidx = pidx + "[[version]]\npackage = \"zzc\"\ntag = \"v0.9.0\"\nrequired-amalgame = \">=0.0.1\"\n\n"
+        pidx = pidx + "[[version]]\npackage = \"zzc\"\ntag = \"v0.3.0\"\nrequired-amalgame = \">=0.0.1\"\n\n"
+        pidx = pidx + "[[version]]\npackage = \"zza\"\ntag = \"v0.2.0\"\nrequired-amalgame = \">=0.0.1\"\n\n"
+        pidx = pidx + "[[version]]\npackage = \"zzb\"\ntag = \"v0.10.0\"\nrequired-amalgame = \">=0.0.1\"\n\n"
+        pidx = pidx + "[[version]]\npackage = \"zzb\"\ntag = \"v0.12.0\"\nrequired-amalgame = \">=99.0.0\"\n\n"
+        pidx = pidx + "[[version]]\npackage = \"zzb\"\ntag = \"v0.9.0\"\nrequired-amalgame = \">=0.0.1\"\n"
+        File.WriteAll(ph + "/.amalgame/cache/packages-index.toml", pidx)
+        // zza v0.2.0 is already cached and needs zzb >=0.10.0; only zzb
+        // v0.9.0 is cached.
+        File.WriteAll(pc + "/localhost/amalgame-lang/amalgame-zza/v0.2.0_deadbeef/amalgame.toml",
+            "[package]\nname = \"amalgame-zza\"\nversion = \"0.2.0\"\nlicense = \"MIT\"\n\n[dependencies]\namalgame-zzb = \">=0.10.0\"\n")
+        File.WriteAll(pp + "/amalgame.toml", "[package]\nname = \"pkgproj\"\nversion = \"0.1.0\"\n")
+        let penv: string = "AMC_ABS=\"$(pwd)/amc\"; cd '" + pp + "' && HOME='" + ph + "' USERPROFILE='" + ph + "' AMALGAME_PACKAGES_DIR='" + pc + "' GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never env -u AMALGAME_TELEMETRY "
+        Program.RunCmdGrep("package add: unpinned picks the highest compatible tag", penv + "\"$AMC_ABS\" package add zzc", "Auto-resolved 'zzc' → 'zzc@v0.10.0'")
+        Program.RunCmdGrep("package versions: latest-compatible marker by version", penv + "\"$AMC_ABS\" package versions zzc", "v0.10.0 ✓ (needs amc >=0.0.1)  ← latest compatible")
+        Program.RunCmdGrep("package versions: newest first", penv + "\"$AMC_ABS\" package versions zzc | grep -A1 'v0.10.0'", "v0.9.0")
+        Program.RunCmdGrep("package add: cached dep below the floor is not reused", penv + "\"$AMC_ABS\" package add zza", "cached v0.9.0 is too old")
+        Program.RunCmdGrep("package add: dep resolved to the newest tag meeting the floor", penv + "\"$AMC_ABS\" package add zza", "Auto-resolved 'zzb' → 'zzb@v0.10.0'")
+
         // Cleanup
         Program.ShellExit("rm -rf '" + bdir + "'")
     }
