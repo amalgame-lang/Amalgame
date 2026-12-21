@@ -20,9 +20,9 @@ class RunResult {
     public Ok: bool
     public Stdout: string
 
-    public RunResult(ok: bool, stdout: string) {
+    public RunResult(ok: bool, output: string) {
         this.Ok = ok
-        this.Stdout = stdout
+        this.Stdout = output
     }
 }
 

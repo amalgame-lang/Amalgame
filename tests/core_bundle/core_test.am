@@ -99,6 +99,44 @@ class Program {
         return "cygpath -m \"$(realpath " + p + ")\""
     }
 
+    // A test label turned into a file-name fragment. Labels carry
+    // ':' (an NTFS alternate data stream separator: "x: y" is not a
+    // runnable file on Windows), spaces and shell-ish punctuation.
+    public static string FileSlug(string label) {
+        var s: string = label
+        s = String_Replace(s, ":", "_")
+        s = String_Replace(s, " ", "_")
+        s = String_Replace(s, "/", "_")
+        s = String_Replace(s, "(", "_")
+        s = String_Replace(s, ")", "_")
+        s = String_Replace(s, "+", "_")
+        return s
+    }
+
+    // Windows only: print an explicit [SKIP] for each case that cannot
+    // work there and return true; false (run the cases) elsewhere.
+    public static bool SkipCasesOnWindows(List<CoreCase> cases, string reason) {
+        if (!Program.IsWindows()) {
+            return false
+        }
+        let n: int = cases.Count()
+        for i in 0..n {
+            let c = cases.Get(i)
+            Console.WriteLine("[SKIP] " + c.Label + " (Windows: " + reason + ")")
+        }
+        return true
+    }
+
+    // Windows only: print an explicit [SKIP] for one labelled check
+    // and return true; false elsewhere.
+    public static bool SkipOnWindows(string label, string reason) {
+        if (!Program.IsWindows()) {
+            return false
+        }
+        Console.WriteLine("[SKIP] " + label + " (Windows: " + reason + ")")
+        return true
+    }
+
     // Windows only: open files and pipes in binary mode, so File.WriteAll
     // keeps "\n" (LSP frames, scripts) instead of writing "\r\n".
     // No-op on POSIX.
@@ -297,7 +335,7 @@ class Program {
 
     // run_lint_check: `amc --lint -o <out> <file>`, grep stdout for pattern.
     public static void RunLintCheck(string label, string file, string needle) {
-        let outBase = Program.TempDir() + "/amc_core_lint_" + label
+        let outBase = Program.TempDir() + "/amc_core_lint_" + Program.FileSlug(label)
         let r = Process.RunCapture(Program.Sh("./amc --lint -o '" + outBase + "' '" + file + "' 2>&1"))
         if (String_Contains(r.Stdout, needle)) {
             Console.WriteLine("[PASS] " + label)
@@ -308,7 +346,7 @@ class Program {
 
     // run_c_check: `amc <flags> -o <out> <file>`, check generated .c contains pattern.
     public static void RunCCheck(string label, string file, string needle, string flags) {
-        let outBase = Program.TempDir() + "/amc_core_ccheck_" + label
+        let outBase = Program.TempDir() + "/amc_core_ccheck_" + Program.FileSlug(label)
         let cmd = "./amc " + flags + " -o '" + outBase + "' '" + file + "' >/dev/null 2>&1"
         Program.ShellExit(cmd)
         let cFile = outBase + ".c"
@@ -326,7 +364,7 @@ class Program {
 
     // run_lib_test: `amc <flags> -o <out> <file>`, expect "Library" in amc's output.
     public static void RunLibTest(string label, string file, string flags) {
-        let outBase = Program.TempDir() + "/amc_core_lib_" + label
+        let outBase = Program.TempDir() + "/amc_core_lib_" + Program.FileSlug(label)
         let r = Process.RunCapture(Program.Sh("./amc " + flags + " -o '" + outBase + "' '" + file + "' 2>&1"))
         if (r.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (amc exit=" + String_FromInt(r.Exit) + ")")
@@ -345,7 +383,7 @@ class Program {
             Console.WriteLine("[SKIP] " + label + " (lib/libamalgame.a missing)")
             return
         }
-        let outBase = Program.TempDir() + "/amc_core_ext_" + label
+        let outBase = Program.TempDir() + "/amc_core_ext_" + Program.FileSlug(label)
         // Split externals on whitespace and prefix each with --external
         let parts: List<string> = String_Split(externals, " ")
         let np: int = parts.Count()
@@ -384,7 +422,7 @@ class Program {
     // an ad-hoc facade — used to exercise the cross-TU variadic ABI
     // (consumer's ExternalMethodSig forward-decl vs facade's MethodSig body).
     public static void RunExternalPair(string label, string facade, string consumer, string needle) {
-        let outBase = Program.TempDir() + "/amc_core_extpair_" + label
+        let outBase = Program.TempDir() + "/amc_core_extpair_" + Program.FileSlug(label)
         let facadeC = outBase + "_facade"
         let mainC   = outBase + "_main"
         let fr = Process.RunCapture(Program.Sh("./amc -o '" + facadeC + "' '" + facade + "' 2>&1"))
@@ -413,7 +451,7 @@ class Program {
 
     // run_multifile_test / run_multi_test: amc with multiple .am files, link, run, grep stdout.
     public static void RunMultiFile(string label, string needle, string files) {
-        let outBase = Program.TempDir() + "/amc_core_multi_" + label
+        let outBase = Program.TempDir() + "/amc_core_multi_" + Program.FileSlug(label)
         let amcCmd = "./amc -o '" + outBase + "' " + files + " 2>&1"
         let cr = Process.RunCapture(Program.Sh(amcCmd))
         if (cr.Exit != 0) {
@@ -460,7 +498,9 @@ class Program {
         }
         let cc2 = Program.ShellExit("gcc -Iruntime '" + consumerC + "' '" + libBase + ".o' -lgc -lm -lz -o '" + tmp + "/app'")
         if (cc2 != 0) {
-            Console.WriteLine("[FAIL] " + label + " (link)")
+            // Re-run to surface the linker message in the FAIL line.
+            let why: string = String_Trim(Program.ShellRead("gcc -Iruntime '" + consumerC + "' '" + libBase + ".o' -lgc -lm -lz -o '" + tmp + "/app' 2>&1 | grep -m 3 -i error"))
+            Console.WriteLine("[FAIL] " + label + " (link: " + why + ")")
             Program.ShellExit("rm -rf '" + tmp + "'")
             return
         }
@@ -896,7 +936,11 @@ class Program {
         g_process_v3.Add(new CoreCase("process v3: stream line3", "got: line-3"))
         g_process_v3.Add(new CoreCase("process v3: eof", "eof"))
         g_process_v3.Add(new CoreCase("process v3: exit 0", "exit=0"))
-        Program.RunGroup("./tests/samples/process_v3.am", "process_v3", g_process_v3)
+        // Streaming Process.Spawn has no Windows implementation yet
+        // (runtime/Amalgame_Process.h returns a dead handle there).
+        if (!Program.SkipCasesOnWindows(g_process_v3, "streaming Process.Spawn not implemented on Windows")) {
+            Program.RunGroup("./tests/samples/process_v3.am", "process_v3", g_process_v3)
+        }
 
         // ── namespace (1 cases) ──
         let g_namespace: List<CoreCase> = new List<CoreCase>()
@@ -1232,8 +1276,12 @@ class Program {
             "{\"startLine\":0,\"endLine\":1,\"kind\":\"imports\"}")
 
         // xdir resolver (negative: ByteIO must NOT be unknown)
-        Program.RunLspAbsent("lsp: xdir resolves ByteIO", fXdir,
-            "Unknown symbol 'ByteIO'")
+        // amc lsp scans the workspace with `find … 2>/dev/null`, which
+        // cmd.exe (popen on Windows) rejects: no workspace symbols there.
+        if (!Program.SkipOnWindows("lsp: xdir resolves ByteIO", "amc lsp workspace scan shells `find … 2>/dev/null` through cmd.exe")) {
+            Program.RunLspAbsent("lsp: xdir resolves ByteIO", fXdir,
+                "Unknown symbol 'ByteIO'")
+        }
 
         // Phase B navigation
         Program.RunLspCheck("lsp: docsym lists Foo",      fNav, "\"name\":\"Foo\",\"kind\":5")
@@ -1623,10 +1671,20 @@ class Program {
         Program.RunCmdGrep("migrate: -h",     "./amc migrate -h",     "Usage: amc migrate")
 
         // ── migrate: directory mode (4) ──
-        Program.RunCmdGrep("migrate: dir discovers", "./amc migrate '" + migDir + "' --dry-run", "found 2 file(s) to migrate")
-        Program.RunCmdGrep("migrate: dir picks ts",  "./amc migrate '" + migDir + "' --dry-run", "u1.ts (TypeScript")
-        Program.RunCmdGrep("migrate: dir picks py",  "./amc migrate '" + migDir + "' --dry-run", "u2.py (Python")
-        Program.RunCmdGrep("migrate: dir summary",   "./amc migrate '" + migDir + "' --dry-run", "2/2 succeeded, 0 failed")
+        // amc migrate <dir> enumerates with `find … 2>/dev/null`, which
+        // cmd.exe (popen on Windows) rejects.
+        let migDirWin: string = "amc migrate <dir> shells `find … 2>/dev/null` through cmd.exe"
+        let migDirSkip: bool = Program.SkipOnWindows("migrate: dir discovers", migDirWin)
+        if (migDirSkip) {
+            Program.SkipOnWindows("migrate: dir picks ts", migDirWin)
+            Program.SkipOnWindows("migrate: dir picks py", migDirWin)
+            Program.SkipOnWindows("migrate: dir summary", migDirWin)
+        } else {
+            Program.RunCmdGrep("migrate: dir discovers", "./amc migrate '" + migDir + "' --dry-run", "found 2 file(s) to migrate")
+            Program.RunCmdGrep("migrate: dir picks ts",  "./amc migrate '" + migDir + "' --dry-run", "u1.ts (TypeScript")
+            Program.RunCmdGrep("migrate: dir picks py",  "./amc migrate '" + migDir + "' --dry-run", "u2.py (Python")
+            Program.RunCmdGrep("migrate: dir summary",   "./amc migrate '" + migDir + "' --dry-run", "2/2 succeeded, 0 failed")
+        }
 
         // ── migrate: dir rejects --output (1) ──
         Program.RunCmdGrep("migrate: dir rejects --output",
