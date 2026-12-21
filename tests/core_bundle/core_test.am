@@ -81,7 +81,8 @@ class Program {
     }
 
     // Extra system libraries a sample may need at link time: none on
-    // POSIX; Winsock on Windows (Amalgame_Net.h sockets).
+    // POSIX; Winsock on Windows (Amalgame_Net.h sockets, which library
+    // mode and some samples pull in).
     public static string SysLibs() {
         if (!Program.IsWindows()) {
             return ""
@@ -496,10 +497,10 @@ class Program {
             Program.ShellExit("rm -rf '" + tmp + "'")
             return
         }
-        let cc2 = Program.ShellExit("gcc -Iruntime '" + consumerC + "' '" + libBase + ".o' -lgc -lm -lz -o '" + tmp + "/app'")
+        let cc2 = Program.ShellExit("gcc -Iruntime '" + consumerC + "' '" + libBase + ".o' -lgc -lm -lz" + Program.SysLibs() + " -o '" + tmp + "/app'")
         if (cc2 != 0) {
             // Re-run to surface the linker message in the FAIL line.
-            let why: string = String_Trim(Program.ShellRead("gcc -Iruntime '" + consumerC + "' '" + libBase + ".o' -lgc -lm -lz -o '" + tmp + "/app' 2>&1 | grep -m 3 -i error"))
+            let why: string = String_Trim(Program.ShellRead("gcc -Iruntime '" + consumerC + "' '" + libBase + ".o' -lgc -lm -lz" + Program.SysLibs() + " -o '" + tmp + "/app' 2>&1 | grep -m 3 -i error"))
             Console.WriteLine("[FAIL] " + label + " (link: " + why + ")")
             Program.ShellExit("rm -rf '" + tmp + "'")
             return
