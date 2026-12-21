@@ -58,14 +58,19 @@ class Program {
     // it with /bin/sh unchanged. On Windows popen() goes through
     // cmd.exe, which rejects `./amc`, single quotes, `2>/dev/null`,
     // `$(…)`; there the command is written to a script that MSYS2's
-    // `sh` runs instead.
+    // `sh` runs instead, under a 2-minute `timeout` so a stuck command
+    // fails its test instead of hanging the job. With AMC_TEST_TRACE
+    // set, each command is also appended to <TempDir>/amc_test_trace.log.
     public static string Sh(string cmd) {
         if (!Program.IsWindows()) {
             return cmd
         }
         let script: string = Program.TempDir() + "/amc_stdlib_test_cmd.sh"
         File.WriteAll(script, cmd + "\n")
-        return "sh \"" + script + "\""
+        if (String_Length(Env_Get("AMC_TEST_TRACE")) > 0) {
+            File.AppendAll(Program.TempDir() + "/amc_test_trace.log", "amc_stdlib_test_cmd.sh: " + cmd + "\n")
+        }
+        return "sh -c \"timeout -k 10 120 sh '" + script + "'\""
     }
 
     // Extra system libraries a sample may need at link time: none on

@@ -216,7 +216,20 @@ jobs:
       # commands through MSYS2 sh (see Program.Sh in each *_test.am);
       # tests that cannot work on Windows print an explicit [SKIP].
       - name: Run AM test suite
+        timeout-minutes: 25
+        env:
+          AMC_TEST_TRACE: "1"
         run: ./tests/run_all_tests.sh
+
+      # Last shell commands the bundles ran (Program.Sh trace), to see
+      # where a Windows-only failure or hang happened.
+      - name: Show test command trace on failure
+        if: failure()
+        run: |
+          for d in /tmp "$(cygpath -u "$RUNNER_TEMP")" "$(cygpath -u "$USERPROFILE")/AppData/Local/Temp"; do
+            f="$d/amc_test_trace.log"
+            [ -f "$f" ] && { echo "== $f"; tail -n 60 "$f"; }
+          done; true
 
       - name: Upload generated artifacts on failure
         if: failure()
