@@ -3,31 +3,56 @@ namespace Tests
 import Amalgame.IO
 
 public class Program {
+    public static bool IsWindows() {
+        @c {
+        #ifdef _WIN32
+            return 1;
+        #else
+            return 0;
+        #endif
+        }
+    }
+
+    // Scratch dir: TMPDIR (fallback /tmp) on POSIX; TEMP on Windows,
+    // where "/tmp" means C:\tmp to a native program.
+    public static string TempDir() {
+        var key: string = "TMPDIR"
+        if (Program.IsWindows()) { key = "TEMP" }
+        let dir: string = Env_Get(key)
+        if (String_Length(dir) > 0) {
+            return String_Replace(dir, "\\", "/")
+        }
+        return "/tmp"
+    }
+
     public static void Main(string[] args) {
         Console.WriteLine("IO test start")
 
-        let ok = File_WriteAll("/tmp/amalgame_test.txt", "Hello from Amalgame!")
+        let tmpDir = Program.TempDir()
+        let testFile = tmpDir + "/amalgame_test.txt"
+
+        let ok = File_WriteAll(testFile, "Hello from Amalgame!")
         Console.WriteLine("write ok: {ok}")
 
-        let exists = File_Exists("/tmp/amalgame_test.txt")
+        let exists = File_Exists(testFile)
         Console.WriteLine("exists: {exists}")
 
-        let content = File_ReadAll("/tmp/amalgame_test.txt")
+        let content = File_ReadAll(testFile)
         Console.WriteLine("content: {content}")
 
-        let size = File_Size("/tmp/amalgame_test.txt")
+        let size = File_Size(testFile)
         Console.WriteLine("size: {size}")
 
-        let isFile = File_IsFile("/tmp/amalgame_test.txt")
+        let isFile = File_IsFile(testFile)
         Console.WriteLine("isFile: {isFile}")
 
-        let isDir = File_IsDir("/tmp/amalgame_test.txt")
+        let isDir = File_IsDir(testFile)
         Console.WriteLine("isDir(file): {isDir}")
 
-        let isDirTmp = File_IsDir("/tmp")
-        Console.WriteLine("isDir(/tmp): {isDirTmp}")
+        let isDirTmp = File_IsDir(tmpDir)
+        Console.WriteLine("isDir(tmpdir): {isDirTmp}")
 
-        let mtimePositive = File_Mtime("/tmp/amalgame_test.txt") > 0
+        let mtimePositive = File_Mtime(testFile) > 0
         Console.WriteLine("mtime > 0: {mtimePositive}")
 
         let mtimeMissing = File_Mtime("/nope/does/not/exist")
@@ -42,7 +67,7 @@ public class Program {
         let fname = Path_GetFilename("/home/user/hello.am")
         Console.WriteLine("file: {fname}")
 
-        let deleted = File_Delete("/tmp/amalgame_test.txt")
+        let deleted = File_Delete(testFile)
         Console.WriteLine("deleted: {deleted}")
 
         Console.WriteLine("IO test done")

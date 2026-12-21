@@ -7,15 +7,78 @@
 // per-process temp dir cleaned up at exit.
 
 class Program {
+    // ── Portability (POSIX / Windows MSYS2) ────────
+    //
+    // Same helpers in every *_test.am bundle (each bundle is compiled
+    // on its own, so they cannot be shared).
+
+    public static bool IsWindows() {
+        @c {
+        #ifdef _WIN32
+            return 1;
+        #else
+            return 0;
+        #endif
+        }
+    }
+
+    // Scratch dir, same rules as amc's own Program.TempDir(): TMPDIR
+    // (fallback /tmp) on POSIX; TEMP / TMP on Windows, where "/tmp"
+    // means C:\tmp to a native program. Forward slashes so sh and the
+    // C runtime resolve the same path.
+    public static string TempDir() {
+        if (!Program.IsWindows()) {
+            let tmpdir: string = Env_Get("TMPDIR")
+            if (String_Length(tmpdir) > 0) {
+                return tmpdir
+            }
+        } else {
+            let temp: string = Env_Get("TEMP")
+            if (String_Length(temp) > 0) {
+                return String_Replace(temp, "\\", "/")
+            }
+            let tmp: string = Env_Get("TMP")
+            if (String_Length(tmp) > 0) {
+                return String_Replace(tmp, "\\", "/")
+            }
+        }
+        return "/tmp"
+    }
+
+    // Every command of this bundle is POSIX sh. On POSIX popen() runs
+    // it with /bin/sh unchanged. On Windows popen() goes through
+    // cmd.exe, which rejects `./amc`, single quotes, `2>/dev/null`,
+    // `$(…)`; there the command is written to a script that MSYS2's
+    // `sh` runs instead.
+    public static string Sh(string cmd) {
+        if (!Program.IsWindows()) {
+            return cmd
+        }
+        let script: string = Program.TempDir() + "/amc_new_test_cmd.sh"
+        File.WriteAll(script, cmd + "\n")
+        return "sh \"" + script + "\""
+    }
+
+    // Windows only: open files and pipes in binary mode, so File.WriteAll
+    // keeps "\n" (LSP frames, scripts) instead of writing "\r\n".
+    // No-op on POSIX.
+    public static void InitPlatform() {
+        @c {
+        #ifdef _WIN32
+            _set_fmode(0x8000); /* _O_BINARY */
+        #endif
+        }
+    }
+
     // ── Process helpers ────────────────────────────
 
     public static int RunSilent(string cmd) {
-        let r = Process.RunCapture(cmd + " >/dev/null 2>&1")
+        let r = Process.RunCapture(Program.Sh(cmd + " >/dev/null 2>&1"))
         return r.Exit
     }
 
     public static string RunCapture(string cmd) {
-        let r = Process.RunCapture(cmd + " 2>&1")
+        let r = Process.RunCapture(Program.Sh(cmd + " 2>&1"))
         return r.Stdout
     }
 
@@ -113,18 +176,18 @@ class Program {
         let outBin = srcPath + ".bin"
         let outC = outBin + ".c"
         let amcCmd = "./amc '" + srcPath + "' -o '" + outBin + "' --quiet 2>/dev/null"
-        let cr = Process.RunCapture(amcCmd)
+        let cr = Process.RunCapture(Program.Sh(amcCmd))
         if (cr.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (amc compile failed)")
             return
         }
         let gccCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Iruntime '" + outC + "' -lgc -lm -lz -o '" + outBin + "' 2>/dev/null"
-        let gc = Process.RunCapture(gccCmd)
+        let gc = Process.RunCapture(Program.Sh(gccCmd))
         if (gc.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (gcc link failed)")
             return
         }
-        let rr = Process.RunCapture("'" + outBin + "'")
+        let rr = Process.RunCapture(Program.Sh("'" + outBin + "'"))
         if (rr.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (runtime exit=" + String_FromInt(rr.Exit) + ")")
             return
@@ -139,19 +202,20 @@ class Program {
     // ── Setup / teardown ───────────────────────────
 
     public static string MakeTmpRoot() {
-        let r = Process.RunCapture("mktemp -d -t amc-new-test-XXXXXX")
+        let r = Process.RunCapture(Program.Sh("mktemp -d '" + Program.TempDir() + "/amc-new-test-XXXXXX'"))
         return String_Trim(r.Stdout)
     }
 
     public static void CleanupTmpRoot(string root) {
         if (String_Length(root) > 0) {
-            Process.RunCapture("rm -rf '" + root + "'")
+            Process.RunCapture(Program.Sh("rm -rf '" + root + "'"))
         }
     }
 
     // ── Main ───────────────────────────────────────
 
     public static void Main() {
+        Program.InitPlatform()
         let tmp = Program.MakeTmpRoot()
         if (String_Length(tmp) == 0) {
             Console.WriteLine("[FAIL] mktemp -d failed")
