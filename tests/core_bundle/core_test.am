@@ -1657,6 +1657,15 @@ class Program {
         Program.RunCmdGrep("telemetry: opt-out env wins", tenv + "DO_NOT_TRACK=1 ./amc telemetry status", "Telemetry: off (AMALGAME_NO_TELEMETRY / DO_NOT_TRACK set)")
         Program.RunCmdGrep("telemetry: off", tenv + "./amc telemetry off && " + tenv + "./amc telemetry status", "Telemetry: off")
         Program.RunCmdGrep("telemetry: bad argument", tenv + "./amc telemetry maybe", "unknown argument 'maybe'")
+        // `amc telemetry install` (run by the installers), dry run: nothing leaves.
+        let ti: string = bdir + "/telinst"
+        Program.ShellExit("mkdir -p '" + ti + "'")
+        let ienv: string = "HOME='" + ti + "' USERPROFILE='" + ti + "' AMALGAME_TELEMETRY_DRY_RUN=1 env -u AMALGAME_TELEMETRY -u AMALGAME_NO_TELEMETRY -u DO_NOT_TRACK -u AMC_NO_TELEMETRY "
+        Program.RunCmdGrep("telemetry install: install ping", ienv + "./amc telemetry install", "would send: {\"kind\":\"amc-install\"")
+        Program.RunCmdGrep("telemetry install: on by default", ienv + "./amc telemetry status", "Telemetry: on")
+        Program.RunCmdGrep("telemetry install: AMC_NO_TELEMETRY", ienv + "AMC_NO_TELEMETRY=1 ./amc telemetry install && " + ienv + "./amc telemetry status", "Telemetry: off")
+        Program.RunCmdGrep("telemetry install: keeps an earlier off", ienv + "./amc telemetry install", "Telemetry: off. Turn it on")
+        Program.RunCmdAbsent("telemetry install: DO_NOT_TRACK sends nothing", ienv + "DO_NOT_TRACK=1 ./amc telemetry install", "would send")
 
         // Cleanup
         Program.ShellExit("rm -rf '" + bdir + "'")

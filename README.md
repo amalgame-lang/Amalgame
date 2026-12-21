@@ -364,18 +364,26 @@ pushing a `v*` tag — see `.github/workflows/release.yml`.
 ## Privacy
 
 The `amc` compiler runs entirely on the user's machine. Its only
-optional network call is a minimal usage ping, **off by default**
-since v0.8.99. If you opt in (`amc telemetry on`, `AMALGAME_TELEMETRY=1`,
-or a file `~/.amalgame/telemetry` containing `on`), at most once a day
-`amc build` and `amc run` send `tel.amalgame.me` the amc version, the
-operating system and the CPU architecture. No identifier, no file
-name, no code; the server derives the country from the IP address and
-does not keep the address. `AMALGAME_NO_TELEMETRY=1` or
-`DO_NOT_TRACK=1` always turn it off. `amc telemetry status` shows the
-current state and the exact payload. In an interactive terminal, the
-first `amc build` or `amc run` prints a one-line hint about the command,
-once (never in CI). All other network operations are
-initiated explicitly by the user:
+automatic network calls are two minimal pings to `tel.amalgame.me`,
+carrying the amc version, the operating system and the CPU
+architecture, and nothing else: no identifier, no file name, no code.
+The server derives the country from the IP address and does not keep
+the address.
+
+- **Install ping:** the official installers (`install.sh`,
+  `install.ps1`, the MSI) send it once, when they install amc.
+- **Daily usage ping:** at most once a day, `amc build` and `amc run`
+  send it. The official installers turn it on; install with
+  `AMC_NO_TELEMETRY=1` to keep it off. Other installs (source build,
+  archives) start with it off.
+
+Change it any time with `amc telemetry on` / `amc telemetry off`;
+`amc telemetry status` shows the current state and the exact payload.
+`AMALGAME_NO_TELEMETRY=1` or `DO_NOT_TRACK=1` always turn both pings
+off, at install time too. When the daily ping was never chosen, the
+first `amc build` or `amc run` in an interactive terminal prints a
+one-line hint about the command, once (never in CI). All other network
+operations are initiated explicitly by the user:
 
 - `amc package add <name>` fetches a package + its index entry from
   `github.com/amalgame-lang/packages-index` and the package's

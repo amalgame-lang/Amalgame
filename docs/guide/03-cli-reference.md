@@ -34,7 +34,7 @@ The runtime headers live in `runtime/` at the project root.
 | `migrate <file\|dir>`   | LLM-driven source-to-Amalgame translation               | chap. 8 |
 | `generate "<prompt>"`  | LLM-driven prose-to-Amalgame                            | chap. 8 |
 | `explain <file.am>`    | LLM-driven Amalgame-to-prose                            | chap. 8 |
-| `telemetry [on\|off\|status]` | Opt-in daily usage ping: turn it on or off, or show the state and the payload (default `status`) | chap. 1 |
+| `telemetry [on\|off\|status\|install]` | Daily usage ping: turn it on or off, or show the state and the payload (default `status`). `install` is run by the official installers: one install ping, then the daily ping on unless `AMC_NO_TELEMETRY=1` | chap. 1 |
 
 Each subcommand handles its own flags and exit codes; consult the
 referenced chapter or `--help` for the full surface.
