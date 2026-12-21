@@ -16,18 +16,105 @@ class StdlibCase {
 }
 
 class Program {
+    // ── Portability (POSIX / Windows MSYS2) ────────
+    //
+    // Same helpers in every *_test.am bundle (each bundle is compiled
+    // on its own, so they cannot be shared).
+
+    public static bool IsWindows() {
+        @c {
+        #ifdef _WIN32
+            return 1;
+        #else
+            return 0;
+        #endif
+        }
+    }
+
+    // Scratch dir, same rules as amc's own Program.TempDir(): TMPDIR
+    // (fallback /tmp) on POSIX; TEMP / TMP on Windows, where "/tmp"
+    // means C:\tmp to a native program. Forward slashes so sh and the
+    // C runtime resolve the same path.
+    public static string TempDir() {
+        if (!Program.IsWindows()) {
+            let tmpdir: string = Env_Get("TMPDIR")
+            if (String_Length(tmpdir) > 0) {
+                return tmpdir
+            }
+        } else {
+            let temp: string = Env_Get("TEMP")
+            if (String_Length(temp) > 0) {
+                return String_Replace(temp, "\\", "/")
+            }
+            let tmp: string = Env_Get("TMP")
+            if (String_Length(tmp) > 0) {
+                return String_Replace(tmp, "\\", "/")
+            }
+        }
+        return "/tmp"
+    }
+
+    // Every command of this bundle is POSIX sh. On POSIX popen() runs
+    // it with /bin/sh unchanged. On Windows popen() goes through
+    // cmd.exe, which rejects `./amc`, single quotes, `2>/dev/null`,
+    // `$(…)`; there the command is written to a script that MSYS2's
+    // `sh` runs instead, under a 2-minute `timeout` so a stuck command
+    // fails its test instead of hanging the job. With AMC_TEST_TRACE
+    // set, each command is also appended to <TempDir>/amc_test_trace.log.
+    public static string Sh(string cmd) {
+        if (!Program.IsWindows()) {
+            return cmd
+        }
+        let script: string = Program.TempDir() + "/amc_stdlib_test_cmd.sh"
+        File.WriteAll(script, cmd + "\n")
+        if (String_Length(Env_Get("AMC_TEST_TRACE")) > 0) {
+            File.AppendAll(Program.TempDir() + "/amc_test_trace.log", "amc_stdlib_test_cmd.sh: " + cmd + "\n")
+        }
+        return "sh -c \"timeout -k 10 120 sh '" + script + "'\""
+    }
+
+    // Extra system libraries a sample may need at link time: none on
+    // POSIX; Winsock on Windows (Amalgame_Net.h sockets).
+    public static string SysLibs() {
+        if (!Program.IsWindows()) {
+            return ""
+        }
+        return " -lws2_32"
+    }
+
+    // Absolute path of `p` for both sh and native code: plain realpath
+    // on POSIX; on Windows MSYS2 realpath prints /d/a/…, which native
+    // programs (amc.exe, gcc) don't resolve, so convert it to D:/a/….
+    public static string RealpathCmd(string p) {
+        if (!Program.IsWindows()) {
+            return "realpath " + p
+        }
+        return "cygpath -m \"$(realpath " + p + ")\""
+    }
+
+    // Windows only: open files and pipes in binary mode, so File.WriteAll
+    // keeps "\n" (LSP frames, scripts) instead of writing "\r\n".
+    // No-op on POSIX.
+    public static void InitPlatform() {
+        @c {
+        #ifdef _WIN32
+            _set_fmode(0x8000); /* _O_BINARY */
+        #endif
+        }
+    }
+
     // Compile `sample` + `extras` (space-separated extra .am inputs),
     // link with libgc/m/curl/z, run, and return captured stdout. Empty
     // string returned on any compile/link/run error — caller surfaces a
     // distinguishable FAIL via the special "<<compile-fail>>" sentinel.
     public static string CompileAndRunOnce(string sample, string extras, string tag) {
-        let outBin = "/tmp/amc_stdlib_" + tag + "_bin"
+        let outBin = Program.TempDir() + "/amc_stdlib_" + tag + "_bin"
         let outC = outBin + ".c"
         // File order matters: extras (libraries) must come BEFORE the
         // sample so amc's resolver sees their class decls first. This
         // mirrors the bash runner's `$AMC -o out $extras $file` order.
         let amcCmd = "./amc -o '" + outBin + "' " + extras + " '" + sample + "' --quiet 2>/dev/null"
-        let cr = Process.RunCapture(amcCmd)
+        let cr = Process.RunCapture(Program.Sh(amcCmd))
         if (cr.Exit != 0) { return "<<compile-fail>>" }
         // v0.8.49 — amc auto-injects #include lines for every cached
         // package's runtime header. If any of those headers
@@ -36,23 +123,23 @@ class Program {
         // cache once and splice the flags.
         var pkgIncs: string = ""
         let lsCmd = "ls -1 $HOME/.amalgame/packages/github.com/amalgame-lang 2>/dev/null"
-        let lsRes = Process.RunCapture(lsCmd)
+        let lsRes = Process.RunCapture(Program.Sh(lsCmd))
         if (lsRes.Exit == 0) {
             let repos: List<string> = String_Split(lsRes.Stdout, "\n")
             let rn: int = repos.Count()
             for ri in 0..rn {
                 let repo: string = String_Trim(repos.Get(ri))
                 if (String_Length(repo) == 0) { continue }
-                let lsLatest = Process.RunCapture("ls -1 $HOME/.amalgame/packages/github.com/amalgame-lang/" + repo + " 2>/dev/null | sort -V | tail -1")
+                let lsLatest = Process.RunCapture(Program.Sh("ls -1 $HOME/.amalgame/packages/github.com/amalgame-lang/" + repo + " 2>/dev/null | sort -V | tail -1"))
                 let latest: string = String_Trim(lsLatest.Stdout)
                 if (String_Length(latest) == 0) { continue }
                 pkgIncs = pkgIncs + " -I$HOME/.amalgame/packages/github.com/amalgame-lang/" + repo + "/" + latest + "/runtime"
             }
         }
-        let gccCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Iruntime" + pkgIncs + " '" + outC + "' -lgc -lm -lz -ldl -lpthread -o '" + outBin + "' 2>/dev/null"
-        let gc = Process.RunCapture(gccCmd)
+        let gccCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Iruntime" + pkgIncs + " '" + outC + "' -lgc -lm -lz -ldl -lpthread" + Program.SysLibs() + " -o '" + outBin + "' 2>/dev/null"
+        let gc = Process.RunCapture(Program.Sh(gccCmd))
         if (gc.Exit != 0) { return "<<link-fail>>" }
-        let rr = Process.RunCapture("'" + outBin + "' 2>&1")
+        let rr = Process.RunCapture(Program.Sh("'" + outBin + "' 2>&1"))
         return rr.Stdout
     }
 
@@ -86,12 +173,12 @@ class Program {
     // ── PackageManager e2e helpers ─────────────────
 
     public static string ShellRead(string cmd) {
-        let r = Process.RunCapture(cmd)
+        let r = Process.RunCapture(Program.Sh(cmd))
         return String_Trim(r.Stdout)
     }
 
     public static int ShellExit(string cmd) {
-        let r = Process.RunCapture(cmd + " >/dev/null 2>&1")
+        let r = Process.RunCapture(Program.Sh(cmd + " >/dev/null 2>&1"))
         return r.Exit
     }
 
@@ -118,7 +205,7 @@ class Program {
     // compiler via the fixture amalgame.lock + cached manifest, and
     // asserts the generated C has the right symbols + types + include.
     public static void RunPmE2E() {
-        let tmp = Program.ShellRead("mktemp -d -t pm-e2e-XXXXXX")
+        let tmp = Program.ShellRead("mktemp -d '" + Program.TempDir() + "/pm-e2e-XXXXXX'")
         if (String_Length(tmp) == 0) {
             Console.WriteLine("[FAIL] PM e2e: mktemp failed")
             return
@@ -132,9 +219,9 @@ class Program {
         let userBody = "import Amalgame.Fake.FakePkg\n\npublic class Program {\n    public static void Main() {\n        let r = FakePkg.Init()\n        let t: int = FakePkg.Tick(r)\n        let ok: bool = FakePkg.IsOk(r)\n        var okStr: string = \"false\"\n        if (ok) { okStr = \"true\" }\n        Console.WriteLine(\"e2e tick=\" + String_FromInt(t) + \" ok=\" + okStr)\n        FakePkg.Close(r)\n    }\n}\n"
         File.WriteAll(tmp + "/user.am", userBody)
 
-        let amcAbs = Program.ShellRead("realpath ./amc")
-        let cacheAbs = Program.ShellRead("realpath tests/fixtures/pm/cache")
-        let runtimeAbs = Program.ShellRead("realpath runtime")
+        let amcAbs = Program.ShellRead(Program.RealpathCmd("./amc"))
+        let cacheAbs = Program.ShellRead(Program.RealpathCmd("tests/fixtures/pm/cache"))
+        let runtimeAbs = Program.ShellRead(Program.RealpathCmd("runtime"))
 
         // amc compile under the fixture env
         let amcCmd = "(cd '" + tmp + "' && AMALGAME_PACKAGES_DIR='" + cacheAbs + "' '" + amcAbs + "' -o out user.am --quiet) > '" + tmp + "/amc.log' 2>&1"
@@ -184,7 +271,7 @@ class Program {
     }
 
     public static void RunPmFacadeE2E() {
-        let tmp = Program.ShellRead("mktemp -d -t pm-facade-e2e-XXXXXX")
+        let tmp = Program.ShellRead("mktemp -d '" + Program.TempDir() + "/pm-facade-e2e-XXXXXX'")
         if (String_Length(tmp) == 0) {
             Console.WriteLine("[FAIL] facade e2e: mktemp failed")
             return
@@ -197,8 +284,8 @@ class Program {
         let buildDir = pkgDir + "/build/" + plat
         Program.ShellExit("mkdir -p '" + buildDir + "'")
 
-        let amcAbs = Program.ShellRead("realpath ./amc")
-        let runtimeAbs = Program.ShellRead("realpath runtime")
+        let amcAbs = Program.ShellRead(Program.RealpathCmd("./amc"))
+        let runtimeAbs = Program.ShellRead(Program.RealpathCmd("runtime"))
         let cacheAbs = tmp + "/cache"
         let base = buildDir + "/FakeFacade-facade"
         let archive = buildDir + "/libamalgame-pkg-FakeFacade.a"
@@ -289,6 +376,7 @@ class Program {
     }
 
     public static void Main() {
+        Program.InitPlatform()
         // ── io (14 cases) ──
         let g_io: List<StdlibCase> = new List<StdlibCase>()
         g_io.Add(new StdlibCase("IO: Console.WriteLine", "IO test start"))
@@ -298,7 +386,7 @@ class Program {
         g_io.Add(new StdlibCase("IO: File.Size", "size: 20"))
         g_io.Add(new StdlibCase("IO: File.IsFile", "isFile: true"))
         g_io.Add(new StdlibCase("IO: File.IsDir(file)", "isDir(file): false"))
-        g_io.Add(new StdlibCase("IO: File.IsDir(dir)", "isDir(/tmp): true"))
+        g_io.Add(new StdlibCase("IO: File.IsDir(dir)", "isDir(tmpdir): true"))
         g_io.Add(new StdlibCase("IO: File.Mtime > 0", "mtime > 0: true"))
         g_io.Add(new StdlibCase("IO: File.Mtime missing", "mtime missing: -1"))
         g_io.Add(new StdlibCase("IO: File.Delete", "deleted: true"))

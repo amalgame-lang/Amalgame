@@ -24,7 +24,13 @@
 set -e
 cd "$(dirname "$0")/.."
 
-if [ ! -x ./amc ]; then
+# Windows / MSYS2 builds amc.exe; sh resolves ./amc to it, but be explicit.
+AMC=./amc
+if [ ! -x ./amc ] && [ -x ./amc.exe ]; then
+    AMC=./amc.exe
+fi
+
+if [ ! -x "$AMC" ]; then
     echo "ERROR: ./amc not found. Run ./build_amc.sh first." >&2
     exit 1
 fi
@@ -34,4 +40,4 @@ echo "╔═══════════════════════�
 echo "║   Amalgame — Full Test Suite              ║"
 echo "╚═══════════════════════════════════════════╝"
 
-./amc test ./tests/
+"$AMC" test ./tests/

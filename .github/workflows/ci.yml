@@ -158,7 +158,7 @@ jobs:
   windows:
     name: Build & test (Windows / MSYS2)
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     defaults:
       run:
         shell: msys2 {0}
@@ -186,6 +186,7 @@ jobs:
             mingw-w64-ucrt-x86_64-curl
             mingw-w64-ucrt-x86_64-libsystre
             mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-dlfcn
 
       - name: Compile amc from tracked amc_lib.c
         run: |
@@ -201,6 +202,34 @@ jobs:
           ./amc.exe tests/samples/hello.am -o /tmp/hello
           gcc -Iruntime /tmp/hello.c -lgc -lm -lcurl -lz -lsystre -ltre -lws2_32 -lbcrypt -o /tmp/hello.exe
           /tmp/hello.exe
+
+      # The tracked src/amc_lib.c can lag behind src/*.am, so rebuild
+      # amc from source like the Linux jobs (the amc.exe above is the
+      # bootstrap); build_amc.sh also builds lib/libamalgame.a.
+      - name: Build self-hosted amc via build_amc.sh
+        run: ./build_amc.sh
+
+      - name: Verify self-hosted amc reports its version
+        run: ./amc.exe --version
+
+      # Same entry point as Linux. The bundles run their POSIX sh
+      # commands through MSYS2 sh (see Program.Sh in each *_test.am);
+      # tests that cannot work on Windows print an explicit [SKIP].
+      - name: Run AM test suite
+        timeout-minutes: 25
+        env:
+          AMC_TEST_TRACE: "1"
+        run: ./tests/run_all_tests.sh
+
+      # Last shell commands the bundles ran (Program.Sh trace), to see
+      # where a Windows-only failure or hang happened.
+      - name: Show test command trace on failure
+        if: failure()
+        run: |
+          for d in /tmp "$(cygpath -u "$RUNNER_TEMP")" "$(cygpath -u "$USERPROFILE")/AppData/Local/Temp"; do
+            f="$d/amc_test_trace.log"
+            [ -f "$f" ] && { echo "== $f"; tail -n 60 "$f"; }
+          done; true
 
       - name: Upload generated artifacts on failure
         if: failure()

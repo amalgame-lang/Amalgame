@@ -23,17 +23,143 @@ class CoreCase {
 }
 
 class Program {
+    // ── Portability (POSIX / Windows MSYS2) ────────
+    //
+    // Same helpers in every *_test.am bundle (each bundle is compiled
+    // on its own, so they cannot be shared).
+
+    public static bool IsWindows() {
+        @c {
+        #ifdef _WIN32
+            return 1;
+        #else
+            return 0;
+        #endif
+        }
+    }
+
+    // Scratch dir, same rules as amc's own Program.TempDir(): TMPDIR
+    // (fallback /tmp) on POSIX; TEMP / TMP on Windows, where "/tmp"
+    // means C:\tmp to a native program. Forward slashes so sh and the
+    // C runtime resolve the same path.
+    public static string TempDir() {
+        if (!Program.IsWindows()) {
+            let tmpdir: string = Env_Get("TMPDIR")
+            if (String_Length(tmpdir) > 0) {
+                return tmpdir
+            }
+        } else {
+            let temp: string = Env_Get("TEMP")
+            if (String_Length(temp) > 0) {
+                return String_Replace(temp, "\\", "/")
+            }
+            let tmp: string = Env_Get("TMP")
+            if (String_Length(tmp) > 0) {
+                return String_Replace(tmp, "\\", "/")
+            }
+        }
+        return "/tmp"
+    }
+
+    // Every command of this bundle is POSIX sh. On POSIX popen() runs
+    // it with /bin/sh unchanged. On Windows popen() goes through
+    // cmd.exe, which rejects `./amc`, single quotes, `2>/dev/null`,
+    // `$(…)`; there the command is written to a script that MSYS2's
+    // `sh` runs instead, under a 2-minute `timeout` so a stuck command
+    // fails its test instead of hanging the job. With AMC_TEST_TRACE
+    // set, each command is also appended to <TempDir>/amc_test_trace.log.
+    public static string Sh(string cmd) {
+        if (!Program.IsWindows()) {
+            return cmd
+        }
+        let script: string = Program.TempDir() + "/amc_core_test_cmd.sh"
+        File.WriteAll(script, cmd + "\n")
+        if (String_Length(Env_Get("AMC_TEST_TRACE")) > 0) {
+            File.AppendAll(Program.TempDir() + "/amc_test_trace.log", "amc_core_test_cmd.sh: " + cmd + "\n")
+        }
+        return "sh -c \"timeout -k 10 120 sh '" + script + "'\""
+    }
+
+    // Extra system libraries a sample may need at link time: none on
+    // POSIX; Winsock on Windows (Amalgame_Net.h sockets, which library
+    // mode and some samples pull in).
+    public static string SysLibs() {
+        if (!Program.IsWindows()) {
+            return ""
+        }
+        return " -lws2_32"
+    }
+
+    // Absolute path of `p` for both sh and native code: plain realpath
+    // on POSIX; on Windows MSYS2 realpath prints /d/a/…, which native
+    // programs (amc.exe, gcc) don't resolve, so convert it to D:/a/….
+    public static string RealpathCmd(string p) {
+        if (!Program.IsWindows()) {
+            return "realpath " + p
+        }
+        return "cygpath -m \"$(realpath " + p + ")\""
+    }
+
+    // A test label turned into a file-name fragment. Labels carry
+    // ':' (an NTFS alternate data stream separator: "x: y" is not a
+    // runnable file on Windows), spaces and shell-ish punctuation.
+    public static string FileSlug(string label) {
+        var s: string = label
+        s = String_Replace(s, ":", "_")
+        s = String_Replace(s, " ", "_")
+        s = String_Replace(s, "/", "_")
+        s = String_Replace(s, "(", "_")
+        s = String_Replace(s, ")", "_")
+        s = String_Replace(s, "+", "_")
+        return s
+    }
+
+    // Windows only: print an explicit [SKIP] for each case that cannot
+    // work there and return true; false (run the cases) elsewhere.
+    public static bool SkipCasesOnWindows(List<CoreCase> cases, string reason) {
+        if (!Program.IsWindows()) {
+            return false
+        }
+        let n: int = cases.Count()
+        for i in 0..n {
+            let c = cases.Get(i)
+            Console.WriteLine("[SKIP] " + c.Label + " (Windows: " + reason + ")")
+        }
+        return true
+    }
+
+    // Windows only: print an explicit [SKIP] for one labelled check
+    // and return true; false elsewhere.
+    public static bool SkipOnWindows(string label, string reason) {
+        if (!Program.IsWindows()) {
+            return false
+        }
+        Console.WriteLine("[SKIP] " + label + " (Windows: " + reason + ")")
+        return true
+    }
+
+    // Windows only: open files and pipes in binary mode, so File.WriteAll
+    // keeps "\n" (LSP frames, scripts) instead of writing "\r\n".
+    // No-op on POSIX.
+    public static void InitPlatform() {
+        @c {
+        #ifdef _WIN32
+            _set_fmode(0x8000); /* _O_BINARY */
+        #endif
+        }
+    }
+
     public static string CompileAndRunOnce(string sample, string tag, string envPrefix) {
-        let outBin = "/tmp/amc_core_" + tag + "_bin"
+        let outBin = Program.TempDir() + "/amc_core_" + tag + "_bin"
         let outC = outBin + ".c"
         let amcCmd = "./amc -o '" + outBin + "' '" + sample + "' --quiet 2>/dev/null"
-        let cr = Process.RunCapture(amcCmd)
+        let cr = Process.RunCapture(Program.Sh(amcCmd))
         if (cr.Exit != 0) { return "<<compile-fail>>" }
-        let gccCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Iruntime '" + outC + "' -lgc -lm -lz -ldl -lpthread -o '" + outBin + "' 2>/dev/null"
-        let gc = Process.RunCapture(gccCmd)
+        let gccCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Iruntime '" + outC + "' -lgc -lm -lz -ldl -lpthread" + Program.SysLibs() + " -o '" + outBin + "' 2>/dev/null"
+        let gc = Process.RunCapture(Program.Sh(gccCmd))
         if (gc.Exit != 0) { return "<<link-fail>>" }
         // envPrefix lets callers set runtime env vars (e.g. "AMC_ENV_PROBE=hello ")
-        let rr = Process.RunCapture(envPrefix + "'" + outBin + "' 2>&1")
+        let rr = Process.RunCapture(Program.Sh(envPrefix + "'" + outBin + "' 2>&1"))
         return rr.Stdout
     }
 
@@ -74,7 +200,7 @@ class Program {
     // capture merged stdout/stderr, grep for `needle`. Used by all the
     // migrate / generate / explain test cases.
     public static void RunCmdGrep(string label, string cmd, string needle) {
-        let r = Process.RunCapture(cmd + " 2>&1")
+        let r = Process.RunCapture(Program.Sh(cmd + " 2>&1"))
         if (String_Contains(r.Stdout, needle)) {
             Console.WriteLine("[PASS] " + label)
         } else {
@@ -84,7 +210,7 @@ class Program {
 
     // Same as RunCmdGrep but asserts pattern is ABSENT.
     public static void RunCmdAbsent(string label, string cmd, string needle) {
-        let r = Process.RunCapture(cmd + " 2>&1")
+        let r = Process.RunCapture(Program.Sh(cmd + " 2>&1"))
         if (!String_Contains(r.Stdout, needle)) {
             Console.WriteLine("[PASS] " + label)
         } else {
@@ -105,7 +231,7 @@ class Program {
     // merged stdout/stderr. The bash `printf '%s' "$seq" | amc lsp 2>&1`
     // shape becomes `cat <fixture> | amc lsp 2>&1`.
     public static string LspRun(string fixturePath) {
-        let r = Process.RunCapture("cat '" + fixturePath + "' | ./amc lsp 2>&1")
+        let r = Process.RunCapture(Program.Sh("cat '" + fixturePath + "' | ./amc lsp 2>&1"))
         return r.Stdout
     }
 
@@ -132,13 +258,13 @@ class Program {
     // so the LSP resolves the file. Path varies per machine — Python's
     // precomputed fixtures can't hardcode it.
     public static string BuildLspXdirFixture() {
-        let absPath = String_Trim(Program.ShellRead("realpath tests/fixtures/lsp-workspace/tests/byteio_test.am"))
+        let absPath = String_Trim(Program.ShellRead(Program.RealpathCmd("tests/fixtures/lsp-workspace/tests/byteio_test.am")))
         let init = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
         let openXdir = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://" + absPath + "\",\"languageId\":\"amalgame\",\"version\":1,\"text\":\"namespace Workspace.Tests\\n\\npublic class TestRunner {\\n    public static void Run() {\\n        let v: int = ByteIO.Read(42)\\n    }\\n}\\n\"}}}"
         let shut = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}"
         let exitMsg = "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"
         let seq = Program.LspFrame(init) + Program.LspFrame(openXdir) + Program.LspFrame(shut) + Program.LspFrame(exitMsg)
-        let dest = "/tmp/amc_core_lsp_xdir.bin"
+        let dest = Program.TempDir() + "/amc_core_lsp_xdir.bin"
         File.WriteAll(dest, seq)
         return dest
     }
@@ -157,7 +283,7 @@ class Program {
         let shut = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}"
         let exitMsg = "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"
         let seq = Program.LspFrame(init) + Program.LspFrame(open) + Program.LspFrame(hl) + Program.LspFrame(shut) + Program.LspFrame(exitMsg)
-        let dest = "/tmp/amc_core_lsp_hl.bin"
+        let dest = Program.TempDir() + "/amc_core_lsp_hl.bin"
         File.WriteAll(dest, seq)
         return dest
     }
@@ -165,19 +291,19 @@ class Program {
     // ── Phase 2 helpers ─────────────────────────────
 
     public static int ShellExit(string cmd) {
-        let r = Process.RunCapture(cmd + " >/dev/null 2>&1")
+        let r = Process.RunCapture(Program.Sh(cmd + " >/dev/null 2>&1"))
         return r.Exit
     }
 
     public static string ShellRead(string cmd) {
-        let r = Process.RunCapture(cmd)
+        let r = Process.RunCapture(Program.Sh(cmd))
         return r.Stdout
     }
 
     // run_check_fail: `amc --check <file>` must exit non-zero AND output
     // contain the diagnostic substring.
     public static void RunCheckFail(string label, string file, string needle) {
-        let r = Process.RunCapture("./amc --check '" + file + "' 2>&1")
+        let r = Process.RunCapture(Program.Sh("./amc --check '" + file + "' 2>&1"))
         if (r.Exit == 0) {
             Console.WriteLine("[FAIL] " + label + " (expected non-zero exit)")
             return
@@ -191,7 +317,16 @@ class Program {
 
     // run_amc_test_check: `amc test <dir>`, grep stdout for pattern.
     public static void RunAmcTestCheck(string label, string dir, string needle) {
-        let r = Process.RunCapture("./amc test '" + dir + "' 2>&1")
+        // Windows: the nested `amc test` names its binaries
+        // <TempDir>/amc_test_<n> like the `amc test` running this
+        // bundle, and a running .exe cannot be overwritten. Give the
+        // nested run its own TEMP. POSIX command unchanged.
+        var pre: string = ""
+        if (Program.IsWindows()) {
+            let inner: string = Program.TempDir() + "/amc_core_nested"
+            pre = "mkdir -p '" + inner + "' && TEMP='" + inner + "' TMP='" + inner + "' "
+        }
+        let r = Process.RunCapture(Program.Sh(pre + "./amc test '" + dir + "' 2>&1"))
         if (String_Contains(r.Stdout, needle)) {
             Console.WriteLine("[PASS] " + label)
         } else {
@@ -201,8 +336,8 @@ class Program {
 
     // run_lint_check: `amc --lint -o <out> <file>`, grep stdout for pattern.
     public static void RunLintCheck(string label, string file, string needle) {
-        let outBase = "/tmp/amc_core_lint_" + label
-        let r = Process.RunCapture("./amc --lint -o '" + outBase + "' '" + file + "' 2>&1")
+        let outBase = Program.TempDir() + "/amc_core_lint_" + Program.FileSlug(label)
+        let r = Process.RunCapture(Program.Sh("./amc --lint -o '" + outBase + "' '" + file + "' 2>&1"))
         if (String_Contains(r.Stdout, needle)) {
             Console.WriteLine("[PASS] " + label)
         } else {
@@ -212,7 +347,7 @@ class Program {
 
     // run_c_check: `amc <flags> -o <out> <file>`, check generated .c contains pattern.
     public static void RunCCheck(string label, string file, string needle, string flags) {
-        let outBase = "/tmp/amc_core_ccheck_" + label
+        let outBase = Program.TempDir() + "/amc_core_ccheck_" + Program.FileSlug(label)
         let cmd = "./amc " + flags + " -o '" + outBase + "' '" + file + "' >/dev/null 2>&1"
         Program.ShellExit(cmd)
         let cFile = outBase + ".c"
@@ -230,8 +365,8 @@ class Program {
 
     // run_lib_test: `amc <flags> -o <out> <file>`, expect "Library" in amc's output.
     public static void RunLibTest(string label, string file, string flags) {
-        let outBase = "/tmp/amc_core_lib_" + label
-        let r = Process.RunCapture("./amc " + flags + " -o '" + outBase + "' '" + file + "' 2>&1")
+        let outBase = Program.TempDir() + "/amc_core_lib_" + Program.FileSlug(label)
+        let r = Process.RunCapture(Program.Sh("./amc " + flags + " -o '" + outBase + "' '" + file + "' 2>&1"))
         if (r.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (amc exit=" + String_FromInt(r.Exit) + ")")
             return
@@ -249,7 +384,7 @@ class Program {
             Console.WriteLine("[SKIP] " + label + " (lib/libamalgame.a missing)")
             return
         }
-        let outBase = "/tmp/amc_core_ext_" + label
+        let outBase = Program.TempDir() + "/amc_core_ext_" + Program.FileSlug(label)
         // Split externals on whitespace and prefix each with --external
         let parts: List<string> = String_Split(externals, " ")
         let np: int = parts.Count()
@@ -261,19 +396,19 @@ class Program {
             }
         }
         let amcCmd = "./amc -o '" + outBase + "'" + extArgs + " '" + file + "' 2>&1"
-        let cr = Process.RunCapture(amcCmd)
+        let cr = Process.RunCapture(Program.Sh(amcCmd))
         if (cr.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (amc exit=" + String_FromInt(cr.Exit) + ")")
             return
         }
         let outC = outBase + ".c"
         let gccCmd = "gcc -O2 -Iruntime '" + outC + "' lib/libamalgame.a -lgc -lm -lz -o '" + outBase + "' 2>/dev/null"
-        let gc = Process.RunCapture(gccCmd)
+        let gc = Process.RunCapture(Program.Sh(gccCmd))
         if (gc.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (gcc link failed)")
             return
         }
-        let rr = Process.RunCapture("'" + outBase + "' 2>&1")
+        let rr = Process.RunCapture(Program.Sh("'" + outBase + "' 2>&1"))
         if (String_Contains(rr.Stdout, needle)) {
             Console.WriteLine("[PASS] " + label)
         } else {
@@ -288,26 +423,26 @@ class Program {
     // an ad-hoc facade — used to exercise the cross-TU variadic ABI
     // (consumer's ExternalMethodSig forward-decl vs facade's MethodSig body).
     public static void RunExternalPair(string label, string facade, string consumer, string needle) {
-        let outBase = "/tmp/amc_core_extpair_" + label
+        let outBase = Program.TempDir() + "/amc_core_extpair_" + Program.FileSlug(label)
         let facadeC = outBase + "_facade"
         let mainC   = outBase + "_main"
-        let fr = Process.RunCapture("./amc -o '" + facadeC + "' '" + facade + "' 2>&1")
+        let fr = Process.RunCapture(Program.Sh("./amc -o '" + facadeC + "' '" + facade + "' 2>&1"))
         if (fr.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (facade amc exit=" + String_FromInt(fr.Exit) + ")")
             return
         }
-        let cr = Process.RunCapture("./amc -o '" + mainC + "' --external '" + facade + "' '" + consumer + "' 2>&1")
+        let cr = Process.RunCapture(Program.Sh("./amc -o '" + mainC + "' --external '" + facade + "' '" + consumer + "' 2>&1"))
         if (cr.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (consumer amc exit=" + String_FromInt(cr.Exit) + ")")
             return
         }
         let gccCmd = "gcc -O2 -Iruntime '" + mainC + ".c' '" + facadeC + ".c' -lgc -lm -lz -o '" + outBase + "' 2>&1"
-        let gc = Process.RunCapture(gccCmd)
+        let gc = Process.RunCapture(Program.Sh(gccCmd))
         if (gc.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (gcc link failed)")
             return
         }
-        let rr = Process.RunCapture("'" + outBase + "' 2>&1")
+        let rr = Process.RunCapture(Program.Sh("'" + outBase + "' 2>&1"))
         if (String_Contains(rr.Stdout, needle)) {
             Console.WriteLine("[PASS] " + label)
         } else {
@@ -317,21 +452,21 @@ class Program {
 
     // run_multifile_test / run_multi_test: amc with multiple .am files, link, run, grep stdout.
     public static void RunMultiFile(string label, string needle, string files) {
-        let outBase = "/tmp/amc_core_multi_" + label
+        let outBase = Program.TempDir() + "/amc_core_multi_" + Program.FileSlug(label)
         let amcCmd = "./amc -o '" + outBase + "' " + files + " 2>&1"
-        let cr = Process.RunCapture(amcCmd)
+        let cr = Process.RunCapture(Program.Sh(amcCmd))
         if (cr.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (amc exit=" + String_FromInt(cr.Exit) + ")")
             return
         }
         let outC = outBase + ".c"
         let gccCmd = "gcc -O2 -Werror=implicit-function-declaration -Iruntime '" + outC + "' -lgc -lm -lz -o '" + outBase + "' 2>/dev/null"
-        let gc = Process.RunCapture(gccCmd)
+        let gc = Process.RunCapture(Program.Sh(gccCmd))
         if (gc.Exit != 0) {
             Console.WriteLine("[FAIL] " + label + " (gcc link failed — implicit decl?)")
             return
         }
-        let rr = Process.RunCapture("'" + outBase + "' 2>&1")
+        let rr = Process.RunCapture(Program.Sh("'" + outBase + "' 2>&1"))
         if (String_Contains(rr.Stdout, needle)) {
             Console.WriteLine("[PASS] " + label)
         } else {
@@ -341,7 +476,7 @@ class Program {
 
     // run_lib_link_test: amc --lib lib.am → .o, then gcc consumer.c + lib.o, run, grep.
     public static void RunLibLinkTest(string label, string libFile, string consumerC, string needle) {
-        let tmp = String_Trim(Program.ShellRead("mktemp -d"))
+        let tmp = String_Trim(Program.ShellRead("mktemp -d '" + Program.TempDir() + "/amc-core-XXXXXX'"))
         let libBase = tmp + "/lib"
         Program.ShellExit("./amc --lib '" + libFile + "' -o '" + libBase + "' >/dev/null 2>&1")
         if (!File.Exists(libBase + ".c")) {
@@ -362,13 +497,15 @@ class Program {
             Program.ShellExit("rm -rf '" + tmp + "'")
             return
         }
-        let cc2 = Program.ShellExit("gcc -Iruntime '" + consumerC + "' '" + libBase + ".o' -lgc -lm -lz -o '" + tmp + "/app'")
+        let cc2 = Program.ShellExit("gcc -Iruntime '" + consumerC + "' '" + libBase + ".o' -lgc -lm -lz" + Program.SysLibs() + " -o '" + tmp + "/app'")
         if (cc2 != 0) {
-            Console.WriteLine("[FAIL] " + label + " (link)")
+            // Re-run to surface the linker message in the FAIL line.
+            let why: string = String_Trim(Program.ShellRead("gcc -Iruntime '" + consumerC + "' '" + libBase + ".o' -lgc -lm -lz" + Program.SysLibs() + " -o '" + tmp + "/app' 2>&1 | grep -m 3 -i error"))
+            Console.WriteLine("[FAIL] " + label + " (link: " + why + ")")
             Program.ShellExit("rm -rf '" + tmp + "'")
             return
         }
-        let rr = Process.RunCapture("'" + tmp + "/app' 2>&1")
+        let rr = Process.RunCapture(Program.Sh("'" + tmp + "/app' 2>&1"))
         if (String_Contains(rr.Stdout, needle)) {
             Console.WriteLine("[PASS] " + label)
         } else {
@@ -378,6 +515,7 @@ class Program {
     }
 
     public static void Main() {
+        Program.InitPlatform()
         // ── hello (1 cases) ──
         let g_hello: List<CoreCase> = new List<CoreCase>()
         g_hello.Add(new CoreCase("hello world", "Hello World !"))
@@ -799,7 +937,11 @@ class Program {
         g_process_v3.Add(new CoreCase("process v3: stream line3", "got: line-3"))
         g_process_v3.Add(new CoreCase("process v3: eof", "eof"))
         g_process_v3.Add(new CoreCase("process v3: exit 0", "exit=0"))
-        Program.RunGroup("./tests/samples/process_v3.am", "process_v3", g_process_v3)
+        // Streaming Process.Spawn has no Windows implementation yet
+        // (runtime/Amalgame_Process.h returns a dead handle there).
+        if (!Program.SkipCasesOnWindows(g_process_v3, "streaming Process.Spawn not implemented on Windows")) {
+            Program.RunGroup("./tests/samples/process_v3.am", "process_v3", g_process_v3)
+        }
 
         // ── namespace (1 cases) ──
         let g_namespace: List<CoreCase> = new List<CoreCase>()
@@ -1135,8 +1277,12 @@ class Program {
             "{\"startLine\":0,\"endLine\":1,\"kind\":\"imports\"}")
 
         // xdir resolver (negative: ByteIO must NOT be unknown)
-        Program.RunLspAbsent("lsp: xdir resolves ByteIO", fXdir,
-            "Unknown symbol 'ByteIO'")
+        // amc lsp scans the workspace with `find … 2>/dev/null`, which
+        // cmd.exe (popen on Windows) rejects: no workspace symbols there.
+        if (!Program.SkipOnWindows("lsp: xdir resolves ByteIO", "amc lsp workspace scan shells `find … 2>/dev/null` through cmd.exe")) {
+            Program.RunLspAbsent("lsp: xdir resolves ByteIO", fXdir,
+                "Unknown symbol 'ByteIO'")
+        }
 
         // Phase B navigation
         Program.RunLspCheck("lsp: docsym lists Foo",      fNav, "\"name\":\"Foo\",\"kind\":5")
@@ -1185,7 +1331,7 @@ class Program {
         // ── DAP (3 cases, conditional on gdb) ───────────
 
         // dap: MI parser self-test — no gdb needed, pure AM.
-        let dapMi = Process.RunCapture("./amc dap --self-test-mi 2>&1")
+        let dapMi = Process.RunCapture(Program.Sh("./amc dap --self-test-mi 2>&1"))
         let nMiPass: int = 0
         let miLines: List<string> = String_Split(dapMi.Stdout, "\n")
         let nMi: int = miLines.Count()
@@ -1213,8 +1359,8 @@ class Program {
             let dDisc = "{\"seq\":2,\"type\":\"request\",\"command\":\"disconnect\"}"
             let initFrame = Program.LspFrame(dInit)
             let discFrame = Program.LspFrame(dDisc)
-            File.WriteAll("/tmp/amc_core_dap_init.bin", initFrame + discFrame)
-            let bridgeOut = Process.RunCapture("cat /tmp/amc_core_dap_init.bin | timeout 5 ./amc dap --bridge 2>&1")
+            File.WriteAll(Program.TempDir() + "/amc_core_dap_init.bin", initFrame + discFrame)
+            let bridgeOut = Process.RunCapture(Program.Sh("cat '" + Program.TempDir() + "/amc_core_dap_init.bin' | timeout 5 ./amc dap --bridge 2>&1"))
             let bOut = bridgeOut.Stdout
             if (String_Contains(bOut, "\"command\":\"initialize\",\"body\":{")
                 && String_Contains(bOut, "\"event\":\"initialized\"")
@@ -1225,8 +1371,8 @@ class Program {
             }
 
             // Full session — compile a small C program with -g, drive DAP through bridge.
-            let dapProg = String_Trim(Program.ShellRead("mktemp --suffix=.c"))
-            let dapBin = String_Trim(Program.ShellRead("mktemp -u"))
+            let dapProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let dapBin = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let cBody = "#include <stdio.h>\nint main() {\n    int x = 7;\n    int y = 11;\n    int sum = x + y;\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n"
             File.WriteAll(dapProg, cBody)
             let gccG = Program.ShellExit("gcc -g -O0 '" + dapProg + "' -o '" + dapBin + "'")
@@ -1246,12 +1392,12 @@ class Program {
                 let chunk2 = Program.LspFrame(dSt) + Program.LspFrame(dVars) + Program.LspFrame(dEval)
                 let chunk3 = Program.LspFrame(dCont)
                 let chunk4 = Program.LspFrame(dDisc2)
-                File.WriteAll("/tmp/amc_core_dap_c1.bin", chunk1)
-                File.WriteAll("/tmp/amc_core_dap_c2.bin", chunk2)
-                File.WriteAll("/tmp/amc_core_dap_c3.bin", chunk3)
-                File.WriteAll("/tmp/amc_core_dap_c4.bin", chunk4)
-                let pipeline = "( cat /tmp/amc_core_dap_c1.bin; sleep 0.5; cat /tmp/amc_core_dap_c2.bin; sleep 0.3; cat /tmp/amc_core_dap_c3.bin; sleep 0.3; cat /tmp/amc_core_dap_c4.bin ) | timeout 8 ./amc dap --bridge 2>&1"
-                let fullOut = Process.RunCapture(pipeline)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_c1.bin", chunk1)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_c2.bin", chunk2)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_c3.bin", chunk3)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_c4.bin", chunk4)
+                let pipeline = "( cat '" + Program.TempDir() + "/amc_core_dap_c1.bin'; sleep 0.5; cat '" + Program.TempDir() + "/amc_core_dap_c2.bin'; sleep 0.3; cat '" + Program.TempDir() + "/amc_core_dap_c3.bin'; sleep 0.3; cat '" + Program.TempDir() + "/amc_core_dap_c4.bin' ) | timeout 8 ./amc dap --bridge 2>&1"
+                let fullOut = Process.RunCapture(Program.Sh(pipeline))
                 let fOut = fullOut.Stdout
                 if (String_Contains(fOut, "\"command\":\"launch\"")
                     && String_Contains(fOut, "\"command\":\"setBreakpoints\"")
@@ -1274,8 +1420,8 @@ class Program {
             }
 
             // Pretty-print + drill-down: requires libgc + runtime/Amalgame_Collections.h
-            let listProg = String_Trim(Program.ShellRead("mktemp --suffix=.c"))
-            let listBin  = String_Trim(Program.ShellRead("mktemp -u"))
+            let listProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let listBin  = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let listBody = "#include \"runtime/Amalgame_Collections.h\"\nint main() {\n    AmalgameList* xs = AmalgameList_new();\n    AmalgameList_add(xs, (void*)(intptr_t)10);\n    AmalgameList_add(xs, (void*)(intptr_t)20);\n    AmalgameList_add(xs, (void*)(intptr_t)30);\n    return 0;\n}\n"
             File.WriteAll(listProg, listBody)
             let gccL = Program.ShellExit("gcc -g -O0 -I. '" + listProg + "' -lgc -o '" + listBin + "'")
@@ -1292,12 +1438,12 @@ class Program {
                 let lc2 = Program.LspFrame(lVars)
                 let lc3 = Program.LspFrame(lExp)
                 let lc4 = Program.LspFrame(lDisc)
-                File.WriteAll("/tmp/amc_core_dap_lc1.bin", lc1)
-                File.WriteAll("/tmp/amc_core_dap_lc2.bin", lc2)
-                File.WriteAll("/tmp/amc_core_dap_lc3.bin", lc3)
-                File.WriteAll("/tmp/amc_core_dap_lc4.bin", lc4)
-                let lPipeline = "( cat /tmp/amc_core_dap_lc1.bin; sleep 0.8; cat /tmp/amc_core_dap_lc2.bin; sleep 0.5; cat /tmp/amc_core_dap_lc3.bin; sleep 0.3; cat /tmp/amc_core_dap_lc4.bin ) | timeout 8 ./amc dap --bridge 2>&1"
-                let listOut = Process.RunCapture(lPipeline)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_lc1.bin", lc1)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_lc2.bin", lc2)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_lc3.bin", lc3)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_lc4.bin", lc4)
+                let lPipeline = "( cat '" + Program.TempDir() + "/amc_core_dap_lc1.bin'; sleep 0.8; cat '" + Program.TempDir() + "/amc_core_dap_lc2.bin'; sleep 0.5; cat '" + Program.TempDir() + "/amc_core_dap_lc3.bin'; sleep 0.3; cat '" + Program.TempDir() + "/amc_core_dap_lc4.bin' ) | timeout 8 ./amc dap --bridge 2>&1"
+                let listOut = Process.RunCapture(Program.Sh(lPipeline))
                 let lOut = listOut.Stdout
                 if (String_Contains(lOut, "\"value\":\"List[3]\"")
                     && String_Contains(lOut, "\"variablesReference\":1000")
@@ -1315,8 +1461,8 @@ class Program {
             // Map drill-down: AmalgameMap with 2 entries → varRef expand
             // walks capacity slots, emits one [.k, .v] pair per OCCUPIED
             // slot. Asserts both keys land in the output.
-            let mapProg = String_Trim(Program.ShellRead("mktemp --suffix=.c"))
-            let mapBin  = String_Trim(Program.ShellRead("mktemp -u"))
+            let mapProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let mapBin  = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let mapBody = "#include \"runtime/Amalgame_Collections.h\"\nint main() {\n    AmalgameMap* m = AmalgameMap_new();\n    AmalgameMap_set(m, \"foo\", (void*)(intptr_t)1);\n    AmalgameMap_set(m, \"bar\", (void*)(intptr_t)2);\n    return 0;\n}\n"
             File.WriteAll(mapProg, mapBody)
             let gccM = Program.ShellExit("gcc -g -O0 -I. '" + mapProg + "' -lgc -o '" + mapBin + "'")
@@ -1333,12 +1479,12 @@ class Program {
                 let mc2 = Program.LspFrame(mVars)
                 let mc3 = Program.LspFrame(mExp)
                 let mc4 = Program.LspFrame(mDisc)
-                File.WriteAll("/tmp/amc_core_dap_mc1.bin", mc1)
-                File.WriteAll("/tmp/amc_core_dap_mc2.bin", mc2)
-                File.WriteAll("/tmp/amc_core_dap_mc3.bin", mc3)
-                File.WriteAll("/tmp/amc_core_dap_mc4.bin", mc4)
-                let mPipeline = "( cat /tmp/amc_core_dap_mc1.bin; sleep 0.8; cat /tmp/amc_core_dap_mc2.bin; sleep 0.5; cat /tmp/amc_core_dap_mc3.bin; sleep 0.5; cat /tmp/amc_core_dap_mc4.bin ) | timeout 10 ./amc dap --bridge 2>&1"
-                let mapOut = Process.RunCapture(mPipeline)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_mc1.bin", mc1)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_mc2.bin", mc2)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_mc3.bin", mc3)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_mc4.bin", mc4)
+                let mPipeline = "( cat '" + Program.TempDir() + "/amc_core_dap_mc1.bin'; sleep 0.8; cat '" + Program.TempDir() + "/amc_core_dap_mc2.bin'; sleep 0.5; cat '" + Program.TempDir() + "/amc_core_dap_mc3.bin'; sleep 0.5; cat '" + Program.TempDir() + "/amc_core_dap_mc4.bin' ) | timeout 10 ./amc dap --bridge 2>&1"
+                let mapOut = Process.RunCapture(Program.Sh(mPipeline))
                 let mOut = mapOut.Stdout
                 if (String_Contains(mOut, "\"value\":\"Map[2]\"")
                     && String_Contains(mOut, "\"variablesReference\":1000")
@@ -1357,8 +1503,8 @@ class Program {
             // (100+N), variables(varRef) issues -stack-list-variables
             // --frame N so the IDE can inspect any frame's locals, not
             // just frame 0.
-            let pfProg = String_Trim(Program.ShellRead("mktemp --suffix=.c"))
-            let pfBin  = String_Trim(Program.ShellRead("mktemp -u"))
+            let pfProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let pfBin  = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let pfBody = "#include <stdio.h>\nint helper(int p) {\n    int local_h = p * 2;\n    return local_h;\n}\nint main() {\n    int main_a = 5;\n    int main_b = helper(main_a);\n    printf(\"%d\\n\", main_b);\n    return 0;\n}\n"
             File.WriteAll(pfProg, pfBody)
             let gccP = Program.ShellExit("gcc -g -O0 '" + pfProg + "' -o '" + pfBin + "'")
@@ -1378,12 +1524,12 @@ class Program {
                 let pc2 = Program.LspFrame(pSt) + Program.LspFrame(pScF0) + Program.LspFrame(pScF1)
                 let pc3 = Program.LspFrame(pVarF0) + Program.LspFrame(pVarF1)
                 let pc4 = Program.LspFrame(pDisc)
-                File.WriteAll("/tmp/amc_core_dap_pc1.bin", pc1)
-                File.WriteAll("/tmp/amc_core_dap_pc2.bin", pc2)
-                File.WriteAll("/tmp/amc_core_dap_pc3.bin", pc3)
-                File.WriteAll("/tmp/amc_core_dap_pc4.bin", pc4)
-                let pPipeline = "( cat /tmp/amc_core_dap_pc1.bin; sleep 0.8; cat /tmp/amc_core_dap_pc2.bin; sleep 0.5; cat /tmp/amc_core_dap_pc3.bin; sleep 0.5; cat /tmp/amc_core_dap_pc4.bin ) | timeout 10 ./amc dap --bridge 2>&1"
-                let pfOut = Process.RunCapture(pPipeline)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_pc1.bin", pc1)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_pc2.bin", pc2)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_pc3.bin", pc3)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_pc4.bin", pc4)
+                let pPipeline = "( cat '" + Program.TempDir() + "/amc_core_dap_pc1.bin'; sleep 0.8; cat '" + Program.TempDir() + "/amc_core_dap_pc2.bin'; sleep 0.5; cat '" + Program.TempDir() + "/amc_core_dap_pc3.bin'; sleep 0.5; cat '" + Program.TempDir() + "/amc_core_dap_pc4.bin' ) | timeout 10 ./amc dap --bridge 2>&1"
+                let pfOut = Process.RunCapture(Program.Sh(pPipeline))
                 let pOut = pfOut.Stdout
                 if (String_Contains(pOut, "\"variablesReference\":100,")
                     && String_Contains(pOut, "\"variablesReference\":101,")
@@ -1400,8 +1546,8 @@ class Program {
             // Set drill-down: AmalgameSet with 2 entries → varRef expand
             // walks capacity slots through ->map and emits [.k] only
             // (value side is sentinel 1 and meaningless).
-            let setProg = String_Trim(Program.ShellRead("mktemp --suffix=.c"))
-            let setBin  = String_Trim(Program.ShellRead("mktemp -u"))
+            let setProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let setBin  = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let setBody = "#include \"runtime/Amalgame_Collections.h\"\nint main() {\n    AmalgameSet* s = AmalgameSet_new();\n    AmalgameSet_add(s, \"alpha\");\n    AmalgameSet_add(s, \"beta\");\n    return 0;\n}\n"
             File.WriteAll(setProg, setBody)
             let gccS = Program.ShellExit("gcc -g -O0 -I. '" + setProg + "' -lgc -o '" + setBin + "'")
@@ -1418,12 +1564,12 @@ class Program {
                 let sc2 = Program.LspFrame(sVars)
                 let sc3 = Program.LspFrame(sExp)
                 let sc4 = Program.LspFrame(sDisc)
-                File.WriteAll("/tmp/amc_core_dap_sc1.bin", sc1)
-                File.WriteAll("/tmp/amc_core_dap_sc2.bin", sc2)
-                File.WriteAll("/tmp/amc_core_dap_sc3.bin", sc3)
-                File.WriteAll("/tmp/amc_core_dap_sc4.bin", sc4)
-                let sPipeline = "( cat /tmp/amc_core_dap_sc1.bin; sleep 0.8; cat /tmp/amc_core_dap_sc2.bin; sleep 0.5; cat /tmp/amc_core_dap_sc3.bin; sleep 0.5; cat /tmp/amc_core_dap_sc4.bin ) | timeout 10 ./amc dap --bridge 2>&1"
-                let setOut = Process.RunCapture(sPipeline)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_sc1.bin", sc1)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_sc2.bin", sc2)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_sc3.bin", sc3)
+                File.WriteAll(Program.TempDir() + "/amc_core_dap_sc4.bin", sc4)
+                let sPipeline = "( cat '" + Program.TempDir() + "/amc_core_dap_sc1.bin'; sleep 0.8; cat '" + Program.TempDir() + "/amc_core_dap_sc2.bin'; sleep 0.5; cat '" + Program.TempDir() + "/amc_core_dap_sc3.bin'; sleep 0.5; cat '" + Program.TempDir() + "/amc_core_dap_sc4.bin' ) | timeout 10 ./amc dap --bridge 2>&1"
+                let setOut = Process.RunCapture(Program.Sh(sPipeline))
                 let sOut = setOut.Stdout
                 if (String_Contains(sOut, "\"value\":\"Set[2]\"")
                     && String_Contains(sOut, "\"variablesReference\":1000")
@@ -1445,9 +1591,9 @@ class Program {
         // emitted Markdown carries the class heading, signatures, and
         // doc-comment bodies.
         let docSrc: string = "namespace Tests.Doc\n\n// Top-level intro comment for the class.\n// Spans two lines.\npublic class Greeter {\n    // Field doc.\n    public Name: string\n\n    // Method doc — appears under the method heading.\n    public string Greet(string who) {\n        return \"hello \" + who\n    }\n}\n"
-        let docFile: string = String_Trim(Program.ShellRead("mktemp --suffix=.am"))
+        let docFile: string = String_Trim(Program.ShellRead("mktemp --suffix=.am '" + Program.TempDir() + "/amc-core-XXXXXX'"))
         File.WriteAll(docFile, docSrc)
-        let docOut = Process.RunCapture("./amc doc '" + docFile + "' 2>&1")
+        let docOut = Process.RunCapture(Program.Sh("./amc doc '" + docFile + "' 2>&1"))
         let docTxt: string = docOut.Stdout
         if (String_Contains(docTxt, "## Class `Greeter`")
             && String_Contains(docTxt, "Top-level intro comment for the class.")
@@ -1461,14 +1607,14 @@ class Program {
         }
         // -o writes to file.
         let docMd: string = docFile + ".md"
-        let docOutW = Process.RunCapture("./amc doc '" + docFile + "' -o '" + docMd + "' 2>&1")
+        let docOutW = Process.RunCapture(Program.Sh("./amc doc '" + docFile + "' -o '" + docMd + "' 2>&1"))
         if (File.Exists(docMd) && String_Contains(File.ReadAll(docMd), "Greeter")) {
             Console.WriteLine("[PASS] amc doc: -o writes file")
         } else {
             Console.WriteLine("[FAIL] amc doc: -o writes file")
         }
         // Missing arg → usage + non-zero exit.
-        let docUsage = Process.RunCapture("./amc doc 2>&1")
+        let docUsage = Process.RunCapture(Program.Sh("./amc doc 2>&1"))
         if (String_Contains(docUsage.Stdout, "Usage: amc doc") && docUsage.Exit != 0) {
             Console.WriteLine("[PASS] amc doc: usage on no args")
         } else {
@@ -1479,7 +1625,7 @@ class Program {
         // ── Phase 4: amc migrate / generate / explain (LLM, hermetic) ──
 
         // Set up fixtures
-        let bdir = String_Trim(Program.ShellRead("mktemp -d -t amc-core-llm-XXXXXX"))
+        let bdir = String_Trim(Program.ShellRead("mktemp -d '" + Program.TempDir() + "/amc-core-llm-XXXXXX'"))
         let migTs = bdir + "/mig_fixture.ts"
         File.WriteAll(migTs,
             "class User { constructor(public name: string, public age: number) {} }\nconst u = new User(\"Alice\", 30);\nconsole.log(u.name);\n")
@@ -1526,14 +1672,24 @@ class Program {
         Program.RunCmdGrep("migrate: -h",     "./amc migrate -h",     "Usage: amc migrate")
 
         // ── migrate: directory mode (4) ──
-        Program.RunCmdGrep("migrate: dir discovers", "./amc migrate '" + migDir + "' --dry-run", "found 2 file(s) to migrate")
-        Program.RunCmdGrep("migrate: dir picks ts",  "./amc migrate '" + migDir + "' --dry-run", "u1.ts (TypeScript")
-        Program.RunCmdGrep("migrate: dir picks py",  "./amc migrate '" + migDir + "' --dry-run", "u2.py (Python")
-        Program.RunCmdGrep("migrate: dir summary",   "./amc migrate '" + migDir + "' --dry-run", "2/2 succeeded, 0 failed")
+        // amc migrate <dir> enumerates with `find … 2>/dev/null`, which
+        // cmd.exe (popen on Windows) rejects.
+        let migDirWin: string = "amc migrate <dir> shells `find … 2>/dev/null` through cmd.exe"
+        let migDirSkip: bool = Program.SkipOnWindows("migrate: dir discovers", migDirWin)
+        if (migDirSkip) {
+            Program.SkipOnWindows("migrate: dir picks ts", migDirWin)
+            Program.SkipOnWindows("migrate: dir picks py", migDirWin)
+            Program.SkipOnWindows("migrate: dir summary", migDirWin)
+        } else {
+            Program.RunCmdGrep("migrate: dir discovers", "./amc migrate '" + migDir + "' --dry-run", "found 2 file(s) to migrate")
+            Program.RunCmdGrep("migrate: dir picks ts",  "./amc migrate '" + migDir + "' --dry-run", "u1.ts (TypeScript")
+            Program.RunCmdGrep("migrate: dir picks py",  "./amc migrate '" + migDir + "' --dry-run", "u2.py (Python")
+            Program.RunCmdGrep("migrate: dir summary",   "./amc migrate '" + migDir + "' --dry-run", "2/2 succeeded, 0 failed")
+        }
 
         // ── migrate: dir rejects --output (1) ──
         Program.RunCmdGrep("migrate: dir rejects --output",
-            "./amc migrate '" + migDir + "' --output /tmp/x.am --dry-run",
+            "./amc migrate '" + migDir + "' --output '" + Program.TempDir() + "/x.am' --dry-run",
             "cannot be used with directory")
 
         // ── migrate: provider failure paths (3) ──
@@ -1626,7 +1782,7 @@ class Program {
             "./amc generate 'test' --stream --provider claude-api",
             "requires --provider claude")
         Program.RunCmdGrep("stream: incompat with -o",
-            "./amc generate 'test' --stream -o /tmp/x.am",
+            "./amc generate 'test' --stream -o '" + Program.TempDir() + "/x.am'",
             "incompatible with -o")
         Program.RunCmdGrep("stream: --help mentions",
             "./amc generate --help",
