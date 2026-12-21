@@ -2630,14 +2630,20 @@ public class AddCommand {
         for k in 0..np {
             let lp: LoadedPackage = reg.Packages.Get(k)
             let slug: string = lp.Name
-            // URL slug → shortname via [[package]] match.
+            // Lock entry → shortname via [[package]] match. The lock name
+            // is not reliable: `amc package add <shortname>` records the
+            // shortname, the URL form the repo name, and a transitive
+            // dep the key its parent chose (web depends on net-http as
+            // "http"). The cache dir <cache>/<git>/<tag>_<sha> always
+            // carries the repo name, so match on that first.
+            let repo: string = AddCommand.RepoOfPkgDir(lp.PkgDir)
             var shortname: string = ""
             if (pkgArr.IsArray()) {
                 let pn: int = pkgArr.Count()
                 for j in 0..pn {
                     let p: TomlValue = pkgArr.At(j)
-                    let u: string = p.Get("url").AsString()
-                    if (AddCommand.LastUrlSegment(u) == slug) {
+                    let seg: string = AddCommand.LastUrlSegment(p.Get("url").AsString())
+                    if ((String_Length(repo) > 0 && seg == repo) || seg == slug || p.Get("name").AsString() == slug) {
                         shortname = p.Get("name").AsString()
                     }
                 }
@@ -2942,11 +2948,22 @@ public class AddCommand {
         return 0
     }
 
+    // Repo name from a package cache dir `<cache>/<git>/<tag>_<sha>`:
+    // the segment before the last one. "" when the path is too short.
+    public static string RepoOfPkgDir(string dir) {
+        var d: string = String_Replace(dir, "\\", "/")
+        while (String_Length(d) > 0 && String_EndsWith(d, "/")) {
+            d = String_Substring(d, 0, String_Length(d) - 1)
+        }
+        let idx: int = String_LastIndexOf(d, "/")
+        if (idx <= 0) { return "" }
+        return AddCommand.LastUrlSegment(String_Substring(d, 0, idx))
+    }
+
     // Strip everything up to and including the last `/` — used to
     // turn `github.com/amalgame-lang/amalgame-database-duckdb`
-    // into `amalgame-database-duckdb`, the slug stored on
-    // LoadedPackage.Name. Falls back to the full string if no
-    // `/` is present.
+    // into `amalgame-database-duckdb`. Falls back to the full
+    // string if no `/` is present.
     public static string LastUrlSegment(string url) {
         let n: int = String_Length(url)
         if (n == 0) { return "" }
