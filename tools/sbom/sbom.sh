@@ -126,6 +126,9 @@ COMPONENTS=()
 add_component() {
     local ref="$1" name="$2" ver="$3" lic="$4" purl="$5" url="$6" link="$7" arts="$8" note="$9"
     local scope="required"
+    if [ "$link" = "system" ] && [ -n "$ver" ]; then
+        note="${note:+$note }The version shown is the one found on the machine that generated this SBOM."
+    fi
     local j="{\"type\":\"library\",\"bom-ref\":\"$(json_escape "$ref")\",\"name\":\"$(json_escape "$name")\""
     if [ -n "$ver" ]; then j+=",\"version\":\"$(json_escape "$ver")\""; fi
     j+=",\"scope\":\"$scope\""
@@ -160,10 +163,8 @@ fi
 RELEASE_YML="$ROOT/.github/workflows/release.yml"
 
 # ── bdwgc (Boehm GC) ─────────────────────────────────
-
 GC_SYS=$(detect_system_version "bdw-gc" "libgc-dev" "bdw-gc" "mingw-w64-ucrt-x86_64-gc")
-GC_NOTE="Version on the user's system."
-[ -n "$GC_SYS" ] && GC_NOTE="Version on the user's system; the version shown was found on the machine that generated this SBOM."
+GC_NOTE="Linked with -lgc; the version is the one on the user's system."
 add_component "bdwgc-system" "bdwgc" "$GC_SYS" "Boehm-GC" \
     "pkg:generic/bdwgc${GC_SYS:+@$GC_SYS}" "https://github.com/ivmai/bdwgc" \
     "system" "linux-x86_64,linux-arm64,macos-arm64 tarballs" "$GC_NOTE"
