@@ -358,7 +358,7 @@ public class MigrateCommand {
     }
 
     // ── Directory recursion (v1.1) ────────────────────
-    // Walks `dir` recursively via `find -type f`, filters to files with
+    // Walks `dir` recursively (native, no shell), filters to files with
     // a recognized source extension, and runs RunMigrateOne for each.
     // Reports a final summary (succeeded / failed counts). Exit non-zero
     // when any file failed.
@@ -368,13 +368,14 @@ public class MigrateCommand {
     // helper doesn't need to forward it.
     private static int RunMigrateDirectory(string dir, string langHint, string provider, string model, bool force, bool dryRun, bool promptOnly, bool noCheck, int maxLines, bool noCache) {
         Console.WriteError("[migrate] discovering source files in " + dir + "...")
-        let findCmd: string = "find " + dir + " -type f 2>/dev/null"
-        let result = Process.RunCapture(findCmd)
-        if (result.Exit != 0) {
+        // Native recursive walk, no shell: `find … 2>/dev/null` went
+        // through cmd.exe on Windows, which rejects /dev/null (and whose
+        // `find` is another program), so nothing was discovered.
+        if (!File.Exists(dir)) {
             Console.WriteError("amc migrate: failed to enumerate " + dir)
             return 1
         }
-        let lines: List<string> = String_Split(String_Trim(result.Stdout), "\n")
+        let lines: List<string> = AddCommand.ListFilesRecursive(dir)
         let n: int = lines.Count()
         let candidates = new List<string>()
         let langs      = new List<string>()

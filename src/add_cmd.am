@@ -163,6 +163,26 @@ import Amalgame.Formats.Toml
         return rename(from, to) == 0 ? 1 : 0;
     }
 
+    /* What `path` is, without following links (like `find`, which does
+     * not descend into symlinked directories): 1 = regular file,
+     * 2 = directory, 0 = missing / anything else. */
+    static int amalgame_pm_pathkind(const char* path) {
+        if (!path || !*path) return 0;
+    #ifdef _WIN32
+        DWORD a = GetFileAttributesA(path);
+        if (a == INVALID_FILE_ATTRIBUTES) return 0;
+        if (a & FILE_ATTRIBUTE_REPARSE_POINT) return 0;
+        if (a & FILE_ATTRIBUTE_DIRECTORY) return 2;
+        return 1;
+    #else
+        struct stat st;
+        if (lstat(path, &st) != 0) return 0;
+        if (S_ISDIR(st.st_mode)) return 2;
+        if (S_ISREG(st.st_mode)) return 1;
+        return 0;
+    #endif
+    }
+
     /* Directory entry names (excluding "." / ".."), one per line with a
      * trailing newline — like `ls -1`. "" for a missing/unreadable dir.
      * Order is filesystem-native; callers sort if needed. */
@@ -252,6 +272,54 @@ public class AddCommand {
     // `ls -1`. Callers String_Split(out, "\n") + Trim.
     static string ListDir(path: string) {
         @c { return amalgame_pm_listdir(path); }
+    }
+
+    // 1 = regular file, 2 = directory, 0 = missing or anything else
+    // (symlinks are not followed).
+    static int PathKind(path: string) {
+        var r: int = 0
+        @c { r = (i64) amalgame_pm_pathkind(path); }
+        return r
+    }
+
+    // Every regular file under `root`, recursively, as `root/rel/path`
+    // — `find <root> -type f` without a shell. Used by the LSP
+    // workspace scan and `amc migrate <dir>`: shelling out to `find`
+    // went through cmd.exe on Windows, where `2>/dev/null` is invalid
+    // and `find` is another program. A file `root` yields itself;
+    // a missing root yields nothing. Symlinked directories are not
+    // entered (no cycles).
+    public static List<string> ListFilesRecursive(string root) {
+        let out: List<string> = new List<string>()
+        var r: string = root
+        while (String_Length(r) > 1 && (String_EndsWith(r, "/") || String_EndsWith(r, "\\"))) {
+            r = String_Substring(r, 0, String_Length(r) - 1)
+        }
+        let kind: int = AddCommand.PathKind(r)
+        if (kind == 1) {
+            out.Add(r)
+        } else if (kind == 2) {
+            AddCommand.CollectFiles(r, out, 0)
+        }
+        return out
+    }
+
+    static void CollectFiles(string dir, List<string> out, int depth) {
+        if (depth > 64) { return }
+        let names: List<string> = String_Split(AddCommand.ListDir(dir), "\n")
+        let n: int = names.Count()
+        for i in 0..n {
+            let name: string = names.Get(i)
+            if (String_Length(name) == 0) { continue }
+            var child: string = dir + "/" + name
+            if (dir == "/") { child = "/" + name }
+            let kind: int = AddCommand.PathKind(child)
+            if (kind == 1) {
+                out.Add(child)
+            } else if (kind == 2) {
+                AddCommand.CollectFiles(child, out, depth + 1)
+            }
+        }
     }
 
     public static void PrintUsage() {

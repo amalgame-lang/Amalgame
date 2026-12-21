@@ -1277,12 +1277,8 @@ class Program {
             "{\"startLine\":0,\"endLine\":1,\"kind\":\"imports\"}")
 
         // xdir resolver (negative: ByteIO must NOT be unknown)
-        // amc lsp scans the workspace with `find … 2>/dev/null`, which
-        // cmd.exe (popen on Windows) rejects: no workspace symbols there.
-        if (!Program.SkipOnWindows("lsp: xdir resolves ByteIO", "amc lsp workspace scan shells `find … 2>/dev/null` through cmd.exe")) {
-            Program.RunLspAbsent("lsp: xdir resolves ByteIO", fXdir,
-                "Unknown symbol 'ByteIO'")
-        }
+        Program.RunLspAbsent("lsp: xdir resolves ByteIO", fXdir,
+            "Unknown symbol 'ByteIO'")
 
         // Phase B navigation
         Program.RunLspCheck("lsp: docsym lists Foo",      fNav, "\"name\":\"Foo\",\"kind\":5")
@@ -1672,20 +1668,10 @@ class Program {
         Program.RunCmdGrep("migrate: -h",     "./amc migrate -h",     "Usage: amc migrate")
 
         // ── migrate: directory mode (4) ──
-        // amc migrate <dir> enumerates with `find … 2>/dev/null`, which
-        // cmd.exe (popen on Windows) rejects.
-        let migDirWin: string = "amc migrate <dir> shells `find … 2>/dev/null` through cmd.exe"
-        let migDirSkip: bool = Program.SkipOnWindows("migrate: dir discovers", migDirWin)
-        if (migDirSkip) {
-            Program.SkipOnWindows("migrate: dir picks ts", migDirWin)
-            Program.SkipOnWindows("migrate: dir picks py", migDirWin)
-            Program.SkipOnWindows("migrate: dir summary", migDirWin)
-        } else {
-            Program.RunCmdGrep("migrate: dir discovers", "./amc migrate '" + migDir + "' --dry-run", "found 2 file(s) to migrate")
-            Program.RunCmdGrep("migrate: dir picks ts",  "./amc migrate '" + migDir + "' --dry-run", "u1.ts (TypeScript")
-            Program.RunCmdGrep("migrate: dir picks py",  "./amc migrate '" + migDir + "' --dry-run", "u2.py (Python")
-            Program.RunCmdGrep("migrate: dir summary",   "./amc migrate '" + migDir + "' --dry-run", "2/2 succeeded, 0 failed")
-        }
+        Program.RunCmdGrep("migrate: dir discovers", "./amc migrate '" + migDir + "' --dry-run", "found 2 file(s) to migrate")
+        Program.RunCmdGrep("migrate: dir picks ts",  "./amc migrate '" + migDir + "' --dry-run", "u1.ts (TypeScript")
+        Program.RunCmdGrep("migrate: dir picks py",  "./amc migrate '" + migDir + "' --dry-run", "u2.py (Python")
+        Program.RunCmdGrep("migrate: dir summary",   "./amc migrate '" + migDir + "' --dry-run", "2/2 succeeded, 0 failed")
 
         // ── migrate: dir rejects --output (1) ──
         Program.RunCmdGrep("migrate: dir rejects --output",
