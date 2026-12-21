@@ -203,10 +203,14 @@ jobs:
           gcc -Iruntime /tmp/hello.c -lgc -lm -lcurl -lz -lsystre -ltre -lws2_32 -lbcrypt -o /tmp/hello.exe
           /tmp/hello.exe
 
-      # libamalgame.a (bundled stdlib), as build_amc.sh step 4 does on
-      # Linux: the core bundle links --external programs against it.
-      - name: Build lib/libamalgame.a
-        run: ./tools/build-stdlib.sh
+      # The tracked src/amc_lib.c can lag behind src/*.am, so rebuild
+      # amc from source like the Linux jobs (the amc.exe above is the
+      # bootstrap); build_amc.sh also builds lib/libamalgame.a.
+      - name: Build self-hosted amc via build_amc.sh
+        run: ./build_amc.sh
+
+      - name: Verify self-hosted amc reports its version
+        run: ./amc.exe --version
 
       # Same entry point as Linux. The bundles run their POSIX sh
       # commands through MSYS2 sh (see Program.Sh in each *_test.am);
