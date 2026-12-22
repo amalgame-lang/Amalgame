@@ -875,14 +875,33 @@ complet : c'est de là que `r.Value` tire son type.
 
 ## Ce qui manque
 
-- Math plus riche (trigonométrie, logarithmes)
-- Abstractions async/iter/streaming sur les collections
-- Heure locale / fuseaux horaires (reporté depuis DateTime v1)
-- Regex
-- Backends Database frères (DuckDB / Postgres / MySQL) — même
-  famille de namespaces que SQLite, amalgamation vendorisée pour
-  ceux qui en livrent une (DuckDB), lien dynamique pour les
-  backends réseau (Postgres / MySQL).
-- Un gestionnaire de packages et un écosystème
+À la v0.9.0. Les maths (trigonométrie, logarithmes), les expressions
+régulières, les pilotes de bases de données (SQLite, DuckDB,
+PostgreSQL, MySQL, MSSQL, Oracle, MongoDB, Redis), un gestionnaire de
+packages et environ 80 packages sont disponibles : voir
+[packages-index](https://github.com/amalgame-lang/packages-index).
+Ce qui manque encore :
 
-Ces points sont suivis dans [ROADMAP_COMPLET.md](https://github.com/amalgame-lang/Amalgame/blob/main/ROADMAP_COMPLET.md).
+- **Heure locale et fuseaux horaires.** `amalgame-datetime` est en UTC
+  uniquement (`Instant`, `Duration`).
+- **Itérateurs paresseux.** `Filter`, `Map` et `Reduce` sur une `List`
+  sont immédiats ; il n'y a pas de type itérateur ou flux sur les
+  collections. Les fibres et les canaux existent dans `amalgame-async`.
+- **Async sur plusieurs threads.** L'ordonnanceur d'`amalgame-async`
+  tourne sur un thread par processus ; pour utiliser tous les cœurs,
+  lancer un processus par cœur (`WebApp.ServeAsyncWorkers`) ou le
+  serveur à un thread par connexion (`ServeMtWith`). L'attente d'E/S
+  async passe par epoll : en production, c'est Linux ; sous Windows et
+  macOS, `ServeAsync` se replie sur des threads.
+- **Génériques réifiés.** Les classes génériques sont effacées (une
+  seule disposition C par classe) : le code ne peut pas choisir selon
+  un argument de type à l'exécution. `Result<T, E>` est une classe, pas
+  un enum : on le teste avec `IsOk()` plutôt qu'avec `match`.
+- **Clés de map `float`.** Les clés `int`, `bool` et enum fonctionnent
+  (v0.9.0) ; les clés `float`, non.
+- **Chaînes indexées par caractère.** `Length`, `Substring` et `CharAt`
+  comptent des octets, par choix ; `RuneCount`, `RuneAt` et `Runes`
+  travaillent sur les points de code.
+
+Ces points sont suivis dans les [issues](https://github.com/amalgame-lang/Amalgame/issues)
+et dans [ROADMAP_COMPLET.md](https://github.com/amalgame-lang/Amalgame/blob/main/ROADMAP_COMPLET.md).
