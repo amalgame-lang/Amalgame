@@ -1,5 +1,12 @@
 # AMM — Roadmap d'implémentation
-## Dans le compilateur amc v0.5
+## Pour la spécification v0.5 (`amm-spec.md`)
+
+> Principe : **chaque phase se mesure avant de passer à la suivante.**
+> On prouve le gain (phase 2) avant d'écrire le gros du compilateur
+> (phases 3 et suivantes). Le code `@gc` ne change jamais de
+> comportement. Côté runtime, uniquement des **ajouts** (aucune
+> déclaration C existante modifiée : le cache des `.o` précompilés en
+> dépend).
 
 ---
 
@@ -7,363 +14,151 @@
 
 ```mermaid
 graph LR
-    P0["Phase 0\nLifetime Analysis"] --> P1["Phase 1\nRégions + Escape"]
-    P1 --> P2["Phase 2\nOwnership + Move"]
-    P2 --> P3["Phase 3\nDefer + Unwinding"]
-    P3 --> P4["Phase 4\nPool Analysis"]
-    P4 --> P5["Phase 5\nLifetimes prédéfinis"]
-    P5 --> P6["Phase 6\nLifetime lambda"]
-    P6 --> P7["Phase 7\nGenerics"]
-    P7 --> P8["Phase 8\nShared + Weak"]
-    P8 --> P9["Phase 9\nUnsafe + FFI"]
-    P9 --> P10["Phase 10\nFrontière GC"]
-    P10 --> P11["Phase 11\namc migrate mm"]
-
-    style P0 fill:#5a2d2d,color:#fff
-    style P1 fill:#2d5a2d,color:#fff
-    style P2 fill:#2d5a2d,color:#fff
-    style P3 fill:#2d5a2d,color:#fff
-    style P4 fill:#5a4a2d,color:#fff
-    style P5 fill:#5a4a2d,color:#fff
-    style P6 fill:#5a4a2d,color:#fff
-    style P7 fill:#5a4a2d,color:#fff
-    style P8 fill:#2d3a5a,color:#fff
-    style P9 fill:#2d3a5a,color:#fff
-    style P10 fill:#2d3a5a,color:#fff
-    style P11 fill:#4a2d5a,color:#fff
-```
-
-| Phase | Contenu | Priorité | Effort |
-|-------|---------|----------|--------|
-| 0 | Lifetime Analysis — infrastructure | 🔴 Fondation | Moyen |
-| 1 | Régions + Escape Analysis | 🔴 Fondation | Moyen |
-| 2 | Ownership + Move checker | 🔴 Sécurité | Moyen |
-| 3 | Defer + Unwinding | 🔴 Sécurité | Moyen |
-| 4 | Pool Analysis | 🟠 Performance | Moyen |
-| 5 | Lifetimes prédéfinis | 🟠 Ergonomie | Faible |
-| 6 | Lifetime lambda | 🟠 Expressivité | Moyen |
-| 7 | Generics | 🟠 Complétude | Élevé |
-| 8 | Shared + Weak | 🟡 Cas avancés | Moyen |
-| 9 | Unsafe + FFI | 🟡 Interop C | Faible |
-| 10 | Frontière AMM/GC | 🟡 Interop GC | Faible |
-| 11 | `amc migrate mm` | 🟣 Ergonomie migration | Moyen |
-
----
-
-## Phase 0 — Lifetime Analysis
-
-**Objectif :** infrastructure centrale. Toutes les phases suivantes s'appuient dessus.
-
-### Nœud produit
-
-```
-LifetimeInfo {
-    kind      : Auto | Predefined | Lambda
-    predefined: Call | Request | Session | App | Static
-    lambda    : FnRef
-    region    : Stack | Local | Caller | Instance | Pool
-}
-```
-
-### Algorithme
-
-```
-pour chaque déclaration V :
-  si @lifetime(lambda) → kind = Lambda
-  si @lifetime(.xxx)   → kind = Predefined
-  sinon                → kind = Auto
-```
-
-### Critère de succès
-
-Chaque nœud de l'IR porte un `LifetimeInfo` valide.
-
----
-
-## Phase 1 — Régions et Escape Analysis
-
-**Objectif :** les valeurs Auto sont placées dans la bonne région.
-
-```mermaid
-graph TD
-    V["Valeur Auto"] --> Q{S'échappe ?}
-    Q -->|"Non, primitif\nou tableau fixe"| STACK["Stack C\nzéro alloc"]
-    Q -->|"Non, objet"| LOCAL["Région locale"]
-    Q -->|return| CALLER["_caller_region\nzéro copie"]
-    Q -->|"this.field"| INST["Région de l'instance"]
-    Q -->|closure| CLOS["Région de la closure"]
-```
-
-**Garde récursion mutuelle :**
-
-```
-fn analyze(F):
-  si F.state == VISITING → retourne ESCAPES_TRUE
-  F.state = VISITING
-  résultat = _analyze_impl(F)
-  F.state = VISITED
-  retourne résultat
-```
-
-### Changements dans amc
-
-1. IR : injecter `Region* _r` comme paramètre implicite
-2. Escape Analysis pass avec marqueur `visiting`
-3. Codegen : `region_new` / `region_free` selon résultat
-4. Codegen : primitifs et tableaux fixes → variables C locales
-5. Build : émettre `amm_runtime.h` et `amm_runtime.c`
-
-### Critère de succès
-
-```amalgame
-fn createUser(name: string) -> User {
-    return User(name)
-}
-// valgrind → zéro leak
-// C généré → User_new(_caller_region, name)
+    P0["0. Mesure"] --> P1["1. Runtime régions"]
+    P1 --> P2["2. Prototype Mosaic\n(gain prouvé ?)"]
+    P2 -->|oui| P3["3. Contrôle d'échappement"]
+    P3 --> P4["4. @amm + codegen"]
+    P4 --> P5["5. @lifetime niveaux"]
+    P5 --> P6["6. @lifetime(objet)"]
+    P6 --> P7["7. @borrow / @stores"]
+    P7 --> P8["8. Pile"]
+    P8 --> P9["9. Publication"]
+    P2 -->|non| STOP["Analyser ce qui s'échappe\navant d'aller plus loin"]
 ```
 
 ---
 
-## Phase 2 — Ownership et Move checker
+## Phase 0 — Mesure
 
-**Objectif :** zéro usage après move, zéro double propriétaire.
+Sur le serveur de référence (routes lecture et écriture, un worker,
+régime établi) : allocations GC par requête, part (objets et octets)
+**morte à la fin de la requête**, sites qui survivent et pourquoi, part
+du CPU dans le GC.
 
-### Changements dans amc
+- [ ] Outil `tools/amm-measure/` (LD_PRELOAD sur bdwgc, liens
+      disparaissants, collecte forcée en fin de requête)
+- [ ] Résultats dans `amm-measure.md`
 
-1. État `Live | Moved` sur chaque variable locale
-2. Usage `Moved` → `AMM001`
-3. Double usage sans `shared` → `AMM002`
-4. Parser : reconnaître `shared`
-
-### Critère de succès
-
-```amalgame
-let a = Buffer.new(512)
-let b = a
-print(a)  // → ERREUR AMM001
-```
+**Critère de passage :** plus de 90 % des objets morts en fin de
+requête. Sinon, traiter d'abord les sites qui s'échappent (caches,
+pools) et remesurer.
 
 ---
 
-## Phase 3 — Defer et Unwinding
+## Phase 1 — Runtime des régions (hébergé)
 
-**Objectif :** zéro leak même en cas d'exception.
+Nouveau header `runtime/amc_region.h`, inclus par `_runtime.h` (ajout).
 
-```mermaid
-graph TD
-    CREATE["Région créée"] --> PUSH["defer_push enregistré"]
-    PUSH --> WORK["Travail normal"]
-    WORK --> OK["Fin normale\ndefer_run"]
-    WORK --> EX["💥 Exception\ndefer_run"]
-    OK --> FREE["✅ Freed"]
-    EX --> FREE
-```
+- [ ] `AmcRegion` : liste de blocs de 64 KiB, allocation *bump*
+- [ ] Blocs en `GC_MALLOC_UNCOLLECTABLE` (parcourus par Boehm),
+      remis à zéro à la libération
+- [ ] Pool de régions par worker ; aucun appel système en régime établi
+- [ ] « Région courante » par thread, sauvegardée / restaurée au
+      changement de fibre (amalgame-async)
+- [ ] `amc_region_acquire / enter / leave / release`
+- [ ] Macro `AMC_ALLOC(n)` (et variante atomique) : région courante si
+      active, sinon `GC_MALLOC`
+- [ ] Le mode mémoire entre dans la clé du cache des `.o` précompilés
 
-### Changements dans amc
-
-1. Émettre `DeferStack _ds` en tête de chaque fonction AMM
-2. Émettre `defer_push` après chaque `region_new`
-3. Émettre `defer_run` avant chaque `return` et en cas d'exception
-4. Implémenter `defer_push` / `defer_run` dans `amm_runtime.c`
-5. Mécanisme d'exception : `setjmp` / `longjmp`
+**Critère :** micro-benchmark allocation + libération d'une région au
+moins 10× plus rapide que les mêmes allocations GC ; tests sous
+ASan/UBSan (allocations hors GC).
 
 ---
 
-## Phase 4 — Pool Analysis
+## Phase 2 — Prototype dans Mosaic (sans contrôle)
 
-**Objectif :** zéro overhead dans les boucles chaudes.
+Mosaic ouvre une région autour du handler, derrière un drapeau
+**expérimental** (variable d'environnement), sur le serveur de
+référence seulement. Pas de contrôle d'échappement : c'est une mesure,
+pas une fonctionnalité.
 
-### Algorithme
+- [ ] Région par requête dans le worker HTTP/1.1 (et la fibre async)
+- [ ] Chaînes et objets du handler alloués via `AMC_ALLOC`
+      (build du serveur de référence en mode AMM)
+- [ ] Sites qui s'échappent (mesurés en phase 0) passés en `persist`
+- [ ] Benchmark avant / après : req/s, p99, CPU GC, RSS en charge longue
 
-```
-pour chaque boucle L dans le CFG :
-  pour chaque appel F dans L :
-    si F alloue des objets lifetime Auto + local :
-      → générer RegionPool avant L
-      → remplacer region_new/free par pool_borrow/return
-```
-
-### Critère de succès
-
-```amalgame
-for item in million_items {
-    let r = process(item)
-}
-// ~2ns par itération après warmup
-```
+**Critère de passage :** gain net et publiable (CPU GC divisé par
+plusieurs, p99 et RSS meilleurs). Sinon, on s'arrête et on documente
+pourquoi.
 
 ---
 
-## Phase 5 — Lifetimes prédéfinis
+## Phase 3 — Contrôle d'échappement (hébergé)
 
-**Objectif :** `@lifetime(.session)` etc. partagent la bonne région.
+Généraliser le contrôle *arena ↛ persistent* de l'embarqué
+(`typechecker.am`) : origine connue × destination connue.
 
-### Changements dans amc
-
-1. Émettre singletons `_region_static/app/session/request/call` dans main
-2. `@lifetime(.xxx)` → allouer dans `_region_xxx`
-3. API `session_begin/end`, `request_begin/end` pour reset
-
----
-
-## Phase 6 — Lifetime lambda
-
-**Objectif :** `@lifetime(() => cond)` génère une `ConditionalRegion`.
-
-### Changements dans amc
-
-1. Parser : reconnaître `@lifetime(() => expr)`
-2. Lambda lifter : transformer en `LifetimeFn` + struct captures
-3. Check type bool → `AMM007`
-4. Check pureté → `AMM008`
-5. Codegen : `cregion_new` + `cregion_eval`
+- [ ] Origine : région (et laquelle), GC, inconnue
+- [ ] Destinations longues : statique, champ d'objet GC, collection GC,
+      lambda stockée, autre thread, `return` hors d'un `region {}`
+- [ ] Erreurs AMM003, AMM004, AMM010, AMM011
+- [ ] Zéro faux positif sur la suite de tests et les paquets officiels
 
 ---
 
-## Phase 7 — Generics
+## Phase 4 — `@amm` / `@gc` et génération de code
 
-**Objectif :** `Container<T>` applique la règle d'héritage de lifetime.
-
-### Règle
-
-```
-T sans annotation   → hérite région du conteneur
-T = shared U        → ref-count indépendant
-T = @lifetime(.x) U → région _region_x
-T = primitif        → stack / copie
-```
-
-### Changements dans amc
-
-1. Monomorphisation par type T effectif
-2. Appliquer règle d'héritage à chaque spécialisation
-3. Escape analysis sur `getItem<T>`
+- [ ] `[memory] mode` dans `amalgame.toml`, `@amm` / `@gc` par fichier
+- [ ] c_gen : `AMC_ALLOC` dans les fichiers `@amm` (new, listes,
+      concaténations, boxing générique)
+- [ ] `region { }` et `persist(...)` hébergés (aujourd'hui no-op hors
+      embarqué)
+- [ ] `.copy()` profonde générée par classe
+- [ ] Libération sur toutes les sorties (même mécanisme que `defer`)
 
 ---
 
-## Phase 8 — Shared et Weak
+## Phase 5 — `@lifetime(.call / .loop / .request / .app)`
 
-### Shared
-1. `shared T` → type distinct
-2. `SharedHeader` préfixé + retain/release automatiques
-3. `ref_count = 0` → `region_free`
-
-### Weak
-1. `weak T` → uniquement sur `shared T` → sinon `AMM006`
-2. `WeakRef` + mort de cible → `*target = NULL`
-3. Usage sans null-check → `AMM005`
+- [ ] Parseur et résolveur de la balise
+- [ ] Règle d'ordre `.call < .loop < .request < objet < .app` dans le
+      contrôle d'échappement
+- [ ] Mosaic : la région de requête devient officielle (fin du drapeau
+      expérimental)
 
 ---
 
-## Phase 9 — Unsafe et FFI
+## Phase 6 — `@lifetime(objet)`
 
-### Changements dans amc
-
-1. Parser : reconnaître `@unsafe { }`
-2. Dans `@unsafe` : désactiver tous les checks AMM
-3. `@extern` → marqué unsafe implicitement
-4. Fuite sans `.fromPtr()` → `AMM009`
-
----
-
-## Phase 10 — Frontière AMM / GC
-
-### Changements dans amc
-
-1. Annoter chaque nœud `MemoryMode { AMM | GC }`
-2. Passage AMM→GC sans `.copy()` → `AMM003`
-3. `.copy()` → `malloc` classique hors région
-4. Lire `[memory] mode` dans `amalgame.toml`
-5. Parser : reconnaître `@amm` / `@gc` en tête de fichier
+- [ ] Propriétaire local ou paramètre : libération en fin de portée
+- [ ] Propriétaire `using` : libération au `Dispose()`
+- [ ] Propriétaire `IDisposable` long (session) : table objet → région
+      dans le runtime, libération au `Dispose()`
+- [ ] AMM012
 
 ---
 
-## Phase 11 — amc migrate mm
+## Phase 7 — `@borrow` / `@stores`
 
-**Objectif :** outil interactif de migration GC → AMM. Réutilise le pipeline d'analyse complet des phases précédentes.
-
-```mermaid
-graph TD
-    CMD["amc migrate mm"] --> FA["Flow Analyzer\ncorrèle valeurs aux cycles métier"]
-    FA --> PM["Pattern Matcher\nclassifie avec confiance"]
-    PM --> AUTO["Décisions auto\ncas évidents"]
-    PM --> INTER["CLI interactive\ncas ambigus"]
-    AUTO --> PATCH["Source Patcher\ninjecte annotations"]
-    INTER --> PATCH
-    PATCH --> REPORT["Report Generator\nmigrate-report.md"]
-```
-
-### Prérequis
-
-Phases 0, 1, 4, 5, 6 complètes.
-
-### Nouveaux composants
-
-1. **Flow Analyzer** — corrèle les valeurs aux cycles de vie métier
-2. **Pattern Matcher** — classe avec niveau de confiance
-3. **Interactive CLI** — suggestions, choix, validation lambda
-4. **Source Patcher** — injecte `@lifetime` / `shared` dans le source
-5. **Report Generator** — émet `migrate-report.md`
-6. **Rollback System** — sauvegarde avant modification
-
-### Commandes
-
-```bash
-amc migrate mm              # interactif complet
-amc migrate mm --auto       # automatique sans questions
-amc migrate mm --report     # analyse seule, pas de modification
-amc migrate mm --dry-run    # affiche sans modifier
-amc migrate mm --redo file:line  # rejouer une décision
-amc migrate mm --rollback   # annuler toute la migration
-amc check mm                # vérifier les garanties post-migration
-```
-
-### Extensibilité
-
-```bash
-amc migrate mm        # GC → AMM
-amc migrate syntax    # future : migration syntaxe
-amc migrate edition   # future : migration édition
-amc migrate imports   # future : réorganisation namespaces
-```
-
-### Checklist
-
-- [ ] Flow Analyzer
-- [ ] Pattern Matcher avec table de confiance
-- [ ] CLI interactive
-- [ ] Source Patcher
-- [ ] Report Generator
-- [ ] Mode `--auto`
-- [ ] Mode `--report` / `--dry-run`
-- [ ] Mode `--redo`
-- [ ] Mode `--rollback`
-- [ ] `amc check mm`
+- [ ] Balises de paramètre, vérifiées contre le corps (AMM013)
+- [ ] Résumés inter-procéduraux dans un même module
+- [ ] Mesure : part des allocations « dans le doute » envoyées au GC,
+      avant / après
 
 ---
 
-## Timeline
+## Phase 8 — Analyse d'échappement vers la pile
 
-```mermaid
-gantt
-    title Roadmap AMM v0.5
-    dateFormat YYYY-MM-DD
-    section Fondations critiques
-    Phase 0 — Lifetime Analysis    :p0, 2024-01-01, 15d
-    Phase 1 — Régions + Escape     :p1, after p0, 25d
-    Phase 2 — Ownership + Move     :p2, after p1, 20d
-    Phase 3 — Defer + Unwinding    :p3, after p2, 20d
-    section Performance
-    Phase 4 — Pool Analysis        :p4, after p3, 20d
-    section Expressivité
-    Phase 5 — Lifetimes prédéfinis :p5, after p4, 10d
-    Phase 6 — Lifetime lambda      :p6, after p5, 20d
-    Phase 7 — Generics             :p7, after p6, 30d
-    section Avancé
-    Phase 8 — Shared + Weak        :p8, after p7, 20d
-    Phase 9 — Unsafe + FFI         :p9, after p8, 10d
-    Phase 10 — Frontière GC        :p10, after p9, 10d
-    section Outillage
-    Phase 11 — amc migrate mm      :p11, after p10, 25d
-```
+- [ ] Petits objets de taille fixe qui ne sortent pas de la méthode
+- [ ] Tableaux de taille fixe
+
+---
+
+## Phase 9 — Publication
+
+- [ ] Benchmarks publiés dans `amalgame-lang/benchmarks`
+- [ ] Guide utilisateur (`memory-mode.md`) mis à jour
+- [ ] Notes de version
+
+---
+
+## Plus tard (si les mesures le justifient)
+
+| Sujet | Déclencheur |
+|-------|-------------|
+| `shared` / `weak` | Données longues partagées qui pèsent encore sur le GC |
+| Mode sans GC par fichier | GC résiduel négligeable mesuré |
+| Inférence de `@borrow` / `@stores` | Annotations manuelles fréquentes |
+| `amc migrate mm` (assistant de migration) | Adoption réelle de `@amm` |
