@@ -1018,6 +1018,10 @@ public class CGen {
             let inner = String_Substring(rawType, 4, String_Length(rawType) - 5)
             let comma = String_IndexOf(inner, ",")
             if (comma > 0) {
+                // Raw key type, read by MapKeyArg / Keys() (issue #662):
+                // the runtime map is keyed by strings, so a scalar key
+                // is converted at the call site.
+                this.ListElemSet("__local_map_key__", varName, this.MapKeyOfRaw(rawType))
                 let vRaw  = String_Substring(inner, comma + 1, String_Length(inner) - comma - 1)
                 let vTrim = String_Trim(vRaw)
                 if (String_Length(vTrim) > 0) {
@@ -1029,6 +1033,48 @@ public class CGen {
                 }
             }
         }
+    }
+
+    // Key type of a raw `Map<K, V>` (`Map<int, string>` → `int`), ""
+    // for anything else.
+    private string MapKeyOfRaw(string rawType) {
+        if (!String_StartsWith(rawType, "Map<") || !String_EndsWith(rawType, ">")) { return "" }
+        let parts: List<string> = this.SplitTopLevelCommas(String_Substring(rawType, 4, String_Length(rawType) - 5))
+        if (parts.Count() < 2) { return "" }
+        return String_Trim(parts.Get(0))
+    }
+
+    // True when a Map key of this raw type is stored as its decimal
+    // text: int, bool and enum keys. The runtime map hashes and
+    // compares code_string keys, so such a key must not reach it as a
+    // bare integer (issue #662: it was read as a pointer and crashed).
+    private bool IsScalarMapKey(string keyRaw) {
+        if (keyRaw == "int" || keyRaw == "bool") { return true }
+        if (String_Length(keyRaw) > 0 && this.IsEnum(keyRaw)) { return true }
+        return false
+    }
+
+    // `List<K>` for `m.Keys()` when `m` is a local Map whose key K is
+    // scalar (int / bool / enum), "" otherwise.
+    private string ScalarMapKeysRaw(string mapLocal) {
+        if (this.LocalTypeGet(mapLocal) != "AmalgameMap*") { return "" }
+        let kr: string = this.ListElemGet("__local_map_key__", mapLocal)
+        if (!this.IsScalarMapKey(kr)) { return "" }
+        return "List<" + kr + ">"
+    }
+
+    // C expression for the key argument of a Map Set/Get/Has/Remove.
+    // `keyRaw` is the map's declared key type when known; otherwise the
+    // key expression's own C type decides.
+    private string MapKeyArg(string keyRaw, AstNode keyNode) {
+        let k: string = this.EmitExprStr(keyNode)
+        if (String_Length(keyRaw) > 0) {
+            if (this.IsScalarMapKey(keyRaw)) { return "String_FromInt((i64)(" + k + "))" }
+            return k
+        }
+        let kc: string = this.InferTypeFromExpr(keyNode)
+        if (kc == "i64" || kc == "code_bool") { return "String_FromInt((i64)(" + k + "))" }
+        return k
     }
 
     // Peel one `List<...>` (or `Map<K, ...>`) layer off a raw type
@@ -1545,6 +1591,9 @@ public class CGen {
                 if (mname == "Filter" || mname == "Map") { return "AmalgameList*" }
                 if (mname == "Any" || mname == "All")     { return "code_bool" }
                 if (mname == "CountIf")                   { return "i64" }
+                // `m.Keys()` on a Map<int, V> local (issue #662).
+                if (mname == "Keys" && expr.Left.Left != null && expr.Left.Left.Kind == NodeKind.IDENTIFIER
+                    && String_Length(this.ScalarMapKeysRaw(expr.Left.Left.Name)) > 0) { return "AmalgameList*" }
             }
             if (expr.Left != null) {
                 let calleeStr = this.EmitCalleeStr(expr.Left)
@@ -4836,6 +4885,12 @@ public class CGen {
                         if (String_Length(retRaw) == 0 && callee.Name == "Get") {
                             retRaw = this.RecoverChainedListElemRaw(callee.Left)
                         }
+                        // `let ks = m.Keys()` on a Map<int, V> local: the
+                        // keys come back as ints (AmalgameMap_keys_int),
+                        // so type the list as List<int> (issue #662).
+                        if (String_Length(retRaw) == 0 && callee.Name == "Keys") {
+                            retRaw = this.ScalarMapKeysRaw(recvName)
+                        }
                         if (String_Length(retRaw) > 0) {
                             this.TrackGenericLocal(stmt.Name, retRaw)
                         }
@@ -4973,12 +5028,35 @@ public class CGen {
             // `void*` when the type can't be recovered — same behaviour
             // as before, just opt-in to typed casts when info is there.
             var elemC: string = ""
+            // Raw element type (`Map<string, int>`), when known, so the
+            // loop variable keeps its own generic shape: `x.Get(k)` /
+            // `x.Has(k)` on a List<Map<…>> element then lower like on a
+            // typed local.
+            var elemRaw: string = ""
             if (stmt.Left != null) {
                 let ilk = stmt.Left.Kind
                 if (ilk == NodeKind.IDENTIFIER) {
                     elemC = this.ListElemGet("__local__", stmt.Left.Name)
+                    elemRaw = this.ListElemGet("__local_raw__", stmt.Left.Name)
                 } else if (ilk == NodeKind.MEMBER && stmt.Left.Left != null && stmt.Left.Left.Kind == NodeKind.THIS_EXPR) {
                     elemC = this.ListElemGet(this.CurrentClass, stmt.Left.Name)
+                    elemRaw = this.PeelOneGenericLayer(this.FieldRawGet(this.CurrentClass, stmt.Left.Name))
+                } else if (ilk == NodeKind.MEMBER && stmt.Left.Left != null) {
+                    // `for x in obj.Field` / `for x in a.b.Field` (issue
+                    // #662): the element type of a List field on another
+                    // object was lost, so `x` became a void* and a call
+                    // on it lowered to an undefined symbol (link error).
+                    let ownerCls = this.ResolveReceiverClass(stmt.Left.Left)
+                    if (String_Length(ownerCls) > 0 && this.FieldTypeGet(ownerCls, stmt.Left.Name) == "AmalgameList*") {
+                        elemC = this.ListElemGet(ownerCls, stmt.Left.Name)
+                        elemRaw = this.PeelOneGenericLayer(this.FieldRawGet(ownerCls, stmt.Left.Name))
+                    }
+                } else if (ilk == NodeKind.CALL && stmt.Left.Left != null && stmt.Left.Left.Kind == NodeKind.MEMBER
+                    && stmt.Left.Left.Name == "Keys" && stmt.Left.Left.Left != null
+                    && stmt.Left.Left.Left.Kind == NodeKind.IDENTIFIER) {
+                    // `for k in m.Keys()` on a Map<int, V> local: k is an int.
+                    let kl: string = this.ScalarMapKeysRaw(stmt.Left.Left.Left.Name)
+                    if (String_Length(kl) > 0) { elemC = this.TypeToC(this.PeelOneGenericLayer(kl)) }
                 }
             }
             if (String_Length(elemC) == 0) { elemC = "void*" }
@@ -4999,6 +5077,7 @@ public class CGen {
                 this.Out.EmitLine(elemC + " " + vn + " = " + this.UnboxScalar(elemC, rawElem) + ";")
             }
             this.LocalTypeSet(vn, elemC)
+            if (String_Length(elemRaw) > 0 && elemC != "void*") { this.TrackGenericLocal(vn, elemRaw) }
             this.LoopEnter()
             if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
             this.LoopExit()
@@ -5920,12 +5999,14 @@ public class CGen {
         var rxExpr  = ""
         var rxType  = ""
         var rxElem  = ""   // tracking key for ListElemGet on Map<K,V> Get
+        var rxKey   = ""   // raw key type K of a Map<K,V> receiver, "" if unknown
         if (callee.Left != null) {
             let rk = callee.Left.Kind
             if (rk == NodeKind.IDENTIFIER) {
                 rxExpr = callee.Left.Name
                 rxType = this.LocalTypeGet(rxExpr)
                 rxElem = "__local_map__." + rxExpr
+                rxKey  = this.ListElemGet("__local_map_key__", rxExpr)
             }
             if (rk == NodeKind.MEMBER && callee.Left.Left != null) {
                 let pk = callee.Left.Left.Kind
@@ -5934,6 +6015,7 @@ public class CGen {
                     rxExpr = "self->" + fn
                     rxType = this.FieldTypeGet(this.CurrentClass, fn)
                     rxElem = this.CurrentClass + "." + fn
+                    rxKey  = this.MapKeyOfRaw(this.FieldRawGet(this.CurrentClass, fn))
                 }
                 if (pk == NodeKind.IDENTIFIER) {
                     let vn = callee.Left.Left.Name
@@ -5944,6 +6026,7 @@ public class CGen {
                         rxExpr = vn + "->" + fn
                         rxType = this.FieldTypeGet(bn, fn)
                         rxElem = bn + "." + fn
+                        rxKey  = this.MapKeyOfRaw(this.FieldRawGet(bn, fn))
                     }
                 }
             }
@@ -5964,6 +6047,10 @@ public class CGen {
             if (deepT == "AmalgameMap*" || deepT == "AmalgameSet*" || deepT == "AmalgameList*") {
                 rxExpr = this.EmitExprStr(callee.Left)
                 rxType = deepT
+                let deepCls = this.ResolveReceiverClass(callee.Left.Left)
+                if (String_Length(deepCls) > 0) {
+                    rxKey = this.MapKeyOfRaw(this.FieldRawGet(deepCls, callee.Left.Name))
+                }
             }
         }
 
@@ -5971,7 +6058,12 @@ public class CGen {
         // Map iteration helpers — Keys() / Values() return List<K>/List<V>.
         if (mname == "Keys" || mname == "Values") {
             if (rxType == "AmalgameMap*") {
-                if (mname == "Keys")   { return "AmalgameMap_keys(" + rxExpr + ")" }
+                if (mname == "Keys") {
+                    // Scalar keys are stored as text: read them back as
+                    // integers so Keys() really is a List<int>.
+                    if (this.IsScalarMapKey(rxKey)) { return "AmalgameMap_keys_int(" + rxExpr + ")" }
+                    return "AmalgameMap_keys(" + rxExpr + ")"
+                }
                 if (mname == "Values") { return "AmalgameMap_values(" + rxExpr + ")" }
             }
         }
@@ -5980,7 +6072,7 @@ public class CGen {
                 let args = callExpr.Args
                 let ac = args.Count()
                 if (mname == "Set" && ac >= 2) {
-                    let k2 = this.EmitExprStr(args.Get(0))
+                    let k2 = this.MapKeyArg(rxKey, args.Get(0))
                     let v2 = this.EmitExprStr(args.Get(1))
                     var setT = ""
                     let setDot = String_IndexOf(rxElem, ".")
@@ -5990,16 +6082,16 @@ public class CGen {
                     return "AmalgameMap_set(" + rxExpr + ", " + k2 + ", " + this.BoxAsVoidFor(setT, v2) + ")"
                 }
                 if (mname == "Has" && ac >= 1) {
-                    let k2 = this.EmitExprStr(args.Get(0))
+                    let k2 = this.MapKeyArg(rxKey, args.Get(0))
                     return "AmalgameMap_has(" + rxExpr + ", " + k2 + ")"
                 }
                 if (mname == "Size") { return "AmalgameMap_size(" + rxExpr + ")" }
                 if (mname == "Remove" && ac >= 1) {
-                    let k2 = this.EmitExprStr(args.Get(0))
+                    let k2 = this.MapKeyArg(rxKey, args.Get(0))
                     return "AmalgameMap_remove(" + rxExpr + ", " + k2 + ")"
                 }
                 if (mname == "Get" && ac >= 1) {
-                    let k2 = this.EmitExprStr(args.Get(0))
+                    let k2 = this.MapKeyArg(rxKey, args.Get(0))
                     // Use the recorded value type for `new Map<K,V>()` so
                     // `m.Get(k)` lowers to `(V)AmalgameMap_get(m, k)`
                     // instead of `(void*)…`. Falls back to void* when V

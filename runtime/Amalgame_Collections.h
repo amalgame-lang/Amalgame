@@ -333,6 +333,19 @@ static inline AmalgameList* AmalgameMap_keys(AmalgameMap* m) {
     return l;
 }
 
+/* Keys of a map whose keys are int / bool / enum (issue #662). The
+ * cgen stores such a key as its decimal text (String_FromInt) since
+ * the map hashes strings; this reads them back as integers boxed in
+ * the list slots, so `Keys()` is a real List<int>. */
+static inline AmalgameList* AmalgameMap_keys_int(AmalgameMap* m) {
+    AmalgameList* l = AmalgameList_new();
+    if (!m) return l;
+    for (int i = 0; i < m->capacity; i++)
+        if (m->entries[i].used == AMMAP_OCCUPIED)
+            AmalgameList_add(l, (void*)(intptr_t) strtoll(m->entries[i].key, NULL, 10));
+    return l;
+}
+
 static inline AmalgameList* AmalgameMap_values(AmalgameMap* m) {
     AmalgameList* l = AmalgameList_new();
     if (!m) return l;

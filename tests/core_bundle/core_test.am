@@ -1117,6 +1117,32 @@ class Program {
         g_foreach.Add(new CoreCase("for-in list", "list total: 3"))
         Program.RunGroup("./tests/samples/foreach.am", "foreach", g_foreach)
 
+        // ── map_int_keys (14 cases, issue #662) ──
+        let g_map_int_keys: List<CoreCase> = new List<CoreCase>()
+        g_map_int_keys.Add(new CoreCase("map int keys: has", "has 3: oui"))
+        g_map_int_keys.Add(new CoreCase("map int keys: has missing", "has 4: non"))
+        g_map_int_keys.Add(new CoreCase("map int keys: negative key", "get -7: 40"))
+        g_map_int_keys.Add(new CoreCase("map int keys: overwrite", "get 3: 9"))
+        g_map_int_keys.Add(new CoreCase("map int keys: size", "size: 3"))
+        g_map_int_keys.Add(new CoreCase("map int keys: remove", "remove: ok"))
+        g_map_int_keys.Add(new CoreCase("map int keys: size after remove", "size after remove: 2"))
+        g_map_int_keys.Add(new CoreCase("map int keys: keys", "keys sum: -4"))
+        g_map_int_keys.Add(new CoreCase("map int keys: for-in Keys()", "values via keys: 49"))
+        g_map_int_keys.Add(new CoreCase("map int keys: param keys", "param keys sum: -4"))
+        g_map_int_keys.Add(new CoreCase("map int keys: grow", "sq 297: 9801"))
+        g_map_int_keys.Add(new CoreCase("map int keys: field get", "hits 5: 2"))
+        g_map_int_keys.Add(new CoreCase("map int keys: field has", "field has 8: oui"))
+        g_map_int_keys.Add(new CoreCase("map int keys: field size", "field size: 2"))
+        Program.RunGroup("./tests/samples/map_int_keys.am", "map_int_keys", g_map_int_keys)
+
+        // ── foreach_field_list_map (4 cases, issue #662) ──
+        let g_foreach_flm: List<CoreCase> = new List<CoreCase>()
+        g_foreach_flm.Add(new CoreCase("for-in obj field List<Map>: has", "field for-in has: 1"))
+        g_foreach_flm.Add(new CoreCase("for-in obj field List<Map>: get", "field for-in get: 5"))
+        g_foreach_flm.Add(new CoreCase("for-in this field List<Map>", "this for-in has: 1"))
+        g_foreach_flm.Add(new CoreCase("for-in deep field List<Map>", "deep for-in get: 2"))
+        Program.RunGroup("./tests/samples/foreach_field_list_map.am", "foreach_field_list_map", g_foreach_flm)
+
         // ── Phase 2: misc helpers ──────────────────────
 
         // run_multi_test (1 case)
