@@ -24,11 +24,12 @@
 | « Zéro GC » | GC par défaut + régions | Livrable, mesurable, sans rupture |
 | Move par défaut (`let b = a` invalide `a`) | **Supprimé** | Casse le code existant ; exige un vérificateur d'emprunts complet |
 | Contrôle « un seul propriétaire » | **Contrôle d'échappement** : une valeur de région ne sort pas de sa région | Couvre l'essentiel du gain pour une fraction du coût ; déjà codé pour l'embarqué |
-| `@lifetime(() => condition)` | **Supprimé** | Non décidable à la compilation, donc évalué à l'exécution, sans garantie |
-| `@lifetime(.request/.session/...)` | `.request` d'abord, `.session` plus tard | `.request` = le cas serveur, borné et fréquent |
+| `@lifetime(() => condition)` | **Remplacé par `@lifetime(objet)`** (§3.3) | Une condition arbitraire n'est pas décidable à la compilation ; un objet propriétaire l'est |
+| `@lifetime(.call/.request/.session/.app/.static)` | **Gardé, au centre (§3)** : `.call`, `.loop` (nouveau), `.request`, `.app` ; `.static` fusionné dans `.app` ; `.session` devient `@lifetime(session)` | Chaque niveau correspond à une région concrète |
+| Balises éparses | **Inventaire complet (§4)** : gardées, fusionnées, supprimées, reportées | Une seule référence |
 | `shared` / `weak` (ref-count) | **Phase ultérieure, optionnelle** | Les données longues et partagées restent au GC |
-| Async, threads, interfaces « reportés » | **Traités (§7)** | Sans eux, AMM ne marche pas sur un serveur réel |
-| Tableau comparatif d'objectifs | **Remplacé par des mesures (§11)** | Un chiffre mesuré vaut mieux qu'un ✅ |
+| Async, threads, interfaces « reportés » | **Traités (§8)** | Sans eux, AMM ne marche pas sur un serveur réel |
+| Tableau comparatif d'objectifs | **Remplacé par des mesures (§12)** | Un chiffre mesuré vaut mieux qu'un ✅ |
 
 ---
 
@@ -47,7 +48,7 @@
    quand il est *sûr* qu'une valeur de région s'échappe. Dans le doute,
    l'allocation va au GC (jamais d'erreur à tort, au pire un gain perdu).
 5. **Le GC voit les régions** : une région peut contenir des pointeurs
-   vers des objets GC, donc Boehm la parcourt (§6.2).
+   vers des objets GC, donc Boehm la parcourt (§7.2).
 
 ---
 
@@ -72,14 +73,88 @@ GC n'est jamais réutilisé pour un build AMM, et inversement).
 
 ---
 
-## 3. Régions
+## 3. `@lifetime` — choisir quand la mémoire est libérée
 
-### 3.1 Les trois portées
+`@lifetime(...)` est **la** balise d'AMM : le développeur dit *quand* une
+valeur doit être libérée, le compilateur choisit la région, vérifie
+qu'elle ne s'échappe pas et génère la libération. Sans balise, le
+compilateur infère (§5).
+
+### 3.1 Les niveaux
+
+| Balise | Libération | Région |
+|--------|------------|--------|
+| *(aucune)* | inférée : pile, région courante ou GC | §5 |
+| `@lifetime(.call)` | à la sortie de la méthode (toutes les sorties) | région de bloc |
+| `@lifetime(.loop)` | à chaque tour de la boucle englobante | région remise à zéro à chaque tour |
+| `@lifetime(.request)` | à la fin de la requête (réponse envoyée) | région de requête du worker / de la fibre |
+| `@lifetime(.app)` | jamais avant la fin du programme | GC (équivaut à `persist(...)`) |
+| `@lifetime(objet)` | quand `objet` se termine | région attachée à l'objet (§3.3) |
+
+```amalgame
+@lifetime(.call)    let parser = new Parser(data)
+@lifetime(.loop)    let row    = Csv.Parse(line)
+@lifetime(.request) let page   = new PageModel()
+@lifetime(.app)     let config = Config.Load()
+@lifetime(ws)       let history = new List<Message>()
+```
+
+`.static` (v0.4) est fusionné dans `.app` : sur un programme hébergé,
+« jamais libéré » et « libéré à la fin du programme » sont identiques.
+
+### 3.2 Règle de sûreté
+
+Une valeur de lifetime **L** ne peut être stockée que dans quelque chose
+qui vit **au plus aussi longtemps que L** :
+
+```
+.call  <  .loop*  <  .request  <  objet**  <  .app
+```
+
+\* `.loop` est imbriqué dans `.call`. \*\* Un objet propriétaire se
+place selon son propre lifetime (un WebSocket ouvert pendant une requête
+est `< .request` ; une session stockée au GC est `< .app`).
+
+Stocker plus long que permis : **AMM003**. Sortir une valeur vers plus
+long : `persist(...)` (vers `.app`) ou `.copy()`.
+
+### 3.3 `@lifetime(objet)` — un lifetime métier
+
+La région vit tant que l'objet propriétaire vit, et elle est libérée
+d'un bloc quand il se termine. Remplace `@lifetime(() => condition)` de
+v0.4 : on garde l'idée d'une fin de vie *métier* (une connexion, une
+session, un document ouvert), mais elle devient décidable.
+
+```amalgame
+public static void OnConnect(WsConn ws) {
+    @lifetime(ws) let history = new List<string>()
+    while (!ws.IsClosed()) {
+        @lifetime(.loop) let msg = ws.ReceiveText()
+        history.Add(msg.copy())     // copie dans la région de ws
+    }
+}   // fin du handler de ws → la région de history est libérée
+```
+
+**Quand l'objet « se termine »** (v0.5, du plus simple au plus riche) :
+
+1. **Local ou paramètre** : à la fin de la portée où il est déclaré
+   (le handler pour `ws` ci-dessus).
+2. **Ressource `using`** : au `Dispose()` / `Close()` émis par `using`.
+3. **Objet long** (session gardée au GC, entre requêtes) : quand il
+   implémente `IDisposable` et qu'on appelle `Dispose()`. Le runtime
+   tient une table *objet → région* ; `Dispose()` libère la région.
+   Un objet sans `Dispose()` ne peut pas servir de propriétaire :
+   **AMM012**.
+
+`@lifetime(session)` remplace `@lifetime(.session)` de v0.4 : la session
+est un objet comme un autre.
+
+### 3.4 Régions inférées et blocs
 
 | Portée | Ouverte par | Libérée |
 |--------|-------------|---------|
 | **Bloc** | `region { ... }` | à l'accolade fermante |
-| **Itération** | `for` / `while` dans une méthode `@amm` (inféré, §4) | à chaque tour |
+| **Itération** | `@lifetime(.loop)`, ou inférée dans une boucle d'une méthode `@amm` (§5) | à chaque tour |
 | **Requête** | le framework (Mosaic) autour du handler, ou `@lifetime(.request)` | à la fin de la réponse |
 
 ```amalgame
@@ -98,7 +173,7 @@ public class Notes {
 }
 ```
 
-### 3.2 `region { }` explicite
+### 3.5 `region { }` explicite
 
 Pour un traitement lourd hors serveur (import de fichier, batch) :
 
@@ -111,7 +186,7 @@ for line in File.ReadLines(path) {
 }
 ```
 
-### 3.3 `persist(...)` — l'échappatoire
+### 3.6 `persist(...)` — l'échappatoire
 
 Une valeur qui doit survivre à sa région est allouée hors région :
 
@@ -129,7 +204,58 @@ vers le GC).
 
 ---
 
-## 4. Ce que le compilateur infère
+## 4. Toutes les balises
+
+### 4.1 Gardées en v0.5
+
+| Balise | Rôle | Où |
+|--------|------|----|
+| `@amm` / `@gc` | Mode mémoire d'un fichier (et `[memory] mode` pour le projet) | en tête de fichier |
+| `@lifetime(...)` | **Quand** libérer : `.call`, `.loop`, `.request`, `.app`, `objet` | devant un `let` / `var` |
+| `region { }` | Région de bloc explicite | bloc |
+| `persist(expr)` | Allouer `expr` au GC (sortir d'une région) | expression |
+| `.copy()` | Copie profonde d'une valeur de région vers le GC, ou vers la région d'un `@lifetime(objet)` cible | expression |
+| `@unsafe { }` | FFI : pointeurs C bruts, aucun contrôle AMM | bloc |
+
+### 4.2 Optionnelles : aider le contrôle d'échappement
+
+Le contrôle est conservateur (§6). Quand il ne peut pas conclure (une
+méthode utilisateur qui range son argument, une interface), l'allocation
+va au GC et le gain est perdu. Deux balises de **paramètre** permettent
+de le dire au compilateur, sans rien changer pour l'appelant :
+
+| Balise | Sens | Effet |
+|--------|------|-------|
+| `@borrow` | La méthode lit le paramètre et ne le garde pas | L'argument peut rester en région |
+| `@stores` | La méthode garde le paramètre (champ, collection, cache) | L'argument doit être long : **AMM003** à l'appel s'il vient d'une région plus courte |
+
+```amalgame
+public class Index {
+    public void Add(@stores Note n) { this.Items.Add(n) }
+    public int  Score(@borrow Note n) { return n.Title.Length() }
+}
+```
+
+Le compilateur **vérifie** ces balises contre le corps de la méthode :
+`@borrow` sur un paramètre qui est stocké donne **AMM013**. Sans
+balise, le comportement par défaut reste correct (au pire, du GC).
+Venues du design embarqué (`amc-embedded.md`, §6.4).
+
+### 4.3 Fusionnées, supprimées, reportées
+
+| Balise v0.4 | Statut v0.5 | Remplacée par |
+|-------------|-------------|---------------|
+| `@lifetime(.static)` | Fusionnée | `@lifetime(.app)` |
+| `@lifetime(.session)` | Remplacée | `@lifetime(session)` (objet propriétaire) |
+| `@lifetime(() => condition)` | Supprimée | `@lifetime(objet)` |
+| Move implicite (`let b = a`) | Supprimé | Contrôle d'échappement |
+| `shared` / `weak` | Reportées (§11) | GC pour les données longues partagées |
+| `Container<@lifetime(...) T>` | Supprimée | `T` suit la région de son conteneur ; `persist` à l'insertion si besoin |
+| `int[1024]` / `int[n]` (tableaux pile / région) | Reportée | Analyse d'échappement vers la pile (§5) |
+
+---
+
+## 5. Ce que le compilateur infère
 
 Dans un fichier `@amm`, pour chaque allocation (`new`, littéral de
 liste, concaténation, boxing générique, appel runtime qui alloue) :
@@ -149,7 +275,7 @@ mutuelle (suppose « s'échappe » par sécurité).
 
 ---
 
-## 5. Contrôle d'échappement
+## 6. Contrôle d'échappement
 
 Généralisation du contrôle *arena ↛ persistent* de l'embarqué
 (`typechecker.am`, §6.4) : on connaît l'**origine** d'une valeur
@@ -178,9 +304,9 @@ envoi vers un autre thread / canal, `return` hors de la région de bloc.
 
 ---
 
-## 6. Runtime
+## 7. Runtime
 
-### 6.1 Allocation
+### 7.1 Allocation
 
 Une région hébergée est une liste de blocs (64 KiB par défaut) avec un
 pointeur d'allocation (*bump*). Allouer = avancer le pointeur ; libérer
@@ -193,17 +319,17 @@ Le code généré d'un fichier `@amm` alloue via une macro dédiée
 existants continuent d'appeler `GC_MALLOC` : ils restent corrects (leurs
 allocations vont simplement au GC).
 
-### 6.2 Cohabitation avec Boehm
+### 7.2 Cohabitation avec Boehm
 
 - Les blocs de région sont alloués **non collectables mais parcourus**
   (`GC_MALLOC_UNCOLLECTABLE`) : un objet GC référencé seulement depuis
   une région reste vivant.
 - Le sens inverse (un objet GC qui pointe dans une région) est
-  **interdit par le contrôle d'échappement** (§5).
+  **interdit par le contrôle d'échappement** (§6).
 - À la libération, les blocs sont remis à zéro avant d'être rendus au
   pool, pour ne pas garder d'objets GC vivants par de vieux pointeurs.
 
-### 6.3 Exceptions et `defer`
+### 7.3 Exceptions et `defer`
 
 Une région de bloc ou de requête est libérée sur toutes les sorties, y
 compris une exception : `amc` émet le même mécanisme que `defer` /
@@ -211,7 +337,7 @@ compris une exception : `amc` émet le même mécanisme que `defer` /
 
 ---
 
-## 7. Concurrence, async, génériques, lambdas, interfaces
+## 8. Concurrence, async, génériques, lambdas, interfaces
 
 | Sujet | Règle |
 |-------|-------|
@@ -219,12 +345,12 @@ compris une exception : `amc` émet le même mécanisme que `defer` /
 | **Threads** | Une valeur de région ne passe pas à un autre thread (`Thread.Spawn`, canal, file) : **AMM011**. Un thread lancé depuis une requête a sa propre région, ou le GC. |
 | **Génériques** | Les objets boxés (`AMALGAME_BOX`) créés dans une méthode `@amm` vont dans la région courante, avec les mêmes règles d'échappement. Pas d'annotation de lifetime sur `T`. |
 | **Lambdas** | Une lambda qui capture une valeur de région ne peut pas survivre à la région (stockée, retournée, passée à un thread) : **AMM010**. Une lambda appelée pendant la région (callback, `Select`, `Where`) est libre. |
-| **Interfaces** | Un appel via interface est opaque : ses arguments de région sont supposés s'échapper **seulement** si l'implémentation n'est pas connue ; dans ce cas l'allocation de l'argument va au GC (§4, « doute »). |
+| **Interfaces** | Un appel via interface est opaque : ses arguments de région sont supposés s'échapper **seulement** si l'implémentation n'est pas connue ; dans ce cas l'allocation de l'argument va au GC (§5, « doute »). |
 | **FFI** | `@unsafe` inchangé : pointeurs C bruts hors AMM, aucun contrôle, conversion explicite pour en sortir (**AMM009**). |
 
 ---
 
-## 8. Erreurs de compilation
+## 9. Erreurs de compilation
 
 | Code | Message | Solution |
 |------|---------|----------|
@@ -233,14 +359,16 @@ compris une exception : `amc` émet le même mécanisme que `defer` /
 | `AMM009` | `unsafe value cannot escape unsafe block` | `.fromPtr()` |
 | `AMM010` | `lambda capturing a region value outlives the region` | Capturer une copie (`.copy()`), ou ne pas stocker la lambda |
 | `AMM011` | `region value sent to another thread` | `persist(...)` ou `.copy()` |
+| `AMM012` | `@lifetime owner must be a local, a parameter, a using resource or IDisposable` | Choisir un propriétaire qui a une fin connue |
+| `AMM013` | `@borrow parameter is stored` | Remplacer par `@stores`, ou ne pas stocker |
 
-Réservés à la phase *ownership* (§10), non utilisés en v0.5 :
+Réservés à la phase *ownership* (§11), non utilisés en v0.5 :
 `AMM001` (move), `AMM002` (shared), `AMM005` / `AMM006` (weak).
 Supprimés : `AMM007` / `AMM008` (lifetime lambda).
 
 ---
 
-## 9. Garanties (v0.5)
+## 10. Garanties (v0.5)
 
 - ✅ Aucun accès à une valeur de région libérée **quand le contrôle
   d'échappement accepte le programme** (hors `@unsafe` et FFI).
@@ -253,17 +381,18 @@ Supprimés : `AMM007` / `AMM008` (lifetime lambda).
 
 ---
 
-## 10. Phases ultérieures (optionnelles)
+## 11. Phases ultérieures (optionnelles)
 
 | Sujet | Condition pour le lancer |
 |-------|--------------------------|
-| `@lifetime(.session)` | Une application réelle avec un état de session volumineux |
+| `@lifetime(objet)` pour des objets longs entre requêtes (sessions) | Une application réelle avec un état de session volumineux ; v0.5 couvre d'abord locaux, paramètres et `using` |
+| Inférence automatique de `@borrow` / `@stores` | Les annotations manuelles s'avèrent fréquentes dans le code réel |
 | `shared` / `weak` (ref-count) | Des données longues partagées qui pèsent sur le GC malgré les régions |
 | Mode « sans GC » par fichier | Les mesures montrent que le GC résiduel est négligeable |
 
 ---
 
-## 11. Critères de réussite (mesurés, pas promis)
+## 12. Critères de réussite (mesurés, pas promis)
 
 Mesurés sur le serveur de référence (`benchmarks`, routes lecture et
 écriture), avant / après :
