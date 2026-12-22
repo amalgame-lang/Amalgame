@@ -1,429 +1,281 @@
 # AMM — Amalgame Memory Management
-## Spécification v0.4 (DESIGN / ROADMAP — non implémenté)
+## Spécification v0.5 (DESIGN — non implémenté)
 
 > ⚠️ **Statut : proposition de design, PAS encore implémentée.**
-> AMM décrit la gestion mémoire *cible* d'Amalgame. À ce jour le
-> compilateur `amc` n'implémente **aucun** de ces mécanismes
-> (lifetimes inférés, régions, move semantics) : le runtime actuel
-> utilise le **Boehm GC** (`runtime/_runtime.h`). AMM est planifié
-> pour une version future (voir `amm-roadmap.md`). Tout ce qui suit
-> est un objectif de conception, pas une fonctionnalité disponible.
+> Le runtime hébergé utilise le **Boehm GC** (`runtime/_runtime.h`).
+> Le profil embarqué (`runtime/embedded/_runtime.h`) a déjà une arène
+> par tick, `region {}`, `persist(...)` et le contrôle d'échappement
+> *arena ↛ persistent* (`typechecker.am`, §6.4). AMM v0.5 étend ce
+> modèle au code hébergé (serveurs d'abord). Voir `amm-roadmap.md`.
 
-> AMM *vise* à être la gestion mémoire native d'Amalgame, reposant sur un système de **lifetimes automatiques** inférés par le compilateur, complétés par des lifetimes déclarables et des lambdas de libération pour les cas métier complexes : zéro GC, zéro annotation obligatoire, zéro dépendance externe.
-
----
-
-## Tableau comparatif (objectifs de conception, non mesurés)
-
-> ⚠️ Ce tableau compare les **objectifs visés** d'AMM aux modèles
-> existants. Les colonnes AMM sont des cibles de design, pas des
-> résultats mesurés sur une implémentation — celle-ci n'existe pas
-> encore.
-
-| Critère | GC classique | Vala | Go | Swift | Nim | Zig | Rust | **AMM** |
-|---------|:-----------:|:----:|:--:|:-----:|:---:|:---:|:----:|:-------:|
-| Pauses GC | ❌ Oui | ✅ Non | ❌ Oui | ✅ Non | ⚠️ Opt. | ✅ Non | ✅ Non | ✅ **Non** |
-| Cycles mémoire | ✅ Géré | ❌ Leak | ✅ Géré | ❌ Leak | ⚠️ Opt. | ✅ Manuel | ❌ Leak `Rc` | ✅ **`weak`** |
-| Overhead runtime | ❌ Élevé | ⚠️ Moyen | ❌ Élevé | ⚠️ Moyen | ⚠️ Moyen | ✅ Minimal | ✅ Minimal | ✅ **Minimal** |
-| Vitesse allocation | ❌ Lente | ⚠️ Moyenne | ❌ Lente | ⚠️ Moyenne | ⚠️ Moyenne | ✅ Rapide | ⚠️ Moyenne | ✅ **Très rapide** |
-| Vitesse libération | ❌ Imprévisible | ⚠️ Fréquente | ❌ Imprévisible | ⚠️ Fréquente | ⚠️ Variable | ✅ Manuel | ⚠️ Fréquente | ✅ **En masse** |
-| Fragmentation | ❌ Élevée | ⚠️ Moyenne | ❌ Élevée | ⚠️ Moyenne | ⚠️ Moyenne | ✅ Faible | ⚠️ Moyenne | ✅ **Nulle** |
-| Sécurité statique | ❌ Aucune | ⚠️ Partielle | ❌ Aucune | ⚠️ Partielle | ⚠️ Partielle | ⚠️ Partielle | ✅ Maximale | ✅ **Forte** |
-| Lifetimes sémantiques | ❌ | ❌ | ❌ | ❌ | ❌ | ⚠️ Manuel | ⚠️ Verbeux | ✅ **Inférés + lambda** |
-| Unwinding sûr | ✅ | ⚠️ | ✅ | ✅ | ⚠️ | ⚠️ Manuel | ✅ | ✅ **Defer auto** |
-| Dépendance externe | ❌ Runtime | ❌ GLib | ❌ Runtime | ⚠️ stdlib | ⚠️ Opt. | ✅ Aucune | ✅ Aucune | ✅ **Aucune** |
-| Ergonomie dev | ✅ Max | ✅ Bonne | ✅ Bonne | ✅ Bonne | ✅ Bonne | ⚠️ Moyenne | ❌ Difficile | ✅ **Bonne** |
-| Courbe apprentissage | ✅ Faible | ✅ Faible | ✅ Faible | ✅ Faible | ✅ Faible | ⚠️ Moyenne | ❌ Élevée | ✅ **Faible** |
-| Compile vers C | ❌ | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ |
-
-> **AMM est le seul modèle à tout combiner :** zéro pause · zéro fragmentation · sécurité statique forte · lifetimes inférés ou lambda · unwinding sûr · ergonomie élevée · zéro dépendance · compile vers C.
+> **AMM = le GC par défaut, et le compilateur sort le chemin chaud du GC.**
+> Les allocations dont la durée de vie est connue (une requête, une
+> itération, un bloc) vont dans une **région** libérée d'un bloc ; le
+> reste reste au GC. Le compilateur vérifie qu'aucune valeur de région
+> ne s'échappe. Aucune annotation obligatoire, aucune rupture du code
+> existant.
 
 ---
 
-## 1. Principes fondamentaux
+## Changements depuis v0.4
 
-AMM repose sur cinq invariants vérifiés **à la compilation** :
-
-1. **Toute valeur a exactement un propriétaire** à tout instant.
-2. **Toute région est libérée exactement une fois**, selon son lifetime.
-3. **Aucune valeur ne peut être accédée après la mort de sa région**.
-4. **Le lifetime est inféré par défaut** — le dev n'annote que les cas métier.
-5. **Toute région est libérée même en cas d'exception** — via defer automatique.
+| v0.4 | v0.5 | Raison |
+|------|------|--------|
+| « Zéro GC » | GC par défaut + régions | Livrable, mesurable, sans rupture |
+| Move par défaut (`let b = a` invalide `a`) | **Supprimé** | Casse le code existant ; exige un vérificateur d'emprunts complet |
+| Contrôle « un seul propriétaire » | **Contrôle d'échappement** : une valeur de région ne sort pas de sa région | Couvre l'essentiel du gain pour une fraction du coût ; déjà codé pour l'embarqué |
+| `@lifetime(() => condition)` | **Supprimé** | Non décidable à la compilation, donc évalué à l'exécution, sans garantie |
+| `@lifetime(.request/.session/...)` | `.request` d'abord, `.session` plus tard | `.request` = le cas serveur, borné et fréquent |
+| `shared` / `weak` (ref-count) | **Phase ultérieure, optionnelle** | Les données longues et partagées restent au GC |
+| Async, threads, interfaces « reportés » | **Traités (§7)** | Sans eux, AMM ne marche pas sur un serveur réel |
+| Tableau comparatif d'objectifs | **Remplacé par des mesures (§11)** | Un chiffre mesuré vaut mieux qu'un ✅ |
 
 ---
 
-## 2. Lifetimes
+## 1. Principes
 
-### 2.1 Le modèle central
+1. **Le GC reste le défaut.** Un fichier sans annotation se comporte
+   exactement comme aujourd'hui.
+2. **Une région a une durée de vie connue** : un bloc, une itération,
+   une requête. Elle est libérée d'un coup à la fin (remise à zéro d'un
+   pointeur), sans parcours du GC.
+3. **Une valeur de région ne s'échappe pas** de sa région : ni vers le
+   tas GC, ni vers une variable statique, ni vers un autre thread, ni
+   dans une lambda qui survit à la région. Le compilateur le vérifie ;
+   `persist(...)` ou `.copy()` est l'échappatoire explicite.
+4. **Le contrôle est conservateur** : il signale une erreur seulement
+   quand il est *sûr* qu'une valeur de région s'échappe. Dans le doute,
+   l'allocation va au GC (jamais d'erreur à tort, au pire un gain perdu).
+5. **Le GC voit les régions** : une région peut contenir des pointeurs
+   vers des objets GC, donc Boehm la parcourt (§6.2).
 
-Le concept fondateur d'AMM n'est pas la région — c'est le **lifetime**. Une région est simplement l'implémentation d'un lifetime. Le dev pense en termes de durée de vie sémantique, pas d'allocations.
+---
 
-```mermaid
-graph TD
-    LT[Lifetime] -->|implémenté par| RG[Région]
-    LT -->|détermine| WHEN[Quand libérer]
-    LT -->|détermine| WHERE[Où allouer]
-    RG -->|arène linéaire| MEM[Mémoire]
-    MEM -->|region_free ou reset| FREE[Libération]
+## 2. Activer AMM
+
+Inchangé par rapport à `memory-mode.md` :
+
+```toml
+# amalgame.toml — tout le projet
+[memory]
+mode = "amm"
 ```
-
-### 2.2 Les trois niveaux de lifetime
-
-```mermaid
-graph TD
-    L1["Niveau 1 — Automatique\nPas d'annotation — 90% des cas"]
-    L2["Niveau 2 — Prédéfini\n@lifetime(.session) etc."]
-    L3["Niveau 3 — Lambda\n@lifetime(() => condition)"]
-
-    L1 -->|cas plus complexe| L2
-    L2 -->|logique métier| L3
-
-    style L1 fill:#2d5a2d,color:#fff
-    style L2 fill:#5a4a2d,color:#fff
-    style L3 fill:#2d3a5a,color:#fff
-```
-
-### 2.3 Niveau 1 — Lifetime automatique
-
-Par défaut, `amc` infère le lifetime de chaque valeur via l'escape analysis.
 
 ```amalgame
-fn process(data: string) -> Result {
-    let parser = Parser(data)       // inféré : local, freed à la fin
-    let tokens = parser.tokenize()  // inféré : local, freed à la fin
-    let result = Result(tokens)     // inféré : s'échappe → région appelant
-    return result
-}
+@amm
+namespace App.Handlers   // ce fichier seulement ; le reste reste @gc
 ```
 
-**Décisions d'allocation automatiques :**
-
-| Pattern | Décision |
-|---------|---------|
-| Primitif, ne s'échappe pas | Stack C — zéro allocation |
-| Tableau taille fixe `T[N]` | Stack C — zéro allocation |
-| Tableau taille dynamique `T[n]` | Région courante |
-| Objet, ne s'échappe pas | Région locale |
-| Objet retourné | Région appelant — zéro copie |
-| Objet en boucle | Pool de régions — reset O(1) |
-| Objet dans champ | Région de l'instance |
-
-### 2.4 Niveau 2 — Lifetimes prédéfinis
-
-```amalgame
-@lifetime(.call)     let parser  = Parser(data)
-@lifetime(.request)  let cache   = Cache()
-@lifetime(.session)  let userCtx = UserContext(user)
-@lifetime(.app)      let config  = Config.load()
-@lifetime(.static)   let consts  = Constants()
-```
-
-```mermaid
-graph LR
-    STATIC["static\njamais freed"] --> APP["app\nfin programme"] --> SESSION["session\nfin session"] --> REQUEST["request\nfin requête"] --> CALL["call\nfin appel"] --> LOCAL["local\nfin scope"]
-```
-
-### 2.5 Niveau 3 — Lifetime lambda
-
-```amalgame
-@lifetime(() => request.isComplete())
-let cache = RequestCache()
-
-@lifetime(() => user.isLoggedOut())
-let preferences = UserPreferences(user)
-```
-
-**Règles du lambda :**
-- Retourne obligatoirement `bool` → sinon `AMM007`
-- Évalué en fin de chaque scope contenant la valeur
-- Lecture seule — pas d'effets de bord → sinon `AMM008`
-
-```mermaid
-graph TD
-    ALLOC[Valeur allouée] --> SCOPE[Fin de scope]
-    SCOPE --> EVAL{"lambda()\n= true ?"}
-    EVAL -->|false| KEEP[Conservée]
-    EVAL -->|true| FREE["region_free ✅"]
-    KEEP --> SCOPE
-```
+`@gc` et `@amm` coexistent dans un projet. Le mode d'un fichier entre
+dans la **clé du cache des `.o` précompilés** (un `.o` compilé en mode
+GC n'est jamais réutilisé pour un build AMM, et inversement).
 
 ---
 
 ## 3. Régions
 
-### 3.1 Hiérarchie
+### 3.1 Les trois portées
 
-```mermaid
-graph TD
-    RS["Région .static\njamais freed"]
-    RA["Région .app\nfin programme"]
-    RSE["Région .session\nreset fin session"]
-    RR["Région .request\nreset fin requête"]
-    RP["Région .call\npoolée"]
-    RL["Région locale\nstack ou heap"]
-
-    RS --> RA --> RSE --> RR --> RP --> RL
-```
-
-### 3.2 Pool de régions
-
-Pour les fonctions appelées en boucle, `amc` génère automatiquement un pool. La région est **resetée** (offset = 0) et rendue au pool — pas détruite.
-
-```mermaid
-graph TD
-    POOL[Pool de régions] -->|"borrow O(1)"| F1[Itération 1]
-    F1 -->|"reset + return O(1)"| POOL
-    POOL -->|"borrow O(1)"| F2[Itération 2]
-    F2 -->|"reset + return O(1)"| POOL
-```
-
-**Zéro appel système en régime de croisière.**
-
----
-
-## 4. Ownership
-
-### 4.1 Vue d'ensemble
-
-```mermaid
-graph LR
-    OWN["own — défaut"] -->|move| MOVED["Moved\nSource inaccessible"]
-    OWN -->|shared| SHARED["shared\nRef-count"]
-    SHARED -->|weak| WEAK["weak\nNullable ±0 ref-count"]
-    OWN -->|primitif| COPY["Copie\nint bool float..."]
-```
-
-### 4.2 Move par défaut
+| Portée | Ouverte par | Libérée |
+|--------|-------------|---------|
+| **Bloc** | `region { ... }` | à l'accolade fermante |
+| **Itération** | `for` / `while` dans une méthode `@amm` (inféré, §4) | à chaque tour |
+| **Requête** | le framework (Mosaic) autour du handler, ou `@lifetime(.request)` | à la fin de la réponse |
 
 ```amalgame
-let a = Buffer.new(512)
-let b = a               // move — a inaccessible
-print(a)                // ERREUR AMM001 : value already moved
-print(b)                // OK
-```
+@amm
+namespace App.Handlers
 
-### 4.3 Shared
-
-```amalgame
-let user = shared User("Bastien")
-cache.store(user)    // ref-count +1
-session.attach(user) // ref-count +1
-// freed quand tous les holders sont freeds
-```
-
-### 4.4 Weak — briser les cycles
-
-```amalgame
-let a = shared Node()
-let b = shared Node()
-a.next = b        // strong +1
-b.prev = weak a   // weak ±0 — pas de cycle
-
-if b.prev != null {
-    b.prev.doSomething()  // null-check obligatoire
+public class Notes {
+    // Toute allocation de ce handler va dans la région de la requête,
+    // ouverte et libérée par Mosaic. Rien à écrire.
+    public static HttpResponse Get(HttpRequest req) {
+        let id   = req.Param("id")
+        let note = Db.QueryOne("select * from note where id = $1", id)
+        let body = Json.Encode(note)          // chaînes temporaires : région
+        return HttpResponse.Json(body)        // sérialisée avant la libération
+    }
 }
 ```
 
-```mermaid
-graph LR
-    A["shared A\nref = 1"] -->|"next strong +1"| B["shared B\nref = 2"]
-    B -->|"prev weak ±0"| A
-    A -->|freed| W["b.prev = null ✅\nzéro cycle"]
-```
+### 3.2 `region { }` explicite
 
----
-
-## 5. Generics
-
-### 5.1 Règle d'héritage
-
-`T` hérite du lifetime de son conteneur par défaut. `shared` ou `@lifetime` explicite sur `T` override ce comportement.
-
-```mermaid
-graph TD
-    T{Type de T} -->|Primitif| STACK["Stack — copie"]
-    T -->|"Objet sans annotation"| INHERIT["Hérite du lifetime\ndu conteneur"]
-    T -->|"shared T"| OWN["Ref-count indépendant"]
-    T -->|"@lifetime(...) T"| EXPLICIT["Lifetime explicite\nprioritaire"]
-```
-
-### 5.2 Exemples
+Pour un traitement lourd hors serveur (import de fichier, batch) :
 
 ```amalgame
-// T hérite — freed avec Container
-let c1 = Container<Parser>()
-
-// T indépendant — ref-count propre
-let c2 = Container<shared User>()
-
-// T explicite — freed à la fin de l'app
-let c3 = Container<@lifetime(.app) Config>()
-
-// T s'échappe via return — escape analysis classique
-fn getItem<T>(c: Container<T>) -> T {
-    return c.item  // T → région appelant
+for line in File.ReadLines(path) {
+    region {
+        let row = Csv.Parse(line)    // tout ce qui est alloué ici
+        total = total + row.Amount   // est libéré à l'accolade
+    }
 }
 ```
 
----
+### 3.3 `persist(...)` — l'échappatoire
 
-## 6. Unwinding — Defer automatique
-
-En cas d'exception, toutes les régions actives doivent être libérées dans l'ordre inverse de création. `amc` génère un `defer region_free()` pour chaque région à sa création.
+Une valeur qui doit survivre à sa région est allouée hors région :
 
 ```amalgame
-fn riskyOp() throws -> Result {
-    let a = Parser()        // defer region_free(a) enregistré
-    let b = Tokenizer()     // defer region_free(b) enregistré
-    let c = dangerousCall() // 💥 exception
-    // defers s'exécutent : b freed, puis a freed
+public static HttpResponse Login(HttpRequest req) {
+    let user = Auth.Check(req)                  // région de la requête
+    Sessions.Put(token, persist(user.Profile))  // tas GC : survit
+    return HttpResponse.Ok()
 }
 ```
 
-```mermaid
-graph TD
-    A["Parser créé\ndefer enregistré"] --> B["Tokenizer créé\ndefer enregistré"]
-    B --> EX["💥 Exception"]
-    EX --> DB["defer Tokenizer freed"]
-    DB --> DA["defer Parser freed"]
-    DA --> SAFE["✅ Zéro leak"]
-```
-
-**Le dev ne voit rien** — `amc` génère les defers automatiquement. Aucune annotation requise.
+`persist(expr)` évalue `expr` avec l'allocation redirigée vers le GC.
+Pour une valeur déjà construite en région : `.copy()` (copie profonde
+vers le GC).
 
 ---
 
-## 7. Closures
+## 4. Ce que le compilateur infère
 
-| Type capturé | Comportement |
-|--------------|-------------|
-| Primitive (`int`, `float`, `bool`, `char`) | Copie |
-| Objet | Move |
+Dans un fichier `@amm`, pour chaque allocation (`new`, littéral de
+liste, concaténation, boxing générique, appel runtime qui alloue) :
 
-```amalgame
-let factor = 2
-let double = (x: int) => x * factor   // copie
+| Situation | Décision |
+|-----------|----------|
+| Valeur locale qui ne sort pas de la méthode, taille fixe et petite | **Pile C** (analyse d'échappement) |
+| Valeur qui ne sort pas de la région courante | **Région courante** |
+| Valeur retournée par une méthode appelée *depuis* la région | **Région de l'appelant** (même région) |
+| Valeur stockée dans un champ d'un objet GC, une statique, une collection GC | **GC** si le compilateur le voit à l'allocation ; sinon **erreur AMM003** au stockage |
+| Doute (appel indirect, interface, réflexion) | **GC** |
 
-let user = User("Bastien")
-let greet = (x: string) => user.greet(x)  // move — user inaccessible après
-```
-
----
-
-## 8. Tableaux
-
-| Déclaration | Allocation |
-|-------------|-----------|
-| `int[1024]` — taille fixe connue à compile-time | Stack C |
-| `int[n]` — taille dynamique | Région courante |
-
-```amalgame
-let fixed   = int[1024]  // stack — zéro alloc heap
-let dynamic = int[n]     // région courante
-```
+L'analyse est intra-procédurale d'abord, puis inter-procédurale sur les
+méthodes du même module (résumés « ce paramètre s'échappe / ne
+s'échappe pas »), avec un marqueur `visiting` pour la récursion
+mutuelle (suppose « s'échappe » par sécurité).
 
 ---
 
-## 9. FFI — Interop C
+## 5. Contrôle d'échappement
 
-Tout appel à du code C externe se fait dans une zone `@unsafe`. Le dev assume la responsabilité de la gestion mémoire. AMM ne fait aucune garantie sur les pointeurs C bruts.
+Généralisation du contrôle *arena ↛ persistent* de l'embarqué
+(`typechecker.am`, §6.4) : on connaît l'**origine** d'une valeur
+(région ou GC) et la **destination** d'un stockage. Erreur seulement
+quand les deux sont connues et incompatibles.
 
 ```amalgame
-@extern("malloc")
-fn malloc(size: int) -> ptr
+@amm
+public class Handlers {
+    private static Cache: Map<string, Note>
 
-@extern("free")
-fn free(p: ptr) -> void
-
-@unsafe {
-    let p = malloc(512)   // hors AMM — pas de région, pas de defer
-    // ... utilisation ...
-    free(p)               // free manuel obligatoire
+    public static HttpResponse Get(HttpRequest req) {
+        let note = new Note(req.Param("id"))
+        Handlers.Cache.Set(note.Id, note)
+        // ❌ AMM003 : valeur de la région de la requête stockée dans
+        //    une statique ; elle serait libérée à la fin de la requête.
+        //    → Handlers.Cache.Set(note.Id, persist(note))  ou  note.copy()
+        return HttpResponse.Ok()
+    }
 }
 ```
 
-**Règles `@unsafe` :**
-- Les pointeurs C bruts n'ont pas de lifetime AMM
-- Aucune erreur AMM n'est émise dans un bloc `@unsafe`
-- Le dev est seul responsable des fuites et double-frees
-- Une valeur `@unsafe` ne peut pas sortir du bloc sans conversion explicite
-
-```amalgame
-@unsafe {
-    let raw = malloc(512)
-    let buf = Buffer.fromPtr(raw, 512)  // conversion explicite vers AMM
-}
-// buf est maintenant une valeur AMM normale
-```
+Destinations « longues » contrôlées : champ statique, champ d'un objet
+GC, collection GC, capture par une lambda qui survit à la région,
+envoi vers un autre thread / canal, `return` hors de la région de bloc.
 
 ---
 
-## 10. Récursion mutuelle
+## 6. Runtime
 
-L'escape analysis utilise un marqueur `visiting` pour éviter les boucles infinies sur les fonctions mutuellement récursives. Si une fonction déjà en cours d'analyse est rencontrée, l'analyse suppose `escapes = true` par sécurité.
+### 6.1 Allocation
 
-```amalgame
-fn isEven(n: int) -> bool { return isOdd(n - 1) }
-fn isOdd(n: int)  -> bool { return isEven(n - 1) }
-// escape analysis : isEven → visite isOdd → isEven déjà visiting
-// → suppose escapes = true → correct et sûr
-```
+Une région hébergée est une liste de blocs (64 KiB par défaut) avec un
+pointeur d'allocation (*bump*). Allouer = avancer le pointeur ; libérer
+la région = remettre le pointeur au début et rendre les blocs au pool.
+Les régions de requête viennent d'un **pool par worker** : aucun appel
+système en régime établi.
 
-Ce comportement est transparent pour le dev.
+Le code généré d'un fichier `@amm` alloue via une macro dédiée
+(`AMC_ALLOC`) qui teste la région courante ; le code `@gc` et les `.o`
+existants continuent d'appeler `GC_MALLOC` : ils restent corrects (leurs
+allocations vont simplement au GC).
 
----
+### 6.2 Cohabitation avec Boehm
 
-## 11. Frontière AMM / GC
+- Les blocs de région sont alloués **non collectables mais parcourus**
+  (`GC_MALLOC_UNCOLLECTABLE`) : un objet GC référencé seulement depuis
+  une région reste vivant.
+- Le sens inverse (un objet GC qui pointe dans une région) est
+  **interdit par le contrôle d'échappement** (§5).
+- À la libération, les blocs sont remis à zéro avant d'être rendus au
+  pool, pour ne pas garder d'objets GC vivants par de vieux pointeurs.
 
-```mermaid
-graph LR
-    AMM[Zone AMM] -->|"direct ❌ AMM003"| GC[Zone GC]
-    AMM -->|".copy ✅"| COPY[Heap GC]
-    COPY --> GC
-    GC -->|"lecture ref ✅"| AMM
-```
+### 6.3 Exceptions et `defer`
 
-```amalgame
-let buf = Buffer.new(512)
-gcFunction(buf)         // ❌ ERREUR AMM003
-gcFunction(buf.copy())  // ✅ OK
-```
-
----
-
-## 12. Erreurs de compilation AMM
-
-| Code | Message | Cause | Solution |
-|------|---------|-------|----------|
-| `AMM001` | `value already moved` | Usage après move | Ne plus utiliser après transfert |
-| `AMM002` | `cannot share non-shared value` | Double usage | Déclarer `shared` |
-| `AMM003` | `AMM value leaked into GC zone` | Passage AMM→GC | Utiliser `.copy()` |
-| `AMM004` | `use after free` | Accès après région morte | Vérifier le lifetime |
-| `AMM005` | `weak ref must be null-checked` | Usage `weak` sans check | Ajouter `if x != null` |
-| `AMM006` | `weak requires shared value` | `weak` sur non-shared | Déclarer `shared` |
-| `AMM007` | `lifetime lambda must return bool` | Lambda invalide | Corriger le type |
-| `AMM008` | `lifetime lambda must be pure` | Effet de bord | Supprimer les effets de bord |
-| `AMM009` | `unsafe value cannot escape unsafe block` | Fuite de ptr C | Utiliser `.fromPtr()` |
+Une région de bloc ou de requête est libérée sur toutes les sorties, y
+compris une exception : `amc` émet le même mécanisme que `defer` /
+`using` (déjà implémenté).
 
 ---
 
-## 13. Garanties
+## 7. Concurrence, async, génériques, lambdas, interfaces
 
-- ✅ Zéro dangling pointer
-- ✅ Zéro double-free
-- ✅ Zéro memory leak — y compris en cas d'exception (defer auto) et cycles (weak)
-- ✅ Zéro GC pause
-- ✅ Zéro annotation obligatoire
-- ✅ Zéro dépendance externe
-- ✅ Déterminisme total des allocations/libérations
-- ✅ Lifetimes sémantiques expressifs via lambda
-- ✅ Interop C via `@unsafe` explicite
+| Sujet | Règle |
+|-------|-------|
+| **Async / fibres** | La région de requête appartient à la **requête** (la fibre), pas au thread : elle suit les `await`. Le pointeur « région courante » est sauvegardé et restauré au changement de fibre. |
+| **Threads** | Une valeur de région ne passe pas à un autre thread (`Thread.Spawn`, canal, file) : **AMM011**. Un thread lancé depuis une requête a sa propre région, ou le GC. |
+| **Génériques** | Les objets boxés (`AMALGAME_BOX`) créés dans une méthode `@amm` vont dans la région courante, avec les mêmes règles d'échappement. Pas d'annotation de lifetime sur `T`. |
+| **Lambdas** | Une lambda qui capture une valeur de région ne peut pas survivre à la région (stockée, retournée, passée à un thread) : **AMM010**. Une lambda appelée pendant la région (callback, `Select`, `Where`) est libre. |
+| **Interfaces** | Un appel via interface est opaque : ses arguments de région sont supposés s'échapper **seulement** si l'implémentation n'est pas connue ; dans ce cas l'allocation de l'argument va au GC (§4, « doute »). |
+| **FFI** | `@unsafe` inchangé : pointeurs C bruts hors AMM, aucun contrôle, conversion explicite pour en sortir (**AMM009**). |
 
 ---
 
-## 14. Sujets reportés
+## 8. Erreurs de compilation
 
-| Sujet | Raison |
-|-------|--------|
-| Concurrence / async | Nécessite un modèle de tâches complet |
-| Interfaces / vtable lifetimes | Dépend de l'implémentation des interfaces dans `amc` |
+| Code | Message | Solution |
+|------|---------|----------|
+| `AMM003` | `region value escapes into long-lived state` | `persist(...)` à l'allocation, ou `.copy()` |
+| `AMM004` | `region value used after its region ended` | Sortir la valeur avec `persist`, ou élargir le `region {}` |
+| `AMM009` | `unsafe value cannot escape unsafe block` | `.fromPtr()` |
+| `AMM010` | `lambda capturing a region value outlives the region` | Capturer une copie (`.copy()`), ou ne pas stocker la lambda |
+| `AMM011` | `region value sent to another thread` | `persist(...)` ou `.copy()` |
+
+Réservés à la phase *ownership* (§10), non utilisés en v0.5 :
+`AMM001` (move), `AMM002` (shared), `AMM005` / `AMM006` (weak).
+Supprimés : `AMM007` / `AMM008` (lifetime lambda).
+
+---
+
+## 9. Garanties (v0.5)
+
+- ✅ Aucun accès à une valeur de région libérée **quand le contrôle
+  d'échappement accepte le programme** (hors `@unsafe` et FFI).
+- ✅ Aucun changement de comportement pour le code `@gc`.
+- ✅ Libération déterministe des régions, y compris sur exception.
+- ✅ Moins de travail pour le GC : seules les données longues y vont.
+- ⚠️ Le GC existe toujours : pauses réduites, pas supprimées.
+- ⚠️ Le contrôle est conservateur : certaines allocations qui pourraient
+  aller en région restent au GC.
+
+---
+
+## 10. Phases ultérieures (optionnelles)
+
+| Sujet | Condition pour le lancer |
+|-------|--------------------------|
+| `@lifetime(.session)` | Une application réelle avec un état de session volumineux |
+| `shared` / `weak` (ref-count) | Des données longues partagées qui pèsent sur le GC malgré les régions |
+| Mode « sans GC » par fichier | Les mesures montrent que le GC résiduel est négligeable |
+
+---
+
+## 11. Critères de réussite (mesurés, pas promis)
+
+Mesurés sur le serveur de référence (`benchmarks`, routes lecture et
+écriture), avant / après :
+
+| Mesure | Avant (v0.9.x) | Objectif |
+|--------|----------------|----------|
+| Part des allocations d'une requête mortes à la fin de la requête | à mesurer (étape 0) | > 90 % pour justifier la région de requête |
+| Allocations GC par requête | ~69 | < 10 |
+| Temps CPU dans le GC | ~52 % | < 10 % |
+| Débit (req/s) et p99 | référence actuelle | meilleurs, à publier dans `benchmarks` |
+| RSS sous charge longue | croît (Boehm ne rend pas la mémoire) | stable |
+
+L'étape 0 (mesure) décide du lancement : si la part d'allocations
+mortes en fin de requête est faible, on analyse d'abord ce qui
+s'échappe avant de coder les régions.
