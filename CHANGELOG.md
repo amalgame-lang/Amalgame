@@ -7,6 +7,32 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.1] — 2026-12-22
+
+Three code generation fixes found by the v0.9.0 package tests: captures of call results and lambdas, unqualified calls to the class's own methods, and interpolation of generic fields.
+
+### Fixed
+- Une lambda qui capturait une variable sans annotation liée à un appel
+  (`let b = Program.Make(7)`, `let ch = Async.ChannelNew(4)`) ou à une
+  autre lambda recevait une capture typée `int` : le pointeur passait
+  dans un `i64` de l'environnement de la closure, ce que gcc 14 refuse
+  (int-conversion). La capture prend maintenant le type de retour de la
+  méthode (classe de l'utilisateur ou fonction de paquet) ou `Closure`
+  (#725). Les tests d'`amalgame-async` compilent sans annotation.
+- Un appel non qualifié à une méthode de la classe englobante (`Twice(4)`
+  dans `Program`) partait en C comme une fonction non déclarée. Il est
+  réécrit en `Program.Twice(4)` (statique) ou `this.Bump()` (instance,
+  hors méthode statique et hors lambda) ; une variable locale du même nom
+  reste prioritaire (#731).
+- `"{r.Value}"` sur un champ typé par un paramètre de type
+  (`Result<int, string>`) lisait la valeur emballée comme une chaîne et
+  plantait (segfault). L'interpolation la déballe au type de
+  l'instanciation (`int`, `float`, `bool`, `string`) (#730).
+
+### Tests
+- `tests/samples/bug12_v091.am` : 6 cas (captures, appels non qualifiés,
+  interpolation de champs génériques).
+
 ## [v0.9.0] — 2026-12-22
 
 `let` bindings are enforced; generic user classes and `Result<T, E>`; `using`, `defer` and a correct `try`/`finally`; UTF-8 rune functions; `Map<int, V>`; package resolution by version; the full test suite runs on Windows.
@@ -5929,3 +5955,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.8.97]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.97
 [v0.8.98]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.98
 [v0.9.0]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.0
+[v0.9.1]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.1
