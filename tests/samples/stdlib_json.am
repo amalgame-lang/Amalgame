@@ -263,5 +263,76 @@ class Program {
         } else {
             Console.WriteLine("[FAIL] chained calls")
         }
+
+        // ── Nesting limit (found by fuzzing) ───────────
+        // Parse recursed once per [ / { with no cap: 200 000 '[' overflowed
+        // the stack. Up to JsonParser.MaxDepth() (512) levels parse; one
+        // more is a parse error, and so is a far deeper document.
+        var deep: string = "0"
+        for di in 0..512 { deep = "[" + deep + "]" }
+        let dOk = Json.Parse(deep)
+        let dBad = Json.Parse("[" + deep + "]")
+        let dBadE = dBad.Error
+        if (dOk.Ok && !dBad.Ok && String_Contains(dBadE.Message, "nesting deeper than 512")) {
+            Console.WriteLine("[PASS] nesting limit")
+        } else {
+            Console.WriteLine("[FAIL] nesting limit msg=" + dBadE.Message)
+        }
+        var dOpen: string = ""
+        for oi in 0..2000 { dOpen = dOpen + "[[[[[[[[[[{\"a\":" }
+        let dHuge = Json.Parse(dOpen)
+        if (!dHuge.Ok) {
+            Console.WriteLine("[PASS] nesting far too deep")
+        } else {
+            Console.WriteLine("[FAIL] nesting far too deep")
+        }
+
+        // ── Non-finite floats encode to valid JSON (found by fuzzing) ──
+        // 1e999 parses to +inf; Encode wrote "inf", which no parser reads.
+        let rInf = Json.Parse("[1e999,-1e999]")
+        let encInf: string = Json.Encode(rInf.Value)
+        let rInf2 = Json.Parse(encInf)
+        if (rInf.Ok && encInf == "[null,null]" && rInf2.Ok) {
+            Console.WriteLine("[PASS] encode non-finite as null")
+        } else {
+            Console.WriteLine("[FAIL] encode non-finite as null got=" + encInf)
+        }
+
+        // -0.0 encoded as "-0" read back as the integer 0.
+        let rNz = Json.Parse("-0.0")
+        let encNz: string = Json.Encode(rNz.Value)
+        let rNz2 = Json.Parse(encNz)
+        let vNz2 = rNz2.Value
+        if (encNz == "-0.0" && vNz2.IsFloat()) {
+            Console.WriteLine("[PASS] encode negative zero")
+        } else {
+            Console.WriteLine("[FAIL] encode negative zero got=" + encNz)
+        }
+
+        // Duplicate keys: Encode looked each value up by key, so both
+        // entries of {"a":1,"a":2} were written with the first value.
+        let rDup = Json.Parse("{\"a\":1,\"a\":2}")
+        let encDup: string = Json.Encode(rDup.Value)
+        if (encDup == "{\"a\":1,\"a\":2}") {
+            Console.WriteLine("[PASS] encode duplicate keys")
+        } else {
+            Console.WriteLine("[FAIL] encode duplicate keys got=" + encDup)
+        }
+
+        // Long strings: ParseString / EscapeString appended one character
+        // at a time (O(n²): 256 KiB took 8 s). 1 MiB each way must be quick.
+        var big: string = "ab"
+        for bi in 0..19 { big = big + big }
+        let rBig = Json.Parse("[\"" + big + "\",\"" + big + "\\n\"]")
+        let vBig = rBig.Value
+        let b0: JsonValue = vBig.At(0)
+        let b1: JsonValue = vBig.At(1)
+        let encBig1: string = Json.Encode(b1)
+        if (rBig.Ok && String_Length(b0.AsString()) == 1048576
+            && String_Length(encBig1) == 1048576 + 4) {
+            Console.WriteLine("[PASS] long strings parse and encode")
+        } else {
+            Console.WriteLine("[FAIL] long strings parse and encode")
+        }
     }
 }

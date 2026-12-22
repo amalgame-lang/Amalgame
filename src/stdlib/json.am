@@ -123,6 +123,11 @@ public class JsonValue {
         return this.ObjKeys
     }
 
+    // Values of an object, in the order of Keys() (duplicate keys kept).
+    public List<JsonValue> Values() {
+        return this.ObjVals
+    }
+
     // ── Array access ──────────────────────────────────
     //
     // Out-of-range returns Null-kind for the same reason as Get.
@@ -240,6 +245,10 @@ public class JsonParser {
     private ErrMsg:  string
     private ErrLine: int
     private ErrCol:  int
+    // Arrays / objects currently open. Parsing recurses once per level, so
+    // without a cap a document of 200 000 '[' (200 KB) overflowed the
+    // 8 MiB main stack — and far less overflows a thread or fiber stack.
+    private Depth:   int
 
     public JsonParser(string source) {
         this.Source  = source
@@ -251,7 +260,11 @@ public class JsonParser {
         this.ErrMsg  = ""
         this.ErrLine = 0
         this.ErrCol  = 0
+        this.Depth   = 0
     }
+
+    // Deepest nesting Parse accepts; a deeper document is a parse error.
+    public static int MaxDepth() { return 512 }
 
     public bool   HasFailed() { return this.Failed }
     public string ErrorMsg()  { return this.ErrMsg }
@@ -343,8 +356,17 @@ public class JsonParser {
             return new JsonValue()
         }
         let c: string = this.Peek()
-        if (c == "{")  { return this.ParseObject() }
-        if (c == "[")  { return this.ParseArray() }
+        if (c == "{" || c == "[") {
+            if (this.Depth >= JsonParser.MaxDepth()) {
+                this.Fail("nesting deeper than " + String_FromInt(JsonParser.MaxDepth()) + " levels")
+                return new JsonValue()
+            }
+            this.Depth = this.Depth + 1
+            var nested: JsonValue = new JsonValue()
+            if (c == "{") { nested = this.ParseObject() } else { nested = this.ParseArray() }
+            this.Depth = this.Depth - 1
+            return nested
+        }
         if (c == "\"") { return this.ParseString() }
         if (c == "t" || c == "f") { return this.ParseBool() }
         if (c == "n")  { return this.ParseNull() }
@@ -422,13 +444,16 @@ public class JsonParser {
 
     private JsonValue ParseString() {
         this.Advance() // consume opening '"'
-        var out: string = ""
+        // Pieces joined once at the end: `out = out + c` per character
+        // copied the whole prefix each time — O(n²): a 256 KiB string
+        // took 8 s to parse, a 1 MiB one over 2 minutes (found by fuzzing).
+        let out = new List<string>()
         while (!this.AtEnd()) {
             let c: string = this.Peek()
             if (c == "\"") {
                 this.Advance()
                 let v = new JsonValue()
-                v.SetString(out)
+                v.SetString(String_Join(out, ""))
                 return v
             }
             if (c == "\\") {
@@ -438,14 +463,14 @@ public class JsonParser {
                     return new JsonValue()
                 }
                 let esc: string = this.Advance()
-                if      (esc == "\"") { out = out + "\"" }
-                else if (esc == "\\") { out = out + "\\" }
-                else if (esc == "/")  { out = out + "/" }
-                else if (esc == "b")  { out = out + JsonParser.Bs() }
-                else if (esc == "f")  { out = out + JsonParser.Ff() }
-                else if (esc == "n")  { out = out + "\n" }
-                else if (esc == "r")  { out = out + "\r" }
-                else if (esc == "t")  { out = out + "\t" }
+                if      (esc == "\"") { out.Add("\"") }
+                else if (esc == "\\") { out.Add("\\") }
+                else if (esc == "/")  { out.Add("/") }
+                else if (esc == "b")  { out.Add(JsonParser.Bs()) }
+                else if (esc == "f")  { out.Add(JsonParser.Ff()) }
+                else if (esc == "n")  { out.Add("\n") }
+                else if (esc == "r")  { out.Add("\r") }
+                else if (esc == "t")  { out.Add("\t") }
                 else if (esc == "u")  {
                     let cp: int = this.ParseHex4()
                     if (this.Failed) { return new JsonValue() }
@@ -461,20 +486,20 @@ public class JsonParser {
                             if (this.Failed) { return new JsonValue() }
                             if (lo >= 56320 && lo <= 57343) {
                                 let combined: int = 65536 + ((cp - 55296) * 1024) + (lo - 56320)
-                                out = out + String_FromCodepoint(combined)
+                                out.Add(String_FromCodepoint(combined))
                             } else {
                                 // Lone high + non-low: emit each as-is
                                 // and let the caller deal with it (most
                                 // consumers tolerate broken surrogates
                                 // better than a parse error here).
-                                out = out + String_FromCodepoint(cp)
-                                out = out + String_FromCodepoint(lo)
+                                out.Add(String_FromCodepoint(cp))
+                                out.Add(String_FromCodepoint(lo))
                             }
                         } else {
-                            out = out + String_FromCodepoint(cp)
+                            out.Add(String_FromCodepoint(cp))
                         }
                     } else {
-                        out = out + String_FromCodepoint(cp)
+                        out.Add(String_FromCodepoint(cp))
                     }
                 }
                 else {
@@ -485,7 +510,7 @@ public class JsonParser {
                 this.Fail("unescaped newline in string")
                 return new JsonValue()
             } else {
-                out = out + this.Advance()
+                out.Add(this.Advance())
             }
         }
         this.Fail("unterminated string")
@@ -661,41 +686,46 @@ public class Json {
     // String_FromFloat ("%g") kept 6 digits : 3.141592653589793 became
     // 3.14159 and 1234567.5 became 1.23457e+06 once encoded. Values with
     // 6 digits or fewer are written as before (0.1, 253.1, 6, 1e+21).
+    // NaN and the infinities have no JSON spelling: they are written as
+    // null (as JavaScript's JSON.stringify does). "%g" wrote nan / inf,
+    // so Parse("1e999") (a number past the double range) encoded to text
+    // no JSON parser, this one included, accepts. Negative zero is written
+    // -0.0: "-0" reads back as the integer 0.
     public static string EncodeFloat(float x) {
         var s: string = ""
         @c {
             char* b = (char*) GC_MALLOC_ATOMIC(40);
-            if (x != x) { snprintf(b, 40, "%g", x); }
+            if (x != x || x - x != 0) { snprintf(b, 40, "null"); }
+            else if (x == 0 && 1 / x < 0) { snprintf(b, 40, "-0.0"); }
             else { for (int p = 15; p <= 17; p++) { snprintf(b, 40, "%.*g", p, x); if (strtod(b, NULL) == x) break; } }
             s = (code_string) b;
         }
         return s
     }
 
+    // Arrays, objects and escaped strings are built from pieces joined
+    // once: appending to one string re-copied it every time (O(n²)).
     private static string EncodeArray(JsonValue v) {
         let xs: List<JsonValue> = v.AsArray()
         let n: int = xs.Count()
-        var out: string = "["
+        let parts = new List<string>()
         for i in 0..n {
-            if (i > 0) { out = out + "," }
-            out = out + Json.Encode(xs.Get(i))
+            parts.Add(Json.Encode(xs.Get(i)))
         }
-        out = out + "]"
-        return out
+        return "[" + String_Join(parts, ",") + "]"
     }
 
+    // Values are taken by position, not looked up by key: with a duplicate
+    // key ({"a":1,"a":2}) the lookup returned the first value for both.
     private static string EncodeObject(JsonValue v) {
         let keys: List<string> = v.Keys()
+        let vals: List<JsonValue> = v.Values()
         let n: int = keys.Count()
-        var out: string = "{"
+        let parts = new List<string>()
         for i in 0..n {
-            if (i > 0) { out = out + "," }
-            let key: string = keys.Get(i)
-            out = out + "\"" + Json.EscapeString(key) + "\":"
-            out = out + Json.Encode(v.Get(key))
+            parts.Add("\"" + Json.EscapeString(keys.Get(i)) + "\":" + Json.Encode(vals.Get(i)))
         }
-        out = out + "}"
-        return out
+        return "{" + String_Join(parts, ",") + "}"
     }
 
     // Escape a string for embedding in a JSON string literal. Does
@@ -713,19 +743,19 @@ public class Json {
             return s
         }
         let n: int = String_Length(s)
-        var out: string = ""
+        let out = new List<string>()
         for i in 0..n {
-            let c: string = String_CharAt1(s, i)
-            if      (c == "\"") { out = out + "\\\"" }
-            else if (c == "\\") { out = out + "\\\\" }
-            else if (c == "\n") { out = out + "\\n" }
-            else if (c == String_FromByte(13)) { out = out + "\\r" }  // see lexer.am "\r" workaround
-            else if (c == "\t") { out = out + "\\t" }
-            else if (c == String_FromCodepoint(8))  { out = out + "\\b" }
-            else if (c == String_FromCodepoint(12)) { out = out + "\\f" }
-            else { out = out + c }
+            let c: string = String_CharAtUnchecked(s, i)   // i < n = String_Length(s)
+            if      (c == "\"") { out.Add("\\\"") }
+            else if (c == "\\") { out.Add("\\\\") }
+            else if (c == "\n") { out.Add("\\n") }
+            else if (c == String_FromByte(13)) { out.Add("\\r") }  // see lexer.am "\r" workaround
+            else if (c == "\t") { out.Add("\\t") }
+            else if (c == String_FromCodepoint(8))  { out.Add("\\b") }
+            else if (c == String_FromCodepoint(12)) { out.Add("\\f") }
+            else { out.Add(c) }
         }
-        return out
+        return String_Join(out, "")
     }
 
     // ── Factories ────────────────────────────────────
