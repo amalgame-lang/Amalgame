@@ -52,6 +52,27 @@
 
 ---
 
+## 1 bis. Non-régression (règle bloquante)
+
+AMM ne doit **rien casser**. Chaque phase n'est fusionnée que si :
+
+1. **Le C généré pour du code sans `@amm` est identique octet pour
+   octet** à celui d'avant (`tests/golden-c.sh`, étendu si besoin).
+2. **Le runtime ne reçoit que des ajouts** (`runtime/amc_region.h`) :
+   aucune déclaration ni fonction existante modifiée.
+3. **Le mode mémoire fait partie de la clé du cache des `.o`** : pas de
+   mélange GC / AMM.
+4. **Dans le doute, le GC** : une valeur dont la destination est
+   inconnue (code `@gc`, interface, appel indirect) est allouée au GC.
+   Au pire un gain perdu, jamais une libération à tort.
+5. **Mosaic sans `@amm` = comportement actuel** : la région de requête
+   ne s'ouvre que pour un handler `@amm`.
+6. **Suites complètes vertes** : compilateur (`run_all_tests.sh`),
+   golden-c, paquets (postgresql, sqlite, async, threading, web), CI
+   sur les 4 OS.
+
+---
+
 ## 2. Activer AMM
 
 Inchangé par rapport à `memory-mode.md` :
