@@ -86,6 +86,18 @@ Requires the `amc` compiler **`>= 0.8.72`** (the v0.20.0 `WithSession`
 takes a `SessionStore` interface value, which needs interface dispatch;
 older `amc` segfaults on it).
 
+The stack links three system libraries besides the GC: OpenSSL
+(`-lssl -lcrypto`, for `amalgame-tls`) and **libnghttp2** (`-lnghttp2`,
+for the HTTP/2 side of `amalgame-net-http`, linked even if you only
+serve HTTP/1.1). Without their development packages, the build of your
+server stops at the link step with `cannot find -lnghttp2`:
+
+| Platform        | Install                                                        |
+|-----------------|----------------------------------------------------------------|
+| Debian / Ubuntu | `sudo apt install libgc-dev libssl-dev libnghttp2-dev`         |
+| macOS (Homebrew)| `brew install bdw-gc openssl@3 libnghttp2`                     |
+| Windows (MSYS2) | `pacman -S mingw-w64-ucrt-x86_64-{gc,openssl,nghttp2}`         |
+
 ### Front-door extras (optional)
 
 ```bash

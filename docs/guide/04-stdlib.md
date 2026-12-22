@@ -855,14 +855,32 @@ the method's return type with the full `Result<T, E>`: that is where
 
 ## What's missing
 
-- Bigger Math (trig, logs)
-- Async/iter/streaming abstractions over collections
-- Local time / timezones (deferred from DateTime v1)
-- Regex
-- Sibling Database backends (DuckDB / Postgres / MySQL) — same
-  namespace family as SQLite, vendored amalgamation for the
-  ones that ship one (DuckDB), dynamic-link for the network-
-  bound ones (Postgres / MySQL).
-- A package manager and ecosystem
+As of v0.9.0. Math (trigonometry, logarithms), regular expressions,
+database drivers (SQLite, DuckDB, PostgreSQL, MySQL, MSSQL, Oracle,
+MongoDB, Redis), a package manager and about 80 packages are
+available: see [packages-index](https://github.com/amalgame-lang/packages-index).
+What is still missing:
 
-These are tracked in [ROADMAP_COMPLET.md](https://github.com/amalgame-lang/Amalgame/blob/main/ROADMAP_COMPLET.md).
+- **Local time and time zones.** `amalgame-datetime` is UTC-only
+  (`Instant`, `Duration`).
+- **Lazy iterators.** `Filter`, `Map` and `Reduce` on a `List` are
+  eager; there is no iterator or stream type over collections.
+  Fibers and channels exist in `amalgame-async`.
+- **Async on several threads.** The `amalgame-async` scheduler runs
+  on one thread per process; to use every core, run one process per
+  core (`WebApp.ServeAsyncWorkers`) or the thread-per-connection
+  server (`ServeMtWith`). Async I/O waits on epoll, so it runs in
+  production on Linux; on Windows and macOS `ServeAsync` falls back
+  to threads.
+- **Reified generics.** Generic classes are erased (one C layout per
+  class): code cannot branch on a type argument at run time.
+  `Result<T, E>` is a class, not an enum, so it is tested with
+  `IsOk()` rather than `match`.
+- **`float` map keys.** `Map<int, V>`, `bool` and enum keys work
+  (v0.9.0); `float` keys do not.
+- **Character-indexed strings.** `Length`, `Substring` and `CharAt`
+  count bytes by design; use `RuneCount`, `RuneAt` and `Runes` for
+  code points.
+
+These are tracked in the [issues](https://github.com/amalgame-lang/Amalgame/issues)
+and in [ROADMAP_COMPLET.md](https://github.com/amalgame-lang/Amalgame/blob/main/ROADMAP_COMPLET.md).

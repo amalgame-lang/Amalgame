@@ -89,6 +89,19 @@ Nécessite le compilateur `amc` **`>= 0.8.72`** (le `WithSession` de
 v0.20.0 prend une valeur d'interface `SessionStore`, qui demande le
 dispatch d'interface ; un `amc` plus ancien segfault dessus).
 
+La pile lie trois bibliothèques système en plus du GC : OpenSSL
+(`-lssl -lcrypto`, pour `amalgame-tls`) et **libnghttp2** (`-lnghttp2`,
+pour la partie HTTP/2 d'`amalgame-net-http`, liée même si vous ne
+servez que du HTTP/1.1). Sans leurs paquets de développement, la
+compilation du serveur s'arrête à l'édition de liens sur
+`cannot find -lnghttp2` :
+
+| Plateforme      | Installation                                                   |
+|-----------------|----------------------------------------------------------------|
+| Debian / Ubuntu | `sudo apt install libgc-dev libssl-dev libnghttp2-dev`         |
+| macOS (Homebrew)| `brew install bdw-gc openssl@3 libnghttp2`                     |
+| Windows (MSYS2) | `pacman -S mingw-w64-ucrt-x86_64-{gc,openssl,nghttp2}`         |
+
 ### Extras de façade (optionnel)
 
 ```bash
