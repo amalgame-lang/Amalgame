@@ -45,14 +45,14 @@ that do not come from amc or the runtime.
 
 ## Supported versions
 
-Amalgame is pre-1.0. Security fixes go into the **latest 0.8.x
+Amalgame is pre-1.0. Security fixes go into the **latest 0.9.x
 release** only; older releases are not patched. Upgrade with your
 installer or from the
 [releases page](https://github.com/amalgame-lang/Amalgame/releases).
 
 | Version         | Supported |
 | --------------- | --------- |
-| latest 0.8.x    | yes       |
+| latest 0.9.x    | yes       |
 | older releases  | no        |
 
 ## What to expect
