@@ -1110,6 +1110,29 @@ public class Program {
         }
     }
 
+    // Include/library flags for a package-manager prefix that the C
+    // compiler does not search by default. Apple Silicon Homebrew lives
+    // in /opt/homebrew (not on clang's default paths), MacPorts in
+    // /opt/local: without this, `amc build` fails with "gc.h not found"
+    // right after the installer put bdw-gc there (#724). The prefix is
+    // used only when it actually holds gc.h. Empty on Windows.
+    public static string HostPrefixFlags() {
+        if (Program.IsWindows()) { return "" }
+        let cands = new List<string>()
+        let hb: string = Env_Get("HOMEBREW_PREFIX")
+        if (String_Length(hb) > 0) { cands.Add(hb) }
+        cands.Add("/opt/homebrew")
+        cands.Add("/opt/local")
+        let n: int = cands.Count()
+        for i in 0..n {
+            let p: string = cands.Get(i)
+            if (File.Exists(p + "/include/gc.h")) {
+                return " -I\"" + p + "/include\" -L\"" + p + "/lib\""
+            }
+        }
+        return ""
+    }
+
     // Path of a freshly-built binary, ready to hand to Process.Run.
     // Process.Run goes through system(), i.e. cmd.exe on Windows,
     // which rejects "./hello" ('.' is not recognized as a command).
@@ -1564,7 +1587,7 @@ public class Program {
                 if (String_Length(amcRuntime) > 0) {
                     compileCmd = compileCmd + " -I\"" + amcRuntime + "\""
                 }
-                compileCmd = compileCmd + pkgIncFlags
+                compileCmd = compileCmd + Program.HostPrefixFlags() + pkgIncFlags
                 let objOut: string = outBin + ".o"
                 compileCmd = compileCmd + " -c " + outC + " -o " + objOut + " 2>&1"
                 let stageA = Process.RunCapture(compileCmd)
@@ -1576,13 +1599,13 @@ public class Program {
                     continue
                 }
                 // Stage (b): g++ link
-                gccCmd = "g++ -O2 " + objOut
+                gccCmd = "g++ -O2" + Program.HostPrefixFlags() + " " + objOut
             } else {
                 gccCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
                 if (String_Length(amcRuntime) > 0) {
                     gccCmd = gccCmd + " -I\"" + amcRuntime + "\""
                 }
-                gccCmd = gccCmd + pkgIncFlags + " " + outC
+                gccCmd = gccCmd + Program.HostPrefixFlags() + pkgIncFlags + " " + outC
             }
             let nObjs: int = pkgObjs.Count()
             for poi in 0..nObjs {
@@ -2341,7 +2364,7 @@ public class Program {
             if (String_Length(amcRuntime) > 0) {
                 compileCmd = compileCmd + " -I\"" + amcRuntime + "\""
             }
-            compileCmd = compileCmd + pkgIncFlags2
+            compileCmd = compileCmd + Program.HostPrefixFlags() + pkgIncFlags2
             let objOut: string = outBin + ".o"
             compileCmd = compileCmd + " -c " + outC + " -o " + objOut + " 2>&1"
             let stageA = Process.RunCapture(compileCmd)
@@ -2350,13 +2373,13 @@ public class Program {
                 Console.Write(stageA.Stdout)
                 return 1
             }
-            gccCmd = "g++ " + optFlag + " " + objOut
+            gccCmd = "g++ " + optFlag + Program.HostPrefixFlags() + " " + objOut
         } else {
             gccCmd = "gcc " + optFlag + " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
             if (String_Length(amcRuntime) > 0) {
                 gccCmd = gccCmd + " -I\"" + amcRuntime + "\""
             }
-            gccCmd = gccCmd + pkgIncFlags2 + " " + outC
+            gccCmd = gccCmd + Program.HostPrefixFlags() + pkgIncFlags2 + " " + outC
         }
         // Per-package vendored .o (SQLite, DuckDB).
         let nObjs: int = pkgObjs.Count()

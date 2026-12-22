@@ -1470,6 +1470,7 @@ static code_bool Amalgame_Compiler_Telemetry_stderrIsTty();
 void Amalgame_Compiler_Telemetry_MaybeHint();
 void Amalgame_Compiler_Telemetry_Ping();
 code_bool Amalgame_Compiler_Program_IsWindows();
+code_string Amalgame_Compiler_Program_HostPrefixFlags();
 code_string Amalgame_Compiler_Program_RunnablePath(code_string p);
 code_string Amalgame_Compiler_Program_TempDir();
 code_bool Amalgame_Compiler_Program_IsKnownTarget(code_string name);
@@ -28546,7 +28547,7 @@ code_string Amalgame_Compiler_BuildInfo_GitRev() {
 
 code_string Amalgame_Compiler_BuildInfo_BuildDate() {
     #line 30 "./src/stdlib/amc_buildinfo.am"
-    return "2026-12-22T19:41:07Z";
+    return "2026-12-22T20:56:27Z";
 }
 
 struct _Amalgame_Compiler_LspServer {
@@ -50184,6 +50185,7 @@ struct _Amalgame_Compiler_Program {
 };
 
 code_bool Amalgame_Compiler_Program_IsWindows();
+code_string Amalgame_Compiler_Program_HostPrefixFlags();
 code_string Amalgame_Compiler_Program_RunnablePath(code_string p);
 code_string Amalgame_Compiler_Program_TempDir();
 code_bool Amalgame_Compiler_Program_IsKnownTarget(code_string name);
@@ -50239,111 +50241,144 @@ code_bool Amalgame_Compiler_Program_IsWindows() {
     }
 }
 
-code_string Amalgame_Compiler_Program_RunnablePath(code_string p) {
-    #line 1118 "./src/main.am"
+code_string Amalgame_Compiler_Program_HostPrefixFlags() {
+    #line 1120 "./src/main.am"
     if (Amalgame_Compiler_Program_IsWindows()) {
-        #line 1119 "./src/main.am"
-        return String_Replace(p, "/", "\\");
+        return "";
     }
     #line 1121 "./src/main.am"
+    AmalgameList* cands = AmalgameList_new();
+    #line 1122 "./src/main.am"
+    code_string hb = Env_Get("HOMEBREW_PREFIX");
+    #line 1123 "./src/main.am"
+    if (String_Length(hb) > 0LL) {
+        AmalgameList_add(cands, AMALGAME_BOX(hb));
+    }
+    #line 1124 "./src/main.am"
+    AmalgameList_add(cands, AMALGAME_BOX("/opt/homebrew"));
+    #line 1125 "./src/main.am"
+    AmalgameList_add(cands, AMALGAME_BOX("/opt/local"));
+    #line 1126 "./src/main.am"
+    i64 n = AmalgameList_count(cands);
+    #line 1127 "./src/main.am"
+    for (i64 i = 0LL; i < n; i++) {
+        #line 1128 "./src/main.am"
+        code_string p = (code_string)AmalgameList_get(cands, i);
+        #line 1129 "./src/main.am"
+        if (File_Exists(code_string_concat(p, "/include/gc.h"))) {
+            #line 1130 "./src/main.am"
+            return code_string_concat((code_string_concat((code_string_concat((code_string_concat(" -I\"", p)), "/include\" -L\"")), p)), "/lib\"");
+        }
+    }
+    #line 1133 "./src/main.am"
+    return "";
+}
+
+code_string Amalgame_Compiler_Program_RunnablePath(code_string p) {
+    #line 1141 "./src/main.am"
+    if (Amalgame_Compiler_Program_IsWindows()) {
+        #line 1142 "./src/main.am"
+        return String_Replace(p, "/", "\\");
+    }
+    #line 1144 "./src/main.am"
     return p;
 }
 
 code_string Amalgame_Compiler_Program_TempDir() {
-    #line 1131 "./src/main.am"
+    #line 1154 "./src/main.am"
     if (!Amalgame_Compiler_Program_IsWindows()) {
-        #line 1132 "./src/main.am"
+        #line 1155 "./src/main.am"
         code_string tmpdir = Env_Get("TMPDIR");
-        #line 1133 "./src/main.am"
+        #line 1156 "./src/main.am"
         if (String_Length(tmpdir) > 0LL) {
-            #line 1134 "./src/main.am"
+            #line 1157 "./src/main.am"
             return tmpdir;
         }
     } else {
-        #line 1137 "./src/main.am"
+        #line 1160 "./src/main.am"
         code_string temp = Env_Get("TEMP");
-        #line 1138 "./src/main.am"
+        #line 1161 "./src/main.am"
         if (String_Length(temp) > 0LL) {
-            #line 1139 "./src/main.am"
+            #line 1162 "./src/main.am"
             return String_Replace(temp, "\\", "/");
         }
-        #line 1141 "./src/main.am"
+        #line 1164 "./src/main.am"
         code_string tmp = Env_Get("TMP");
-        #line 1142 "./src/main.am"
+        #line 1165 "./src/main.am"
         if (String_Length(tmp) > 0LL) {
-            #line 1143 "./src/main.am"
+            #line 1166 "./src/main.am"
             return String_Replace(tmp, "\\", "/");
         }
     }
-    #line 1146 "./src/main.am"
+    #line 1169 "./src/main.am"
     return "/tmp";
 }
 
 code_bool Amalgame_Compiler_Program_IsKnownTarget(code_string name) {
-    #line 1157 "./src/main.am"
+    #line 1180 "./src/main.am"
     return (((code_string_equals(name, "cortex-m3")) || (code_string_equals(name, "cortex-m4"))) || (code_string_equals(name, "cortex-m7"))) || (code_string_equals(name, "esp32s3"));
 }
 
 code_string Amalgame_Compiler_Program_KnownTargets() {
-    #line 1163 "./src/main.am"
+    #line 1186 "./src/main.am"
     return "cortex-m3, cortex-m4, cortex-m7, esp32s3";
 }
 
 code_bool Amalgame_Compiler_Program_TargetIsXtensa(code_string name) {
-    #line 1170 "./src/main.am"
+    #line 1193 "./src/main.am"
     return code_string_equals(name, "esp32s3");
 }
 
 code_string Amalgame_Compiler_Program_TargetCC(code_string name) {
-    #line 1175 "./src/main.am"
+    #line 1198 "./src/main.am"
     if (Amalgame_Compiler_Program_TargetIsXtensa(name)) {
         return "xtensa-esp32s3-elf-gcc";
     }
-    #line 1176 "./src/main.am"
+    #line 1199 "./src/main.am"
     return "arm-none-eabi-gcc";
 }
 
 code_string Amalgame_Compiler_Program_TargetObjcopy(code_string name) {
-    #line 1182 "./src/main.am"
+    #line 1205 "./src/main.am"
     if (Amalgame_Compiler_Program_TargetIsXtensa(name)) {
         return "xtensa-esp32s3-elf-objcopy";
     }
-    #line 1183 "./src/main.am"
+    #line 1206 "./src/main.am"
     return "arm-none-eabi-objcopy";
 }
 
 code_string Amalgame_Compiler_Program_TargetSize(code_string name) {
-    #line 1186 "./src/main.am"
+    #line 1209 "./src/main.am"
     if (Amalgame_Compiler_Program_TargetIsXtensa(name)) {
         return "xtensa-esp32s3-elf-size";
     }
-    #line 1187 "./src/main.am"
+    #line 1210 "./src/main.am"
     return "arm-none-eabi-size";
 }
 
 code_string Amalgame_Compiler_Program_TargetCpuFlags(code_string name) {
-    #line 1194 "./src/main.am"
+    #line 1217 "./src/main.am"
     if (code_string_equals(name, "cortex-m3")) {
         return "-mcpu=cortex-m3 -mthumb";
     }
-    #line 1195 "./src/main.am"
+    #line 1218 "./src/main.am"
     if (code_string_equals(name, "cortex-m4")) {
         return "-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16";
     }
-    #line 1196 "./src/main.am"
+    #line 1219 "./src/main.am"
     if (code_string_equals(name, "cortex-m7")) {
         return "-mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16";
     }
-    #line 1197 "./src/main.am"
+    #line 1220 "./src/main.am"
     if (code_string_equals(name, "esp32s3")) {
         return "-mlongcalls";
     }
-    #line 1198 "./src/main.am"
+    #line 1221 "./src/main.am"
     return "-mthumb";
 }
 
 code_string Amalgame_Compiler_Program_ResolveSelfPath() {
-    #line 1209 "./src/main.am"
+    #line 1232 "./src/main.am"
     { /* inline-C */
         
                     #ifdef _WIN32
@@ -50388,2126 +50423,2126 @@ code_string Amalgame_Compiler_Program_ResolveSelfPath() {
 }
 
 code_string Amalgame_Compiler_Program_ResolveRuntimeDir(code_string amcPath) {
-    #line 1259 "./src/main.am"
+    #line 1282 "./src/main.am"
     code_string envDir = Env_Get("AMC_RUNTIME");
-    #line 1260 "./src/main.am"
+    #line 1283 "./src/main.am"
     if ((String_Length(envDir) > 0LL) && File_Exists(code_string_concat(envDir, "/_runtime.h"))) {
-        #line 1261 "./src/main.am"
+        #line 1284 "./src/main.am"
         return envDir;
     }
-    #line 1263 "./src/main.am"
+    #line 1286 "./src/main.am"
     i64 slashIdx = String_LastIndexOf(amcPath, "/");
-    #line 1264 "./src/main.am"
+    #line 1287 "./src/main.am"
     if (slashIdx < 0LL) {
         return "";
     }
-    #line 1265 "./src/main.am"
+    #line 1288 "./src/main.am"
     code_string binDir = String_Substring(amcPath, 0LL, slashIdx);
-    #line 1266 "./src/main.am"
+    #line 1289 "./src/main.am"
     code_string xdg = code_string_concat(binDir, "/../share/amalgame/runtime");
-    #line 1267 "./src/main.am"
+    #line 1290 "./src/main.am"
     if (File_Exists(code_string_concat(xdg, "/_runtime.h"))) {
         return xdg;
     }
-    #line 1268 "./src/main.am"
+    #line 1291 "./src/main.am"
     code_string legacy = code_string_concat(binDir, "/runtime");
-    #line 1269 "./src/main.am"
+    #line 1292 "./src/main.am"
     if (File_Exists(code_string_concat(legacy, "/_runtime.h"))) {
         return legacy;
     }
-    #line 1270 "./src/main.am"
+    #line 1293 "./src/main.am"
     return "";
 }
 
 code_string Amalgame_Compiler_Program_ResolveLibAmalgameA(code_string amcPath) {
-    #line 1279 "./src/main.am"
+    #line 1302 "./src/main.am"
     code_string envDir = Env_Get("AMC_LIB");
-    #line 1280 "./src/main.am"
+    #line 1303 "./src/main.am"
     if ((String_Length(envDir) > 0LL) && File_Exists(code_string_concat(envDir, "/libamalgame.a"))) {
-        #line 1281 "./src/main.am"
+        #line 1304 "./src/main.am"
         return code_string_concat(envDir, "/libamalgame.a");
     }
-    #line 1283 "./src/main.am"
+    #line 1306 "./src/main.am"
     i64 slashIdx = String_LastIndexOf(amcPath, "/");
-    #line 1284 "./src/main.am"
+    #line 1307 "./src/main.am"
     if (slashIdx < 0LL) {
         return "";
     }
-    #line 1285 "./src/main.am"
+    #line 1308 "./src/main.am"
     code_string binDir = String_Substring(amcPath, 0LL, slashIdx);
-    #line 1286 "./src/main.am"
+    #line 1309 "./src/main.am"
     code_string xdg = code_string_concat(binDir, "/../share/amalgame/lib/libamalgame.a");
-    #line 1287 "./src/main.am"
+    #line 1310 "./src/main.am"
     if (File_Exists(xdg)) {
         return xdg;
     }
-    #line 1288 "./src/main.am"
+    #line 1311 "./src/main.am"
     code_string legacy = code_string_concat(binDir, "/lib/libamalgame.a");
-    #line 1289 "./src/main.am"
+    #line 1312 "./src/main.am"
     if (File_Exists(legacy)) {
         return legacy;
     }
-    #line 1290 "./src/main.am"
+    #line 1313 "./src/main.am"
     return "";
 }
 
 code_string Amalgame_Compiler_Program_ResolveStdlibSrcDir(code_string amcPath) {
-    #line 1309 "./src/main.am"
+    #line 1332 "./src/main.am"
     code_string envDir = Env_Get("AMC_STDLIB_SRC");
-    #line 1310 "./src/main.am"
+    #line 1333 "./src/main.am"
     if ((String_Length(envDir) > 0LL) && File_Exists(code_string_concat(envDir, "/json.am"))) {
-        #line 1311 "./src/main.am"
+        #line 1334 "./src/main.am"
         return envDir;
     }
-    #line 1313 "./src/main.am"
+    #line 1336 "./src/main.am"
     i64 slashIdx = String_LastIndexOf(amcPath, "/");
-    #line 1314 "./src/main.am"
+    #line 1337 "./src/main.am"
     if (slashIdx < 0LL) {
         return "";
     }
-    #line 1315 "./src/main.am"
+    #line 1338 "./src/main.am"
     code_string binDir = String_Substring(amcPath, 0LL, slashIdx);
-    #line 1316 "./src/main.am"
+    #line 1339 "./src/main.am"
     code_string xdg = code_string_concat(binDir, "/../share/amalgame/stdlib");
-    #line 1317 "./src/main.am"
+    #line 1340 "./src/main.am"
     if (File_Exists(code_string_concat(xdg, "/json.am"))) {
         return xdg;
     }
-    #line 1318 "./src/main.am"
+    #line 1341 "./src/main.am"
     code_string dev = code_string_concat(binDir, "/src/stdlib");
-    #line 1319 "./src/main.am"
+    #line 1342 "./src/main.am"
     if (File_Exists(code_string_concat(dev, "/json.am"))) {
         return dev;
     }
-    #line 1320 "./src/main.am"
+    #line 1343 "./src/main.am"
     return "";
 }
 
 void Amalgame_Compiler_Program_PrintUsage() {
-    #line 1324 "./src/main.am"
-    Console_WriteError("Usage: amc [options] file1.am [file2.am ...] -o <output>");
-    #line 1325 "./src/main.am"
-    Console_WriteError("       amc fmt [-w] file.am [file.am ...]");
-    #line 1326 "./src/main.am"
-    Console_WriteError("");
-    #line 1327 "./src/main.am"
-    Console_WriteError("Options:");
-    #line 1328 "./src/main.am"
-    Console_WriteError("  -o <output>   Output file (default: a.out)");
-    #line 1329 "./src/main.am"
-    Console_WriteError("  --lib         Compile as library (no main() emitted)");
-    #line 1330 "./src/main.am"
-    Console_WriteError("  --check       Type-check only, no code generation");
-    #line 1331 "./src/main.am"
-    Console_WriteError("  --lint        Run static-analysis warnings (in addition to compile)");
-    #line 1332 "./src/main.am"
-    Console_WriteError("  --color       Force ANSI color output");
-    #line 1333 "./src/main.am"
-    Console_WriteError("  --no-color    Disable ANSI color output");
-    #line 1334 "./src/main.am"
-    Console_WriteError("  --quiet       Suppress progress messages");
-    #line 1335 "./src/main.am"
-    Console_WriteError("  --verbose     Print extra build info");
-    #line 1336 "./src/main.am"
-    Console_WriteError("  --version     Print version and exit");
-    #line 1337 "./src/main.am"
-    Console_WriteError("  --help        Print this help");
-    #line 1338 "./src/main.am"
-    Console_WriteError("");
-    #line 1339 "./src/main.am"
-    Console_WriteError("Subcommands:");
-    #line 1340 "./src/main.am"
-    Console_WriteError("  build <f.am>  Compile + link a runnable binary in one step.");
-    #line 1341 "./src/main.am"
-    Console_WriteError("                Default output is the entry's stem (foo.am → ./foo).");
-    #line 1342 "./src/main.am"
-    Console_WriteError("                Flags: -o <out>, --verbose. See `amc build --help`.");
-    #line 1343 "./src/main.am"
-    Console_WriteError("  run <f.am>    Build, then exec the resulting binary. Args after `--`");
-    #line 1344 "./src/main.am"
-    Console_WriteError("                are forwarded to the user binary's argv.");
-    #line 1345 "./src/main.am"
-    Console_WriteError("                See `amc run --help`.");
-    #line 1346 "./src/main.am"
-    Console_WriteError("  watch <f.am>  Build now, then poll the entry's mtime every 500 ms");
     #line 1347 "./src/main.am"
-    Console_WriteError("                and rebuild on change. With --run, re-exec after each");
+    Console_WriteError("Usage: amc [options] file1.am [file2.am ...] -o <output>");
     #line 1348 "./src/main.am"
-    Console_WriteError("                rebuild. See `amc watch --help`.");
+    Console_WriteError("       amc fmt [-w] file.am [file.am ...]");
     #line 1349 "./src/main.am"
-    Console_WriteError("  fmt           Format Amalgame source. Default: print to stdout.");
+    Console_WriteError("");
     #line 1350 "./src/main.am"
-    Console_WriteError("                With -w, rewrite files in place.");
+    Console_WriteError("Options:");
     #line 1351 "./src/main.am"
-    Console_WriteError("  test [<dir>]  Discover *_test.am, compile + run each, aggregate");
+    Console_WriteError("  -o <output>   Output file (default: a.out)");
     #line 1352 "./src/main.am"
-    Console_WriteError("                [PASS]/[FAIL]/[SKIP] lines from their stdout.");
+    Console_WriteError("  --lib         Compile as library (no main() emitted)");
     #line 1353 "./src/main.am"
-    Console_WriteError("  telemetry     on | off | status: the opt-in daily usage ping.");
+    Console_WriteError("  --check       Type-check only, no code generation");
     #line 1354 "./src/main.am"
-    Console_WriteError("  lsp           Run a minimal LSP server (stdio JSON-RPC).");
+    Console_WriteError("  --lint        Run static-analysis warnings (in addition to compile)");
     #line 1355 "./src/main.am"
-    Console_WriteError("                v1 publishes diagnostics on didOpen/didChange.");
+    Console_WriteError("  --color       Force ANSI color output");
     #line 1356 "./src/main.am"
-    Console_WriteError("  dap           Run a DAP proxy over stdio (forwards to lldb-dap / gdb --dap).");
+    Console_WriteError("  --no-color    Disable ANSI color output");
     #line 1357 "./src/main.am"
-    Console_WriteError("                Use `amc build -g entry.am` first to embed DWARF info.");
+    Console_WriteError("  --quiet       Suppress progress messages");
     #line 1358 "./src/main.am"
-    Console_WriteError("  migrate <f>   Migrate a source file or directory to Amalgame via LLM.");
+    Console_WriteError("  --verbose     Print extra build info");
     #line 1359 "./src/main.am"
-    Console_WriteError("                Auto-uses claude-api when ANTHROPIC_API_KEY is set, else");
+    Console_WriteError("  --version     Print version and exit");
     #line 1360 "./src/main.am"
-    Console_WriteError("                shells out to the local `claude` CLI. See `amc migrate --help`.");
+    Console_WriteError("  --help        Print this help");
     #line 1361 "./src/main.am"
-    Console_WriteError("  generate <p>  Generate an Amalgame program from a natural-language prompt.");
+    Console_WriteError("");
     #line 1362 "./src/main.am"
-    Console_WriteError("                Same provider auto-selection as migrate. See `amc generate --help`.");
+    Console_WriteError("Subcommands:");
     #line 1363 "./src/main.am"
-    Console_WriteError("  explain <f>   Read an Amalgame file and emit a natural-language explanation.");
+    Console_WriteError("  build <f.am>  Compile + link a runnable binary in one step.");
     #line 1364 "./src/main.am"
-    Console_WriteError("                See `amc explain --help`.");
+    Console_WriteError("                Default output is the entry's stem (foo.am → ./foo).");
     #line 1365 "./src/main.am"
-    Console_WriteError("  new <name>    Scaffold a new Amalgame project (exe / lib / test / service / forms).");
+    Console_WriteError("                Flags: -o <out>, --verbose. See `amc build --help`.");
     #line 1366 "./src/main.am"
-    Console_WriteError("                Wires .vscode/launch.json + settings.json by default so F5 =");
+    Console_WriteError("  run <f.am>    Build, then exec the resulting binary. Args after `--`");
     #line 1367 "./src/main.am"
-    Console_WriteError("                `amc dap` debug; pass --no-vscode to skip. See `amc new --help`.");
+    Console_WriteError("                are forwarded to the user binary's argv.");
     #line 1368 "./src/main.am"
-    Console_WriteError("  package <X>   Package manager (alias `pkg`). Verbs: add / remove / list /");
+    Console_WriteError("                See `amc run --help`.");
     #line 1369 "./src/main.am"
-    Console_WriteError("                search / versions / info / outdated / notice / check /");
+    Console_WriteError("  watch <f.am>  Build now, then poll the entry's mtime every 500 ms");
     #line 1370 "./src/main.am"
+    Console_WriteError("                and rebuild on change. With --run, re-exec after each");
+    #line 1371 "./src/main.am"
+    Console_WriteError("                rebuild. See `amc watch --help`.");
+    #line 1372 "./src/main.am"
+    Console_WriteError("  fmt           Format Amalgame source. Default: print to stdout.");
+    #line 1373 "./src/main.am"
+    Console_WriteError("                With -w, rewrite files in place.");
+    #line 1374 "./src/main.am"
+    Console_WriteError("  test [<dir>]  Discover *_test.am, compile + run each, aggregate");
+    #line 1375 "./src/main.am"
+    Console_WriteError("                [PASS]/[FAIL]/[SKIP] lines from their stdout.");
+    #line 1376 "./src/main.am"
+    Console_WriteError("  telemetry     on | off | status: the opt-in daily usage ping.");
+    #line 1377 "./src/main.am"
+    Console_WriteError("  lsp           Run a minimal LSP server (stdio JSON-RPC).");
+    #line 1378 "./src/main.am"
+    Console_WriteError("                v1 publishes diagnostics on didOpen/didChange.");
+    #line 1379 "./src/main.am"
+    Console_WriteError("  dap           Run a DAP proxy over stdio (forwards to lldb-dap / gdb --dap).");
+    #line 1380 "./src/main.am"
+    Console_WriteError("                Use `amc build -g entry.am` first to embed DWARF info.");
+    #line 1381 "./src/main.am"
+    Console_WriteError("  migrate <f>   Migrate a source file or directory to Amalgame via LLM.");
+    #line 1382 "./src/main.am"
+    Console_WriteError("                Auto-uses claude-api when ANTHROPIC_API_KEY is set, else");
+    #line 1383 "./src/main.am"
+    Console_WriteError("                shells out to the local `claude` CLI. See `amc migrate --help`.");
+    #line 1384 "./src/main.am"
+    Console_WriteError("  generate <p>  Generate an Amalgame program from a natural-language prompt.");
+    #line 1385 "./src/main.am"
+    Console_WriteError("                Same provider auto-selection as migrate. See `amc generate --help`.");
+    #line 1386 "./src/main.am"
+    Console_WriteError("  explain <f>   Read an Amalgame file and emit a natural-language explanation.");
+    #line 1387 "./src/main.am"
+    Console_WriteError("                See `amc explain --help`.");
+    #line 1388 "./src/main.am"
+    Console_WriteError("  new <name>    Scaffold a new Amalgame project (exe / lib / test / service / forms).");
+    #line 1389 "./src/main.am"
+    Console_WriteError("                Wires .vscode/launch.json + settings.json by default so F5 =");
+    #line 1390 "./src/main.am"
+    Console_WriteError("                `amc dap` debug; pass --no-vscode to skip. See `amc new --help`.");
+    #line 1391 "./src/main.am"
+    Console_WriteError("  package <X>   Package manager (alias `pkg`). Verbs: add / remove / list /");
+    #line 1392 "./src/main.am"
+    Console_WriteError("                search / versions / info / outdated / notice / check /");
+    #line 1393 "./src/main.am"
     Console_WriteError("                update / cache. See `amc package --help`.");
 }
 
 i64 Amalgame_Compiler_Program_RunTest(i64 argc) {
-    #line 1383 "./src/main.am"
+    #line 1406 "./src/main.am"
     code_string dir = ".";
-    #line 1384 "./src/main.am"
+    #line 1407 "./src/main.am"
     code_string filterPat = "";
-    #line 1385 "./src/main.am"
+    #line 1408 "./src/main.am"
     code_bool ciMode = 0;
-    #line 1386 "./src/main.am"
+    #line 1409 "./src/main.am"
     code_bool listOnly = 0;
-    #line 1387 "./src/main.am"
+    #line 1410 "./src/main.am"
     i64 i = 2LL;
-    #line 1388 "./src/main.am"
+    #line 1411 "./src/main.am"
     while (i < argc) {
-        #line 1389 "./src/main.am"
+        #line 1412 "./src/main.am"
         code_string a = Args_Get(i);
-        #line 1390 "./src/main.am"
+        #line 1413 "./src/main.am"
         if ((code_string_equals(a, "--filter")) && ((i + 1LL) < argc)) {
-            #line 1395 "./src/main.am"
+            #line 1418 "./src/main.am"
             i = (i + 1LL);
-            #line 1396 "./src/main.am"
+            #line 1419 "./src/main.am"
             filterPat = Args_Get(i);
         } else if (code_string_equals(a, "--ci")) {
-            #line 1401 "./src/main.am"
+            #line 1424 "./src/main.am"
             ciMode = 1;
         } else if (code_string_equals(a, "--list")) {
-            #line 1406 "./src/main.am"
+            #line 1429 "./src/main.am"
             listOnly = 1;
         } else if ((code_string_equals(a, "-h")) || (code_string_equals(a, "--help"))) {
-            #line 1408 "./src/main.am"
+            #line 1431 "./src/main.am"
             Console_WriteLine("Usage: amc test [<dir>] [options]");
-            #line 1409 "./src/main.am"
+            #line 1432 "./src/main.am"
             Console_WriteLine("  <dir>           Root to discover *_test.am under (default: .)");
-            #line 1410 "./src/main.am"
+            #line 1433 "./src/main.am"
             Console_WriteLine("Options:");
-            #line 1411 "./src/main.am"
+            #line 1434 "./src/main.am"
             Console_WriteLine("  --filter <pat>  Only run tests whose path contains <pat>");
-            #line 1412 "./src/main.am"
+            #line 1435 "./src/main.am"
             Console_WriteLine("  --ci            Terse output (drop PASS/SKIP, keep FAIL + tally)");
-            #line 1413 "./src/main.am"
+            #line 1436 "./src/main.am"
             Console_WriteLine("  --list          Print discovered paths and exit (no compile, no run)");
-            #line 1414 "./src/main.am"
+            #line 1437 "./src/main.am"
             return 0LL;
         } else if (String_StartsWith(a, "-")) {
-            #line 1416 "./src/main.am"
+            #line 1439 "./src/main.am"
             Console_WriteError(code_string_concat((code_string_concat("amc test: unknown option '", a)), "'"));
-            #line 1417 "./src/main.am"
+            #line 1440 "./src/main.am"
             return 1LL;
         } else {
-            #line 1419 "./src/main.am"
+            #line 1442 "./src/main.am"
             dir = a;
         }
-        #line 1421 "./src/main.am"
+        #line 1444 "./src/main.am"
         i = (i + 1LL);
     }
-    #line 1429 "./src/main.am"
+    #line 1452 "./src/main.am"
     i64 installed = Amalgame_Compiler_AddCommand_EnsureInstalled();
-    #line 1430 "./src/main.am"
+    #line 1453 "./src/main.am"
     if (installed < 0LL) {
-        #line 1431 "./src/main.am"
+        #line 1454 "./src/main.am"
         Console_WriteError("amc test: package install failed; aborting");
-        #line 1432 "./src/main.am"
+        #line 1455 "./src/main.am"
         return 1LL;
     }
-    #line 1434 "./src/main.am"
+    #line 1457 "./src/main.am"
     if (installed > 0LL) {
-        #line 1435 "./src/main.am"
+        #line 1458 "./src/main.am"
         Console_WriteLine(code_string_concat((code_string_concat("amc test: installed ", String_FromInt(installed))), " missing dep(s)"));
     }
-    #line 1447 "./src/main.am"
+    #line 1470 "./src/main.am"
     code_string amcPathForRt = Amalgame_Compiler_Program_ResolveSelfPath();
-    #line 1448 "./src/main.am"
+    #line 1471 "./src/main.am"
     if (String_Length(amcPathForRt) == 0LL) {
-        #line 1449 "./src/main.am"
+        #line 1472 "./src/main.am"
         amcPathForRt = Args_Get(0LL);
     }
-    #line 1451 "./src/main.am"
+    #line 1474 "./src/main.am"
     code_string amcRuntime = Amalgame_Compiler_Program_ResolveRuntimeDir(amcPathForRt);
-    #line 1452 "./src/main.am"
+    #line 1475 "./src/main.am"
     Amalgame_Compiler_PackageRegistry* registry = Amalgame_Compiler_PackageRegistry_Load();
-    #line 1453 "./src/main.am"
+    #line 1476 "./src/main.am"
     AmalgameList* pkgObjs = Amalgame_Compiler_Program_PreCompilePackageSources(registry, amcRuntime);
-    #line 1454 "./src/main.am"
+    #line 1477 "./src/main.am"
     code_bool hasCxx = Amalgame_Compiler_PackageRegistry_HasCxxSources(registry);
-    #line 1455 "./src/main.am"
+    #line 1478 "./src/main.am"
     AmalgameList* pkgLibs = Amalgame_Compiler_PackageRegistry_CollectLibs(registry);
-    #line 1461 "./src/main.am"
+    #line 1484 "./src/main.am"
     AmalgameList* facadeArs = Amalgame_Compiler_PackageRegistry_CollectFacadeArchives(registry);
-    #line 1471 "./src/main.am"
+    #line 1494 "./src/main.am"
     code_string findCmd = code_string_concat((code_string_concat("find ", dir)), " -name fixtures -prune -o -name '*_test.am' -type f -print");
-    #line 1472 "./src/main.am"
+    #line 1495 "./src/main.am"
     AmalgameProcessResult* discovered = Process_RunCapture(findCmd);
-    #line 1473 "./src/main.am"
+    #line 1496 "./src/main.am"
     if (discovered->Exit != 0LL) {
-        #line 1474 "./src/main.am"
+        #line 1497 "./src/main.am"
         Console_WriteError(code_string_concat("amc test: failed to enumerate tests in ", dir));
-        #line 1475 "./src/main.am"
+        #line 1498 "./src/main.am"
         Console_WriteError(discovered->Stdout);
-        #line 1476 "./src/main.am"
+        #line 1499 "./src/main.am"
         return 1LL;
     }
-    #line 1478 "./src/main.am"
+    #line 1501 "./src/main.am"
     AmalgameList* raw = String_Split(String_Trim(discovered->Stdout), "\n");
-    #line 1483 "./src/main.am"
+    #line 1506 "./src/main.am"
     AmalgameList* lines = AmalgameList_new();
-    #line 1484 "./src/main.am"
+    #line 1507 "./src/main.am"
     i64 rawN = AmalgameList_count(raw);
-    #line 1485 "./src/main.am"
+    #line 1508 "./src/main.am"
     for (i64 ri = 0LL; ri < rawN; ri++) {
-        #line 1486 "./src/main.am"
+        #line 1509 "./src/main.am"
         code_string r = String_Trim((code_string)AmalgameList_get(raw, ri));
-        #line 1487 "./src/main.am"
+        #line 1510 "./src/main.am"
         if (String_Length(r) == 0LL) {
             continue;
         }
-        #line 1488 "./src/main.am"
+        #line 1511 "./src/main.am"
         if ((String_Length(filterPat) > 0LL) && !String_Contains(r, filterPat)) {
             continue;
         }
-        #line 1489 "./src/main.am"
+        #line 1512 "./src/main.am"
         AmalgameList_add(lines, AMALGAME_BOX(r));
     }
-    #line 1491 "./src/main.am"
+    #line 1514 "./src/main.am"
     i64 nLines = AmalgameList_count(lines);
-    #line 1492 "./src/main.am"
+    #line 1515 "./src/main.am"
     if (nLines == 0LL) {
-        #line 1493 "./src/main.am"
+        #line 1516 "./src/main.am"
         if (String_Length(filterPat) > 0LL) {
-            #line 1494 "./src/main.am"
+            #line 1517 "./src/main.am"
             Console_WriteLine(code_string_concat((code_string_concat((code_string_concat("No *_test.am files matched filter '", filterPat)), "' under ")), dir));
         } else {
-            #line 1496 "./src/main.am"
+            #line 1519 "./src/main.am"
             Console_WriteLine(code_string_concat("No *_test.am files found under ", dir));
         }
-        #line 1498 "./src/main.am"
+        #line 1521 "./src/main.am"
         return 0LL;
     }
-    #line 1501 "./src/main.am"
+    #line 1524 "./src/main.am"
     if (listOnly) {
-        #line 1502 "./src/main.am"
+        #line 1525 "./src/main.am"
         for (i64 li = 0LL; li < nLines; li++) {
-            #line 1503 "./src/main.am"
+            #line 1526 "./src/main.am"
             Console_WriteLine((code_string)AmalgameList_get(lines, li));
         }
-        #line 1505 "./src/main.am"
+        #line 1528 "./src/main.am"
         return 0LL;
     }
-    #line 1508 "./src/main.am"
+    #line 1531 "./src/main.am"
     code_string amcPath = Amalgame_Compiler_Program_ResolveSelfPath();
-    #line 1509 "./src/main.am"
+    #line 1532 "./src/main.am"
     if (String_Length(amcPath) == 0LL) {
-        #line 1510 "./src/main.am"
+        #line 1533 "./src/main.am"
         amcPath = Args_Get(0LL);
     }
-    #line 1512 "./src/main.am"
+    #line 1535 "./src/main.am"
     i64 pass = 0LL;
-    #line 1513 "./src/main.am"
+    #line 1536 "./src/main.am"
     i64 fail = 0LL;
-    #line 1514 "./src/main.am"
+    #line 1537 "./src/main.am"
     i64 skip = 0LL;
-    #line 1515 "./src/main.am"
+    #line 1538 "./src/main.am"
     i64 compileFail = 0LL;
-    #line 1517 "./src/main.am"
+    #line 1540 "./src/main.am"
     for (i64 li = 0LL; li < nLines; li++) {
-        #line 1518 "./src/main.am"
+        #line 1541 "./src/main.am"
         code_string path = String_Trim((code_string)AmalgameList_get(lines, li));
-        #line 1519 "./src/main.am"
+        #line 1542 "./src/main.am"
         if (String_Length(path) == 0LL) {
             continue;
         }
-        #line 1520 "./src/main.am"
+        #line 1543 "./src/main.am"
         if (!ciMode) {
             Console_WriteLine(code_string_concat("── ", path));
         }
-        #line 1523 "./src/main.am"
+        #line 1546 "./src/main.am"
         code_string outBin = code_string_concat((code_string_concat(Amalgame_Compiler_Program_TempDir(), "/amc_test_")), String_FromInt(li));
-        #line 1524 "./src/main.am"
+        #line 1547 "./src/main.am"
         code_string outC = code_string_concat(outBin, ".c");
-        #line 1525 "./src/main.am"
+        #line 1548 "./src/main.am"
         code_string amcCmd = code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(amcPath, " ")), path)), " -o ")), outBin)), " --quiet");
-        #line 1526 "./src/main.am"
+        #line 1549 "./src/main.am"
         AmalgameProcessResult* cr = Process_RunCapture(amcCmd);
-        #line 1527 "./src/main.am"
+        #line 1550 "./src/main.am"
         if (cr->Exit != 0LL) {
-            #line 1528 "./src/main.am"
+            #line 1551 "./src/main.am"
             if (ciMode) {
                 Console_WriteLine(code_string_concat("  [COMPILE-FAIL] in ", path));
             } else {
-                #line 1529 "./src/main.am"
+                #line 1552 "./src/main.am"
                 Console_WriteLine("  [COMPILE-FAIL]");
             }
-            #line 1530 "./src/main.am"
+            #line 1553 "./src/main.am"
             Console_Write(cr->Stdout);
-            #line 1531 "./src/main.am"
+            #line 1554 "./src/main.am"
             compileFail = (compileFail + 1LL);
-            #line 1532 "./src/main.am"
+            #line 1555 "./src/main.am"
             continue;
         }
-        #line 1554 "./src/main.am"
+        #line 1577 "./src/main.am"
         AmalgameList* pkgIncDirs = Amalgame_Compiler_AddCommand_AllCachedRuntimeDirs();
-        #line 1555 "./src/main.am"
+        #line 1578 "./src/main.am"
         i64 pkgIncN = AmalgameList_count(pkgIncDirs);
-        #line 1556 "./src/main.am"
+        #line 1579 "./src/main.am"
         code_string pkgIncFlags = "";
-        #line 1557 "./src/main.am"
+        #line 1580 "./src/main.am"
         for (i64 pii = 0LL; pii < pkgIncN; pii++) {
-            #line 1558 "./src/main.am"
+            #line 1581 "./src/main.am"
             pkgIncFlags = (code_string_concat((code_string_concat((code_string_concat(pkgIncFlags, " -I\"")), (code_string)AmalgameList_get(pkgIncDirs, pii))), "\""));
         }
-        #line 1560 "./src/main.am"
+        #line 1583 "./src/main.am"
         code_string gccCmd = "";
-        #line 1561 "./src/main.am"
+        #line 1584 "./src/main.am"
         if (hasCxx) {
-            #line 1563 "./src/main.am"
+            #line 1586 "./src/main.am"
             code_string compileCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime";
-            #line 1564 "./src/main.am"
+            #line 1587 "./src/main.am"
             if (String_Length(amcRuntime) > 0LL) {
-                #line 1565 "./src/main.am"
+                #line 1588 "./src/main.am"
                 compileCmd = (code_string_concat((code_string_concat((code_string_concat(compileCmd, " -I\"")), amcRuntime)), "\""));
             }
-            #line 1567 "./src/main.am"
-            compileCmd = (code_string_concat(compileCmd, pkgIncFlags));
-            #line 1568 "./src/main.am"
+            #line 1590 "./src/main.am"
+            compileCmd = (code_string_concat((code_string_concat(compileCmd, Amalgame_Compiler_Program_HostPrefixFlags())), pkgIncFlags));
+            #line 1591 "./src/main.am"
             code_string objOut = code_string_concat(outBin, ".o");
-            #line 1569 "./src/main.am"
+            #line 1592 "./src/main.am"
             compileCmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(compileCmd, " -c ")), outC)), " -o ")), objOut)), " 2>&1"));
-            #line 1570 "./src/main.am"
+            #line 1593 "./src/main.am"
             AmalgameProcessResult* stageA = Process_RunCapture(compileCmd);
-            #line 1571 "./src/main.am"
+            #line 1594 "./src/main.am"
             if (stageA->Exit != 0LL) {
-                #line 1572 "./src/main.am"
+                #line 1595 "./src/main.am"
                 if (ciMode) {
                     Console_WriteLine(code_string_concat("  [LINK-FAIL] in ", path));
                 } else {
-                    #line 1573 "./src/main.am"
+                    #line 1596 "./src/main.am"
                     Console_WriteLine("  [LINK-FAIL]");
                 }
-                #line 1574 "./src/main.am"
+                #line 1597 "./src/main.am"
                 Console_Write(stageA->Stdout);
-                #line 1575 "./src/main.am"
+                #line 1598 "./src/main.am"
                 compileFail = (compileFail + 1LL);
-                #line 1576 "./src/main.am"
+                #line 1599 "./src/main.am"
                 continue;
             }
-            #line 1579 "./src/main.am"
-            gccCmd = (code_string_concat("g++ -O2 ", objOut));
+            #line 1602 "./src/main.am"
+            gccCmd = (code_string_concat((code_string_concat((code_string_concat("g++ -O2", Amalgame_Compiler_Program_HostPrefixFlags())), " ")), objOut));
         } else {
-            #line 1581 "./src/main.am"
+            #line 1604 "./src/main.am"
             gccCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime";
-            #line 1582 "./src/main.am"
+            #line 1605 "./src/main.am"
             if (String_Length(amcRuntime) > 0LL) {
-                #line 1583 "./src/main.am"
+                #line 1606 "./src/main.am"
                 gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " -I\"")), amcRuntime)), "\""));
             }
-            #line 1585 "./src/main.am"
-            gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, pkgIncFlags)), " ")), outC));
-        }
-        #line 1587 "./src/main.am"
-        i64 nObjs = AmalgameList_count(pkgObjs);
-        #line 1588 "./src/main.am"
-        for (i64 poi = 0LL; poi < nObjs; poi++) {
-            #line 1589 "./src/main.am"
-            gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " \"")), (code_string)AmalgameList_get(pkgObjs, poi))), "\""));
-        }
-        #line 1596 "./src/main.am"
-        i64 nFAr = AmalgameList_count(facadeArs);
-        #line 1597 "./src/main.am"
-        for (i64 fai = 0LL; fai < nFAr; fai++) {
-            #line 1598 "./src/main.am"
-            gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " \"")), (code_string)AmalgameList_get(facadeArs, fai))), "\""));
-        }
-        #line 1606 "./src/main.am"
-        code_string libATest = Amalgame_Compiler_Program_ResolveLibAmalgameA(Amalgame_Compiler_AddCommand_ResolveSelfPath());
-        #line 1607 "./src/main.am"
-        if (String_Length(libATest) > 0LL) {
             #line 1608 "./src/main.am"
-            gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " \"")), libATest)), "\""));
+            gccCmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat(gccCmd, Amalgame_Compiler_Program_HostPrefixFlags())), pkgIncFlags)), " ")), outC));
         }
         #line 1610 "./src/main.am"
-        gccCmd = (code_string_concat(gccCmd, " -lgc -lm -lz -lpthread"));
+        i64 nObjs = AmalgameList_count(pkgObjs);
         #line 1611 "./src/main.am"
+        for (i64 poi = 0LL; poi < nObjs; poi++) {
+            #line 1612 "./src/main.am"
+            gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " \"")), (code_string)AmalgameList_get(pkgObjs, poi))), "\""));
+        }
+        #line 1619 "./src/main.am"
+        i64 nFAr = AmalgameList_count(facadeArs);
+        #line 1620 "./src/main.am"
+        for (i64 fai = 0LL; fai < nFAr; fai++) {
+            #line 1621 "./src/main.am"
+            gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " \"")), (code_string)AmalgameList_get(facadeArs, fai))), "\""));
+        }
+        #line 1629 "./src/main.am"
+        code_string libATest = Amalgame_Compiler_Program_ResolveLibAmalgameA(Amalgame_Compiler_AddCommand_ResolveSelfPath());
+        #line 1630 "./src/main.am"
+        if (String_Length(libATest) > 0LL) {
+            #line 1631 "./src/main.am"
+            gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " \"")), libATest)), "\""));
+        }
+        #line 1633 "./src/main.am"
+        gccCmd = (code_string_concat(gccCmd, " -lgc -lm -lz -lpthread"));
+        #line 1634 "./src/main.am"
         if (!Amalgame_Compiler_Program_IsWindows()) {
             gccCmd = (code_string_concat(gccCmd, " -ldl"));
         }
-        #line 1615 "./src/main.am"
+        #line 1638 "./src/main.am"
         i64 nLibs = AmalgameList_count(pkgLibs);
-        #line 1616 "./src/main.am"
+        #line 1639 "./src/main.am"
         for (i64 plj = 0LL; plj < nLibs; plj++) {
-            #line 1617 "./src/main.am"
+            #line 1640 "./src/main.am"
             gccCmd = (code_string_concat((code_string_concat(gccCmd, " -l")), (code_string)AmalgameList_get(pkgLibs, plj)));
         }
-        #line 1619 "./src/main.am"
+        #line 1642 "./src/main.am"
         gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " -o ")), outBin)), " 2>&1"));
-        #line 1620 "./src/main.am"
+        #line 1643 "./src/main.am"
         AmalgameProcessResult* gcc = Process_RunCapture(gccCmd);
-        #line 1621 "./src/main.am"
+        #line 1644 "./src/main.am"
         if (gcc->Exit != 0LL) {
-            #line 1622 "./src/main.am"
+            #line 1645 "./src/main.am"
             if (ciMode) {
                 Console_WriteLine(code_string_concat("  [LINK-FAIL] in ", path));
             } else {
-                #line 1623 "./src/main.am"
+                #line 1646 "./src/main.am"
                 Console_WriteLine("  [LINK-FAIL]");
             }
-            #line 1624 "./src/main.am"
+            #line 1647 "./src/main.am"
             Console_Write(gcc->Stdout);
-            #line 1625 "./src/main.am"
+            #line 1648 "./src/main.am"
             compileFail = (compileFail + 1LL);
-            #line 1626 "./src/main.am"
+            #line 1649 "./src/main.am"
             continue;
         }
-        #line 1631 "./src/main.am"
+        #line 1654 "./src/main.am"
         AmalgameProcessResult* rr = Process_RunCapture(Amalgame_Compiler_Program_RunnablePath(outBin));
-        #line 1632 "./src/main.am"
+        #line 1655 "./src/main.am"
         AmalgameList* outLines = String_Split(rr->Stdout, "\n");
-        #line 1633 "./src/main.am"
+        #line 1656 "./src/main.am"
         i64 on = AmalgameList_count(outLines);
-        #line 1634 "./src/main.am"
+        #line 1657 "./src/main.am"
         for (i64 ln = 0LL; ln < on; ln++) {
-            #line 1635 "./src/main.am"
+            #line 1658 "./src/main.am"
             code_string lineStr = (code_string)AmalgameList_get(outLines, ln);
-            #line 1636 "./src/main.am"
+            #line 1659 "./src/main.am"
             if (String_StartsWith(lineStr, "[PASS]")) {
-                #line 1637 "./src/main.am"
+                #line 1660 "./src/main.am"
                 if (!ciMode) {
                     Console_WriteLine(code_string_concat("  ", lineStr));
                 }
-                #line 1638 "./src/main.am"
+                #line 1661 "./src/main.am"
                 pass = (pass + 1LL);
             } else if (String_StartsWith(lineStr, "[FAIL]")) {
-                #line 1643 "./src/main.am"
+                #line 1666 "./src/main.am"
                 if (ciMode) {
                     Console_WriteLine(code_string_concat("  [FAIL] in ", path));
                 }
-                #line 1644 "./src/main.am"
+                #line 1667 "./src/main.am"
                 Console_WriteLine(code_string_concat("  ", lineStr));
-                #line 1645 "./src/main.am"
+                #line 1668 "./src/main.am"
                 fail = (fail + 1LL);
             } else if (String_StartsWith(lineStr, "[SKIP]")) {
-                #line 1647 "./src/main.am"
+                #line 1670 "./src/main.am"
                 if (!ciMode) {
                     Console_WriteLine(code_string_concat("  ", lineStr));
                 }
-                #line 1648 "./src/main.am"
+                #line 1671 "./src/main.am"
                 skip = (skip + 1LL);
             }
         }
-        #line 1653 "./src/main.am"
+        #line 1676 "./src/main.am"
         if ((((rr->Exit != 0LL) && (pass == 0LL)) && (fail == 0LL)) && (skip == 0LL)) {
-            #line 1654 "./src/main.am"
+            #line 1677 "./src/main.am"
             if (ciMode) {
                 Console_WriteLine(code_string_concat((code_string_concat((code_string_concat("  [FAIL] <crash> in ", path)), " exit=")), String_FromInt(rr->Exit)));
             } else {
-                #line 1655 "./src/main.am"
+                #line 1678 "./src/main.am"
                 Console_WriteLine(code_string_concat("  [FAIL] <crash> exit=", String_FromInt(rr->Exit)));
             }
-            #line 1656 "./src/main.am"
+            #line 1679 "./src/main.am"
             fail = (fail + 1LL);
         }
     }
-    #line 1660 "./src/main.am"
+    #line 1683 "./src/main.am"
     Console_WriteLine("");
-    #line 1661 "./src/main.am"
+    #line 1684 "./src/main.am"
     Console_WriteLine("──────────────────────────────────");
-    #line 1662 "./src/main.am"
+    #line 1685 "./src/main.am"
     Console_WriteLine(code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("PASS: ", String_FromInt(pass))), "  FAIL: ")), String_FromInt(fail))), "  SKIP: ")), String_FromInt(skip)));
-    #line 1663 "./src/main.am"
+    #line 1686 "./src/main.am"
     if (compileFail > 0LL) {
-        #line 1664 "./src/main.am"
+        #line 1687 "./src/main.am"
         Console_WriteLine(code_string_concat("COMPILE-FAIL: ", String_FromInt(compileFail)));
-        #line 1665 "./src/main.am"
+        #line 1688 "./src/main.am"
         return 1LL;
     }
-    #line 1667 "./src/main.am"
+    #line 1690 "./src/main.am"
     if (fail > 0LL) {
         return 1LL;
     }
-    #line 1668 "./src/main.am"
+    #line 1691 "./src/main.am"
     return 0LL;
 }
 
 code_bool Amalgame_Compiler_Program_VolatileObjFresh(code_string obj, AmalgameList* sources) {
-    #line 1696 "./src/main.am"
+    #line 1719 "./src/main.am"
     i64 t = File_Mtime(obj);
-    #line 1697 "./src/main.am"
+    #line 1720 "./src/main.am"
     if (t <= 0LL) {
         return 0;
     }
-    #line 1698 "./src/main.am"
+    #line 1721 "./src/main.am"
     if (File_Exists("amalgame.lock") && (File_Mtime("amalgame.lock") > t)) {
         return 0;
     }
-    #line 1699 "./src/main.am"
+    #line 1722 "./src/main.am"
     i64 n = AmalgameList_count(sources);
-    #line 1700 "./src/main.am"
+    #line 1723 "./src/main.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 1701 "./src/main.am"
+        #line 1724 "./src/main.am"
         if (File_Mtime((code_string)AmalgameList_get(sources, i)) > t) {
             return 0;
         }
     }
-    #line 1703 "./src/main.am"
+    #line 1726 "./src/main.am"
     return 1;
 }
 
 AmalgameList* Amalgame_Compiler_Program_PreCompilePackageSources(Amalgame_Compiler_PackageRegistry* reg, code_string amcRuntime) {
-    #line 1707 "./src/main.am"
+    #line 1730 "./src/main.am"
     AmalgameList* out = AmalgameList_new();
-    #line 1708 "./src/main.am"
+    #line 1731 "./src/main.am"
     i64 n = AmalgameList_count(reg->Packages);
-    #line 1709 "./src/main.am"
+    #line 1732 "./src/main.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 1710 "./src/main.am"
+        #line 1733 "./src/main.am"
         Amalgame_Compiler_LoadedPackage* p = (Amalgame_Compiler_LoadedPackage*)AmalgameList_get(reg->Packages, i);
-        #line 1716 "./src/main.am"
+        #line 1739 "./src/main.am"
         AmalgameList* sources = AmalgameList_new();
-        #line 1717 "./src/main.am"
+        #line 1740 "./src/main.am"
         if (String_Length(p->Facade) > 0LL) {
-            #line 1718 "./src/main.am"
+            #line 1741 "./src/main.am"
             AmalgameList_add(sources, AMALGAME_BOX(p->Facade));
         }
-        #line 1720 "./src/main.am"
+        #line 1743 "./src/main.am"
         i64 extraSrc = AmalgameList_count(p->Sources);
-        #line 1721 "./src/main.am"
+        #line 1744 "./src/main.am"
         for (i64 esi = 0LL; esi < extraSrc; esi++) {
-            #line 1722 "./src/main.am"
+            #line 1745 "./src/main.am"
             AmalgameList_add(sources, AMALGAME_BOX((code_string)AmalgameList_get(p->Sources, esi)));
         }
-        #line 1724 "./src/main.am"
+        #line 1747 "./src/main.am"
         i64 sn = AmalgameList_count(sources);
-        #line 1725 "./src/main.am"
+        #line 1748 "./src/main.am"
         if (sn == 0LL) {
             continue;
         }
-        #line 1729 "./src/main.am"
+        #line 1752 "./src/main.am"
         code_string persistentDir = Amalgame_Compiler_PackageRegistry_PrecompileCacheDir(p->PkgDir);
-        #line 1736 "./src/main.am"
+        #line 1759 "./src/main.am"
         AmalgameList* amSources = AmalgameList_new();
-        #line 1737 "./src/main.am"
+        #line 1760 "./src/main.am"
         AmalgameList* nativeSources = AmalgameList_new();
-        #line 1738 "./src/main.am"
+        #line 1761 "./src/main.am"
         for (i64 j = 0LL; j < sn; j++) {
-            #line 1739 "./src/main.am"
+            #line 1762 "./src/main.am"
             code_string sp = (code_string)AmalgameList_get(sources, j);
-            #line 1740 "./src/main.am"
+            #line 1763 "./src/main.am"
             if (String_Length(sp) == 0LL) {
                 continue;
             }
-            #line 1741 "./src/main.am"
+            #line 1764 "./src/main.am"
             if (String_EndsWith(sp, ".am")) {
-                #line 1742 "./src/main.am"
+                #line 1765 "./src/main.am"
                 AmalgameList_add(amSources, AMALGAME_BOX(sp));
             } else {
-                #line 1744 "./src/main.am"
+                #line 1767 "./src/main.am"
                 AmalgameList_add(nativeSources, AMALGAME_BOX(sp));
             }
         }
-        #line 1749 "./src/main.am"
+        #line 1772 "./src/main.am"
         if (AmalgameList_count(amSources) > 0LL) {
-            #line 1750 "./src/main.am"
+            #line 1773 "./src/main.am"
             code_string amObj = code_string_concat((code_string_concat((code_string_concat(Amalgame_Compiler_Program_TempDir(), "/amc-pkg-")), p->ClassName)), ".o");
-            #line 1751 "./src/main.am"
+            #line 1774 "./src/main.am"
             code_string amCacheObj = code_string_concat((code_string_concat((code_string_concat(persistentDir, "/")), p->ClassName)), ".o");
-            #line 1752 "./src/main.am"
+            #line 1775 "./src/main.am"
             code_bool skipAm = 0;
-            #line 1753 "./src/main.am"
+            #line 1776 "./src/main.am"
             if (File_Exists(amCacheObj)) {
-                #line 1754 "./src/main.am"
+                #line 1777 "./src/main.am"
                 AmalgameList_add(out, AMALGAME_BOX(amCacheObj));
                 skipAm = 1;
             } else if (File_Exists(amObj) && Amalgame_Compiler_Program_VolatileObjFresh(amObj, amSources)) {
-                #line 1756 "./src/main.am"
+                #line 1779 "./src/main.am"
                 AmalgameList_add(out, AMALGAME_BOX(amObj));
                 skipAm = 1;
             }
-            #line 1758 "./src/main.am"
+            #line 1781 "./src/main.am"
             if (!skipAm) {
-                #line 1759 "./src/main.am"
+                #line 1782 "./src/main.am"
                 code_string amCsrc = code_string_concat(amObj, ".c");
-                #line 1760 "./src/main.am"
+                #line 1783 "./src/main.am"
                 code_string amcSelf = Amalgame_Compiler_Program_ResolveSelfPath();
-                #line 1761 "./src/main.am"
+                #line 1784 "./src/main.am"
                 code_string amcCmd = code_string_concat((code_string_concat((code_string_concat((code_string_concat("\"", amcSelf)), "\" --lib --quiet -o \"")), amObj)), "\"");
-                #line 1762 "./src/main.am"
+                #line 1785 "./src/main.am"
                 i64 amCount = AmalgameList_count(amSources);
-                #line 1763 "./src/main.am"
+                #line 1786 "./src/main.am"
                 for (i64 ai = 0LL; ai < amCount; ai++) {
-                    #line 1764 "./src/main.am"
+                    #line 1787 "./src/main.am"
                     amcCmd = (code_string_concat((code_string_concat((code_string_concat(amcCmd, " \"")), (code_string)AmalgameList_get(amSources, ai))), "\""));
                 }
-                #line 1766 "./src/main.am"
+                #line 1789 "./src/main.am"
                 AmalgameProcessResult* amcRes = Process_RunCapture(amcCmd);
-                #line 1767 "./src/main.am"
+                #line 1790 "./src/main.am"
                 if (amcRes->Exit != 0LL) {
-                    #line 1768 "./src/main.am"
+                    #line 1791 "./src/main.am"
                     Console_WriteError(code_string_concat("amc precompile: amc --lib failed for ", p->ClassName));
-                    #line 1769 "./src/main.am"
+                    #line 1792 "./src/main.am"
                     Console_WriteError(amcRes->Stdout);
                 } else {
-                    #line 1771 "./src/main.am"
+                    #line 1794 "./src/main.am"
                     code_string cmd = "gcc -O2";
-                    #line 1772 "./src/main.am"
+                    #line 1795 "./src/main.am"
                     if (String_Length(amcRuntime) > 0LL) {
-                        #line 1773 "./src/main.am"
+                        #line 1796 "./src/main.am"
                         cmd = (code_string_concat((code_string_concat((code_string_concat(cmd, " -I\"")), amcRuntime)), "\""));
                     }
-                    #line 1781 "./src/main.am"
+                    #line 1804 "./src/main.am"
                     code_string pkgRuntime = code_string_concat(p->PkgDir, "/runtime");
-                    #line 1782 "./src/main.am"
+                    #line 1805 "./src/main.am"
                     cmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(cmd, " -I\"")), pkgRuntime)), "\" -I\"")), p->PkgDir)), "\""));
-                    #line 1791 "./src/main.am"
+                    #line 1814 "./src/main.am"
                     AmalgameList* allCachedDirs = Amalgame_Compiler_AddCommand_AllCachedRuntimeDirs();
-                    #line 1792 "./src/main.am"
+                    #line 1815 "./src/main.am"
                     i64 acn = AmalgameList_count(allCachedDirs);
-                    #line 1793 "./src/main.am"
+                    #line 1816 "./src/main.am"
                     for (i64 aci = 0LL; aci < acn; aci++) {
-                        #line 1794 "./src/main.am"
+                        #line 1817 "./src/main.am"
                         cmd = (code_string_concat((code_string_concat((code_string_concat(cmd, " -I\"")), (code_string)AmalgameList_get(allCachedDirs, aci))), "\""));
                     }
-                    #line 1796 "./src/main.am"
+                    #line 1819 "./src/main.am"
                     if (String_Length(p->CFlags) > 0LL) {
-                        #line 1797 "./src/main.am"
+                        #line 1820 "./src/main.am"
                         cmd = (code_string_concat((code_string_concat(cmd, " ")), p->CFlags));
                     }
-                    #line 1799 "./src/main.am"
+                    #line 1822 "./src/main.am"
                     cmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(cmd, " -w -c \"")), amCsrc)), "\" -o \"")), amObj)), "\""));
-                    #line 1800 "./src/main.am"
+                    #line 1823 "./src/main.am"
                     AmalgameProcessResult* gccRes = Process_RunCapture(cmd);
-                    #line 1801 "./src/main.am"
+                    #line 1824 "./src/main.am"
                     if (gccRes->Exit != 0LL) {
-                        #line 1802 "./src/main.am"
+                        #line 1825 "./src/main.am"
                         Console_WriteError(code_string_concat("amc precompile: gcc failed for ", p->ClassName));
-                        #line 1803 "./src/main.am"
+                        #line 1826 "./src/main.am"
                         Console_WriteError(gccRes->Stdout);
                     } else {
-                        #line 1805 "./src/main.am"
+                        #line 1828 "./src/main.am"
                         Console_WriteLine(code_string_concat((code_string_concat((code_string_concat((code_string_concat("Pre-compiled ", p->ClassName)), " (")), String_FromInt(amCount))), " AM sources)"));
-                        #line 1806 "./src/main.am"
+                        #line 1829 "./src/main.am"
                         AmalgameList_add(out, AMALGAME_BOX(amObj));
                     }
                 }
             }
         }
-        #line 1813 "./src/main.am"
+        #line 1836 "./src/main.am"
         i64 nn = AmalgameList_count(nativeSources);
-        #line 1814 "./src/main.am"
+        #line 1837 "./src/main.am"
         for (i64 j = 0LL; j < nn; j++) {
-            #line 1815 "./src/main.am"
+            #line 1838 "./src/main.am"
             code_string srcPath = (code_string)AmalgameList_get(nativeSources, j);
-            #line 1816 "./src/main.am"
+            #line 1839 "./src/main.am"
             i64 lastSlash = String_LastIndexOf(srcPath, "/");
-            #line 1817 "./src/main.am"
+            #line 1840 "./src/main.am"
             code_string srcLeaf = srcPath;
-            #line 1818 "./src/main.am"
+            #line 1841 "./src/main.am"
             if (lastSlash >= 0LL) {
-                #line 1819 "./src/main.am"
+                #line 1842 "./src/main.am"
                 srcLeaf = String_Substring(srcPath, lastSlash + 1LL, (String_Length(srcPath) - lastSlash) - 1LL);
             }
-            #line 1821 "./src/main.am"
-            code_string persistentObj = code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(persistentDir, "/")), p->ClassName)), "-")), srcLeaf)), ".o");
-            #line 1822 "./src/main.am"
-            if (File_Exists(persistentObj)) {
-                #line 1823 "./src/main.am"
-                AmalgameList_add(out, AMALGAME_BOX(persistentObj));
-                #line 1824 "./src/main.am"
-                continue;
-            }
-            #line 1826 "./src/main.am"
-            code_string objPath = code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(Amalgame_Compiler_Program_TempDir(), "/amc-pkg-")), p->ClassName)), "-")), srcLeaf)), ".o");
-            #line 1827 "./src/main.am"
-            if (File_Exists(objPath)) {
-                #line 1828 "./src/main.am"
-                AmalgameList_add(out, AMALGAME_BOX(objPath));
-                #line 1829 "./src/main.am"
-                continue;
-            }
-            #line 1831 "./src/main.am"
-            code_bool isCxx = Amalgame_Compiler_PackageRegistry_IsCxxSource(srcPath);
-            #line 1832 "./src/main.am"
-            code_string cmd = "";
-            #line 1833 "./src/main.am"
-            if (isCxx) {
-                #line 1834 "./src/main.am"
-                cmd = "g++ -O2";
-            } else {
-                #line 1836 "./src/main.am"
-                cmd = "gcc -O2";
-            }
-            #line 1838 "./src/main.am"
-            if (String_Length(amcRuntime) > 0LL) {
-                #line 1839 "./src/main.am"
-                cmd = (code_string_concat((code_string_concat((code_string_concat(cmd, " -I\"")), amcRuntime)), "\""));
-            }
-            #line 1843 "./src/main.am"
-            AmalgameList* cachedNativeDirs = Amalgame_Compiler_AddCommand_AllCachedRuntimeDirs();
             #line 1844 "./src/main.am"
-            i64 cndN = AmalgameList_count(cachedNativeDirs);
+            code_string persistentObj = code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(persistentDir, "/")), p->ClassName)), "-")), srcLeaf)), ".o");
             #line 1845 "./src/main.am"
-            for (i64 cndI = 0LL; cndI < cndN; cndI++) {
+            if (File_Exists(persistentObj)) {
                 #line 1846 "./src/main.am"
-                cmd = (code_string_concat((code_string_concat((code_string_concat(cmd, " -I\"")), (code_string)AmalgameList_get(cachedNativeDirs, cndI))), "\""));
+                AmalgameList_add(out, AMALGAME_BOX(persistentObj));
+                #line 1847 "./src/main.am"
+                continue;
             }
-            #line 1848 "./src/main.am"
-            if (isCxx && (String_Length(p->CxxFlags) > 0LL)) {
-                #line 1849 "./src/main.am"
-                cmd = (code_string_concat((code_string_concat(cmd, " ")), p->CxxFlags));
-            }
-            #line 1851 "./src/main.am"
-            if (!isCxx && (String_Length(p->CFlags) > 0LL)) {
+            #line 1849 "./src/main.am"
+            code_string objPath = code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(Amalgame_Compiler_Program_TempDir(), "/amc-pkg-")), p->ClassName)), "-")), srcLeaf)), ".o");
+            #line 1850 "./src/main.am"
+            if (File_Exists(objPath)) {
+                #line 1851 "./src/main.am"
+                AmalgameList_add(out, AMALGAME_BOX(objPath));
                 #line 1852 "./src/main.am"
-                cmd = (code_string_concat((code_string_concat(cmd, " ")), p->CFlags));
+                continue;
             }
             #line 1854 "./src/main.am"
-            cmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(cmd, " -w -c \"")), srcPath)), "\" -o \"")), objPath)), "\""));
+            code_bool isCxx = Amalgame_Compiler_PackageRegistry_IsCxxSource(srcPath);
             #line 1855 "./src/main.am"
-            AmalgameProcessResult* res = Process_RunCapture(cmd);
+            code_string cmd = "";
             #line 1856 "./src/main.am"
-            if (res->Exit != 0LL) {
+            if (isCxx) {
                 #line 1857 "./src/main.am"
-                Console_WriteError(code_string_concat("amc test: failed to pre-compile ", srcPath));
-                #line 1858 "./src/main.am"
-                Console_WriteError(res->Stdout);
+                cmd = "g++ -O2";
+            } else {
                 #line 1859 "./src/main.am"
-                continue;
+                cmd = "gcc -O2";
             }
             #line 1861 "./src/main.am"
+            if (String_Length(amcRuntime) > 0LL) {
+                #line 1862 "./src/main.am"
+                cmd = (code_string_concat((code_string_concat((code_string_concat(cmd, " -I\"")), amcRuntime)), "\""));
+            }
+            #line 1866 "./src/main.am"
+            AmalgameList* cachedNativeDirs = Amalgame_Compiler_AddCommand_AllCachedRuntimeDirs();
+            #line 1867 "./src/main.am"
+            i64 cndN = AmalgameList_count(cachedNativeDirs);
+            #line 1868 "./src/main.am"
+            for (i64 cndI = 0LL; cndI < cndN; cndI++) {
+                #line 1869 "./src/main.am"
+                cmd = (code_string_concat((code_string_concat((code_string_concat(cmd, " -I\"")), (code_string)AmalgameList_get(cachedNativeDirs, cndI))), "\""));
+            }
+            #line 1871 "./src/main.am"
+            if (isCxx && (String_Length(p->CxxFlags) > 0LL)) {
+                #line 1872 "./src/main.am"
+                cmd = (code_string_concat((code_string_concat(cmd, " ")), p->CxxFlags));
+            }
+            #line 1874 "./src/main.am"
+            if (!isCxx && (String_Length(p->CFlags) > 0LL)) {
+                #line 1875 "./src/main.am"
+                cmd = (code_string_concat((code_string_concat(cmd, " ")), p->CFlags));
+            }
+            #line 1877 "./src/main.am"
+            cmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(cmd, " -w -c \"")), srcPath)), "\" -o \"")), objPath)), "\""));
+            #line 1878 "./src/main.am"
+            AmalgameProcessResult* res = Process_RunCapture(cmd);
+            #line 1879 "./src/main.am"
+            if (res->Exit != 0LL) {
+                #line 1880 "./src/main.am"
+                Console_WriteError(code_string_concat("amc test: failed to pre-compile ", srcPath));
+                #line 1881 "./src/main.am"
+                Console_WriteError(res->Stdout);
+                #line 1882 "./src/main.am"
+                continue;
+            }
+            #line 1884 "./src/main.am"
             Console_WriteLine(code_string_concat((code_string_concat((code_string_concat("Pre-compiled ", p->ClassName)), " source: ")), srcLeaf));
-            #line 1862 "./src/main.am"
+            #line 1885 "./src/main.am"
             AmalgameList_add(out, AMALGAME_BOX(objPath));
         }
     }
-    #line 1865 "./src/main.am"
+    #line 1888 "./src/main.am"
     return out;
 }
 
 void Amalgame_Compiler_Program_PrintPackageSuggestionsForOutput(code_string output, code_string amcPath) {
-    #line 1895 "./src/main.am"
+    #line 1918 "./src/main.am"
     AmalgameList* lines = String_Split(output, "\n");
-    #line 1896 "./src/main.am"
+    #line 1919 "./src/main.am"
     i64 n = AmalgameList_count(lines);
-    #line 1897 "./src/main.am"
+    #line 1920 "./src/main.am"
     code_string prefix = "Unknown symbol '";
-    #line 1898 "./src/main.am"
+    #line 1921 "./src/main.am"
     i64 prefLen = String_Length(prefix);
-    #line 1899 "./src/main.am"
+    #line 1922 "./src/main.am"
     AmalgameList* seen = AmalgameList_new();
-    #line 1900 "./src/main.am"
+    #line 1923 "./src/main.am"
     code_bool headerPrinted = 0;
-    #line 1901 "./src/main.am"
+    #line 1924 "./src/main.am"
     code_string cmd = "amc";
-    #line 1902 "./src/main.am"
+    #line 1925 "./src/main.am"
     if (String_Length(amcPath) > 0LL) {
         cmd = amcPath;
     }
-    #line 1903 "./src/main.am"
+    #line 1926 "./src/main.am"
     for (i64 li = 0LL; li < n; li++) {
-        #line 1904 "./src/main.am"
+        #line 1927 "./src/main.am"
         code_string line = (code_string)AmalgameList_get(lines, li);
-        #line 1905 "./src/main.am"
+        #line 1928 "./src/main.am"
         i64 idx = String_IndexOf(line, prefix);
-        #line 1906 "./src/main.am"
+        #line 1929 "./src/main.am"
         if (idx < 0LL) {
             continue;
         }
-        #line 1907 "./src/main.am"
+        #line 1930 "./src/main.am"
         i64 restLen = (String_Length(line) - idx) - prefLen;
-        #line 1908 "./src/main.am"
+        #line 1931 "./src/main.am"
         if (restLen <= 0LL) {
             continue;
         }
-        #line 1909 "./src/main.am"
+        #line 1932 "./src/main.am"
         code_string rest = String_Substring(line, idx + prefLen, restLen);
-        #line 1910 "./src/main.am"
+        #line 1933 "./src/main.am"
         i64 endQuote = String_IndexOf(rest, "'");
-        #line 1911 "./src/main.am"
+        #line 1934 "./src/main.am"
         if (endQuote <= 0LL) {
             continue;
         }
-        #line 1912 "./src/main.am"
+        #line 1935 "./src/main.am"
         code_string symName = String_Substring(rest, 0LL, endQuote);
-        #line 1913 "./src/main.am"
+        #line 1936 "./src/main.am"
         if ((code_string_equals(symName, "_")) || (code_string_equals(symName, "_unknown_"))) {
             continue;
         }
-        #line 1915 "./src/main.am"
+        #line 1938 "./src/main.am"
         i64 ns = AmalgameList_count(seen);
-        #line 1916 "./src/main.am"
+        #line 1939 "./src/main.am"
         code_bool dup = 0;
-        #line 1917 "./src/main.am"
+        #line 1940 "./src/main.am"
         for (i64 si = 0LL; si < ns; si++) {
-            #line 1918 "./src/main.am"
+            #line 1941 "./src/main.am"
             if (code_string_equals((code_string)AmalgameList_get(seen, si), symName)) {
                 dup = 1;
             }
         }
-        #line 1920 "./src/main.am"
+        #line 1943 "./src/main.am"
         if (dup) {
             continue;
         }
-        #line 1921 "./src/main.am"
+        #line 1944 "./src/main.am"
         AmalgameList_add(seen, AMALGAME_BOX(symName));
-        #line 1922 "./src/main.am"
+        #line 1945 "./src/main.am"
         AmalgameProcessResult* result = Process_RunCapture(code_string_concat((code_string_concat(cmd, " package suggest --json ")), symName));
-        #line 1923 "./src/main.am"
+        #line 1946 "./src/main.am"
         if (result->Exit != 0LL) {
             continue;
         }
-        #line 1924 "./src/main.am"
+        #line 1947 "./src/main.am"
         code_string trimmed = String_Trim(result->Stdout);
-        #line 1925 "./src/main.am"
+        #line 1948 "./src/main.am"
         if ((String_Length(trimmed) == 0LL) || (code_string_equals(trimmed, "[]"))) {
             continue;
         }
-        #line 1926 "./src/main.am"
+        #line 1949 "./src/main.am"
         Amalgame_Compiler_JsonResult* parsed = Amalgame_Compiler_Json_Parse(trimmed);
-        #line 1927 "./src/main.am"
+        #line 1950 "./src/main.am"
         if (!parsed->Ok) {
             continue;
         }
-        #line 1928 "./src/main.am"
+        #line 1951 "./src/main.am"
         Amalgame_Compiler_JsonValue* doc = parsed->Value;
-        #line 1929 "./src/main.am"
+        #line 1952 "./src/main.am"
         if (Amalgame_Compiler_JsonValue_IsNull(doc) || !Amalgame_Compiler_JsonValue_IsArray(doc)) {
             continue;
         }
-        #line 1930 "./src/main.am"
+        #line 1953 "./src/main.am"
         AmalgameList* arr = Amalgame_Compiler_JsonValue_AsArray(doc);
-        #line 1931 "./src/main.am"
+        #line 1954 "./src/main.am"
         i64 nr = AmalgameList_count(arr);
-        #line 1932 "./src/main.am"
+        #line 1955 "./src/main.am"
         if (nr == 0LL) {
             continue;
         }
-        #line 1933 "./src/main.am"
+        #line 1956 "./src/main.am"
         if (!headerPrinted) {
-            #line 1934 "./src/main.am"
+            #line 1957 "./src/main.am"
             Console_WriteLine("");
-            #line 1935 "./src/main.am"
+            #line 1958 "./src/main.am"
             Console_WriteLine("hint: unresolved symbols match curated packages — install via:");
-            #line 1936 "./src/main.am"
+            #line 1959 "./src/main.am"
             headerPrinted = 1;
         }
-        #line 1938 "./src/main.am"
+        #line 1961 "./src/main.am"
         Console_WriteLine(code_string_concat((code_string_concat("  '", symName)), "':"));
-        #line 1939 "./src/main.am"
+        #line 1962 "./src/main.am"
         for (i64 ri = 0LL; ri < nr; ri++) {
-            #line 1940 "./src/main.am"
+            #line 1963 "./src/main.am"
             Amalgame_Compiler_JsonValue* entry = (Amalgame_Compiler_JsonValue*)AmalgameList_get(arr, ri);
-            #line 1941 "./src/main.am"
+            #line 1964 "./src/main.am"
             code_string pn = Amalgame_Compiler_JsonValue_AsString(Amalgame_Compiler_JsonValue_Get(entry, "name"));
-            #line 1942 "./src/main.am"
+            #line 1965 "./src/main.am"
             code_string pt = Amalgame_Compiler_JsonValue_AsString(Amalgame_Compiler_JsonValue_Get(entry, "latest_compatible_tag"));
-            #line 1943 "./src/main.am"
+            #line 1966 "./src/main.am"
             code_string hintLine = code_string_concat("    amc package add ", pn);
-            #line 1944 "./src/main.am"
+            #line 1967 "./src/main.am"
             if (String_Length(pt) > 0LL) {
                 hintLine = (code_string_concat((code_string_concat(hintLine, "@")), pt));
             }
-            #line 1945 "./src/main.am"
+            #line 1968 "./src/main.am"
             Console_WriteLine(hintLine);
         }
     }
 }
 
 static code_string Amalgame_Compiler_Program_TomlRawValue(AmalgameList* lines, code_string key) {
-    #line 1953 "./src/main.am"
+    #line 1976 "./src/main.am"
     i64 n = AmalgameList_count(lines);
-    #line 1954 "./src/main.am"
+    #line 1977 "./src/main.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 1955 "./src/main.am"
+        #line 1978 "./src/main.am"
         code_string t = String_TrimStart((code_string)AmalgameList_get(lines, i));
-        #line 1956 "./src/main.am"
+        #line 1979 "./src/main.am"
         if (String_StartsWith(t, "#")) {
             continue;
         }
-        #line 1957 "./src/main.am"
+        #line 1980 "./src/main.am"
         if (String_StartsWith(t, key)) {
-            #line 1958 "./src/main.am"
+            #line 1981 "./src/main.am"
             code_string after = String_TrimStart(String_From(t, String_Length(key)));
-            #line 1959 "./src/main.am"
+            #line 1982 "./src/main.am"
             if (String_StartsWith(after, "=")) {
-                #line 1960 "./src/main.am"
+                #line 1983 "./src/main.am"
                 return String_Trim(String_From(after, 1LL));
             }
         }
     }
-    #line 1964 "./src/main.am"
+    #line 1987 "./src/main.am"
     return "";
 }
 
 static code_string Amalgame_Compiler_Program_TomlScalar(AmalgameList* lines, code_string key) {
-    #line 1969 "./src/main.am"
+    #line 1992 "./src/main.am"
     code_string v = Amalgame_Compiler_Program_TomlRawValue(lines, key);
-    #line 1970 "./src/main.am"
+    #line 1993 "./src/main.am"
     i64 n = String_Length(v);
-    #line 1971 "./src/main.am"
+    #line 1994 "./src/main.am"
     if (((n >= 2LL) && String_StartsWith(v, "\"")) && String_EndsWith(v, "\"")) {
-        #line 1972 "./src/main.am"
+        #line 1995 "./src/main.am"
         v = String_Substring(v, 1LL, n - 2LL);
     }
-    #line 1974 "./src/main.am"
+    #line 1997 "./src/main.am"
     return v;
 }
 
 static AmalgameList* Amalgame_Compiler_Program_TomlArray(AmalgameList* lines, code_string key) {
-    #line 1977 "./src/main.am"
+    #line 2000 "./src/main.am"
     AmalgameList* out = AmalgameList_new();
-    #line 1978 "./src/main.am"
+    #line 2001 "./src/main.am"
     code_string raw = Amalgame_Compiler_Program_TomlRawValue(lines, key);
-    #line 1979 "./src/main.am"
+    #line 2002 "./src/main.am"
     if (String_Length(raw) == 0LL) {
         return out;
     }
-    #line 1980 "./src/main.am"
+    #line 2003 "./src/main.am"
     raw = String_Replace(raw, "[", "");
-    #line 1981 "./src/main.am"
+    #line 2004 "./src/main.am"
     raw = String_Replace(raw, "]", "");
-    #line 1982 "./src/main.am"
+    #line 2005 "./src/main.am"
     raw = String_Replace(raw, "\"", "");
-    #line 1983 "./src/main.am"
+    #line 2006 "./src/main.am"
     AmalgameList* parts = String_Split(raw, ",");
-    #line 1984 "./src/main.am"
+    #line 2007 "./src/main.am"
     i64 pn = AmalgameList_count(parts);
-    #line 1985 "./src/main.am"
+    #line 2008 "./src/main.am"
     for (i64 i = 0LL; i < pn; i++) {
-        #line 1986 "./src/main.am"
+        #line 2009 "./src/main.am"
         code_string v = String_Trim((code_string)AmalgameList_get(parts, i));
-        #line 1987 "./src/main.am"
+        #line 2010 "./src/main.am"
         if (String_Length(v) > 0LL) {
             AmalgameList_add(out, AMALGAME_BOX(v));
         }
     }
-    #line 1989 "./src/main.am"
+    #line 2012 "./src/main.am"
     return out;
 }
 
 static code_string Amalgame_Compiler_Program_EnvDirFlags(code_string envName, code_string flag) {
-    #line 1993 "./src/main.am"
+    #line 2016 "./src/main.am"
     code_string v = Env_Get(envName);
-    #line 1994 "./src/main.am"
+    #line 2017 "./src/main.am"
     if (String_Length(v) == 0LL) {
         return "";
     }
-    #line 1995 "./src/main.am"
+    #line 2018 "./src/main.am"
     code_string s = "";
-    #line 1996 "./src/main.am"
+    #line 2019 "./src/main.am"
     AmalgameList* parts = String_Split(v, ":");
-    #line 1997 "./src/main.am"
+    #line 2020 "./src/main.am"
     i64 pn = AmalgameList_count(parts);
-    #line 1998 "./src/main.am"
+    #line 2021 "./src/main.am"
     for (i64 i = 0LL; i < pn; i++) {
-        #line 1999 "./src/main.am"
+        #line 2022 "./src/main.am"
         code_string d = String_Trim((code_string)AmalgameList_get(parts, i));
-        #line 2000 "./src/main.am"
+        #line 2023 "./src/main.am"
         if (String_Length(d) > 0LL) {
             s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, " ")), flag)), "\"")), d)), "\""));
         }
     }
-    #line 2002 "./src/main.am"
+    #line 2025 "./src/main.am"
     return s;
 }
 
 i64 Amalgame_Compiler_Program_LinkEmbedded(code_string target, code_string outC, code_string outBin, code_string amcRuntime, code_string boardPath, code_bool verbose, code_bool debug) {
-    #line 2019 "./src/main.am"
+    #line 2042 "./src/main.am"
     code_string embDir = code_string_concat(amcRuntime, "/embedded");
-    #line 2020 "./src/main.am"
+    #line 2043 "./src/main.am"
     code_string startup = "";
-    #line 2021 "./src/main.am"
+    #line 2044 "./src/main.am"
     code_string ld = "";
-    #line 2022 "./src/main.am"
+    #line 2045 "./src/main.am"
     code_string cpu = Amalgame_Compiler_Program_TargetCpuFlags(target);
-    #line 2023 "./src/main.am"
+    #line 2046 "./src/main.am"
     AmalgameList* defines = AmalgameList_new();
-    #line 2024 "./src/main.am"
+    #line 2047 "./src/main.am"
     AmalgameList* libs = AmalgameList_new();
-    #line 2025 "./src/main.am"
+    #line 2048 "./src/main.am"
     code_string incBoard = code_string_concat((code_string_concat(" -I\"", embDir)), "\"");
-    #line 2027 "./src/main.am"
+    #line 2050 "./src/main.am"
     if (String_Length(boardPath) > 0LL) {
-        #line 2029 "./src/main.am"
+        #line 2052 "./src/main.am"
         code_string manifest = code_string_concat(boardPath, "/amalgame.toml");
-        #line 2030 "./src/main.am"
+        #line 2053 "./src/main.am"
         if (!File_Exists(manifest)) {
-            #line 2031 "./src/main.am"
+            #line 2054 "./src/main.am"
             Console_WriteError(code_string_concat("amc build --board: no amalgame.toml at ", boardPath));
-            #line 2032 "./src/main.am"
+            #line 2055 "./src/main.am"
             return 1LL;
         }
-        #line 2034 "./src/main.am"
+        #line 2057 "./src/main.am"
         AmalgameList* mlines = String_Split(File_ReadAll(manifest), "\n");
-        #line 2035 "./src/main.am"
+        #line 2058 "./src/main.am"
         startup = (code_string_concat(boardPath, "/boards/startup.c"));
-        #line 2036 "./src/main.am"
+        #line 2059 "./src/main.am"
         code_string linkerRel = Amalgame_Compiler_Program_TomlScalar(mlines, "linker");
-        #line 2037 "./src/main.am"
+        #line 2060 "./src/main.am"
         if (String_Length(linkerRel) == 0LL) {
-            #line 2038 "./src/main.am"
+            #line 2061 "./src/main.am"
             Console_WriteError(code_string_concat("amc build --board: [target].linker missing in ", manifest));
-            #line 2039 "./src/main.am"
+            #line 2062 "./src/main.am"
             return 1LL;
         }
-        #line 2041 "./src/main.am"
+        #line 2064 "./src/main.am"
         ld = (code_string_concat((code_string_concat(boardPath, "/")), linkerRel));
-        #line 2042 "./src/main.am"
+        #line 2065 "./src/main.am"
         code_string cf = Amalgame_Compiler_Program_TomlScalar(mlines, "cpu_flags");
-        #line 2043 "./src/main.am"
+        #line 2066 "./src/main.am"
         if (String_Length(cf) > 0LL) {
             cpu = cf;
         }
-        #line 2044 "./src/main.am"
+        #line 2067 "./src/main.am"
         defines = Amalgame_Compiler_Program_TomlArray(mlines, "defines");
-        #line 2045 "./src/main.am"
+        #line 2068 "./src/main.am"
         libs = Amalgame_Compiler_Program_TomlArray(mlines, "libs");
-        #line 2046 "./src/main.am"
+        #line 2069 "./src/main.am"
         incBoard = (code_string_concat((code_string_concat((code_string_concat(incBoard, " -I\"")), boardPath)), "/runtime\""));
-        #line 2047 "./src/main.am"
+        #line 2070 "./src/main.am"
         code_string embInc = Amalgame_Compiler_Program_EnvDirFlags("AMC_EMBED_INC", "-I");
-        #line 2048 "./src/main.am"
+        #line 2071 "./src/main.am"
         if (String_Length(embInc) == 0LL) {
-            #line 2051 "./src/main.am"
+            #line 2074 "./src/main.am"
             code_string home = Env_Get("HOME");
-            #line 2052 "./src/main.am"
+            #line 2075 "./src/main.am"
             if ((String_Length(home) > 0LL) && File_Exists(code_string_concat(home, "/libopencm3/include"))) {
-                #line 2053 "./src/main.am"
+                #line 2076 "./src/main.am"
                 embInc = (code_string_concat((code_string_concat(" -I\"", home)), "/libopencm3/include\""));
             }
         }
-        #line 2056 "./src/main.am"
+        #line 2079 "./src/main.am"
         incBoard = (code_string_concat(incBoard, embInc));
-        #line 2061 "./src/main.am"
+        #line 2084 "./src/main.am"
         code_string hdr = Amalgame_Compiler_Program_TomlScalar(mlines, "header");
-        #line 2062 "./src/main.am"
+        #line 2085 "./src/main.am"
         if (String_Length(hdr) > 0LL) {
-            #line 2063 "./src/main.am"
+            #line 2086 "./src/main.am"
             code_string base = hdr;
-            #line 2064 "./src/main.am"
+            #line 2087 "./src/main.am"
             i64 sl = String_LastIndexOf(hdr, "/");
-            #line 2065 "./src/main.am"
+            #line 2088 "./src/main.am"
             if (sl >= 0LL) {
                 base = String_Substring(hdr, sl + 1LL, (String_Length(hdr) - sl) - 1LL);
             }
-            #line 2066 "./src/main.am"
+            #line 2089 "./src/main.am"
             incBoard = (code_string_concat((code_string_concat((code_string_concat(incBoard, " -DAMC_BOARD_HEADER='\"")), base)), "\"'"));
         }
     } else {
-        #line 2073 "./src/main.am"
+        #line 2096 "./src/main.am"
         code_string board = "";
-        #line 2074 "./src/main.am"
+        #line 2097 "./src/main.am"
         if (code_string_equals(target, "cortex-m3")) {
             board = "qemu-lm3s6965";
         }
-        #line 2075 "./src/main.am"
+        #line 2098 "./src/main.am"
         if (code_string_equals(target, "esp32s3")) {
             board = "esp32s3-ramload";
         }
-        #line 2076 "./src/main.am"
+        #line 2099 "./src/main.am"
         if (String_Length(board) == 0LL) {
-            #line 2077 "./src/main.am"
+            #line 2100 "./src/main.am"
             Console_WriteError(code_string_concat((code_string_concat("amc build --target=", target)), ": no bundled board asset."));
-            #line 2078 "./src/main.am"
+            #line 2101 "./src/main.am"
             Console_WriteError("  cortex-m3 ships the QEMU lm3s6965 board; esp32s3 ships a");
-            #line 2079 "./src/main.am"
+            #line 2102 "./src/main.am"
             Console_WriteError("  RAM-loaded board; for other targets pass --board=<pkg>.");
-            #line 2080 "./src/main.am"
+            #line 2103 "./src/main.am"
             return 1LL;
         }
-        #line 2082 "./src/main.am"
+        #line 2105 "./src/main.am"
         code_string boardDir = code_string_concat((code_string_concat(embDir, "/boards/")), board);
-        #line 2083 "./src/main.am"
+        #line 2106 "./src/main.am"
         startup = (code_string_concat(boardDir, "/startup.c"));
-        #line 2084 "./src/main.am"
+        #line 2107 "./src/main.am"
         ld = (code_string_concat(boardDir, "/board.ld"));
     }
-    #line 2086 "./src/main.am"
+    #line 2109 "./src/main.am"
     if (!File_Exists(startup) || !File_Exists(ld)) {
-        #line 2087 "./src/main.am"
+        #line 2110 "./src/main.am"
         Console_WriteError(code_string_concat((code_string_concat((code_string_concat((code_string_concat("amc build: board startup/linker missing (", startup)), " / ")), ld)), ")"));
-        #line 2088 "./src/main.am"
+        #line 2111 "./src/main.am"
         return 1LL;
     }
-    #line 2095 "./src/main.am"
+    #line 2118 "./src/main.am"
     code_string extraSrc = "";
-    #line 2096 "./src/main.am"
+    #line 2119 "./src/main.am"
     i64 sdir = String_LastIndexOf(startup, "/");
-    #line 2097 "./src/main.am"
+    #line 2120 "./src/main.am"
     if (sdir >= 0LL) {
-        #line 2098 "./src/main.am"
+        #line 2121 "./src/main.am"
         code_string bdir = String_Substring(startup, 0LL, sdir);
-        #line 2099 "./src/main.am"
+        #line 2122 "./src/main.am"
         AmalgameList* cands = AmalgameList_new();
-        #line 2100 "./src/main.am"
+        #line 2123 "./src/main.am"
         AmalgameList_add(cands, AMALGAME_BOX("vectors.S"));
-        #line 2101 "./src/main.am"
+        #line 2124 "./src/main.am"
         AmalgameList_add(cands, AMALGAME_BOX("interrupts.c"));
-        #line 2102 "./src/main.am"
+        #line 2125 "./src/main.am"
         AmalgameList_add(cands, AMALGAME_BOX("heap.c"));
-        #line 2103 "./src/main.am"
+        #line 2126 "./src/main.am"
         i64 cn = AmalgameList_count(cands);
-        #line 2104 "./src/main.am"
+        #line 2127 "./src/main.am"
         for (i64 ci = 0LL; ci < cn; ci++) {
-            #line 2105 "./src/main.am"
+            #line 2128 "./src/main.am"
             code_string f = code_string_concat((code_string_concat(bdir, "/")), (code_string)AmalgameList_get(cands, ci));
-            #line 2106 "./src/main.am"
+            #line 2129 "./src/main.am"
             if (File_Exists(f)) {
                 extraSrc = (code_string_concat((code_string_concat((code_string_concat(extraSrc, " \"")), f)), "\""));
             }
         }
     }
-    #line 2110 "./src/main.am"
+    #line 2133 "./src/main.am"
     code_string cc = Amalgame_Compiler_Program_TargetCC(target);
-    #line 2111 "./src/main.am"
+    #line 2134 "./src/main.am"
     code_string ccHint = "sudo apt install gcc-arm-none-eabi  (Debian/Ubuntu)";
-    #line 2112 "./src/main.am"
+    #line 2135 "./src/main.am"
     if (Amalgame_Compiler_Program_TargetIsXtensa(target)) {
-        #line 2113 "./src/main.am"
+        #line 2136 "./src/main.am"
         ccHint = "install the ESP-IDF Xtensa toolchain (xtensa-esp32s3-elf-gcc), e.g. via esp-idf or PlatformIO; put its bin/ on PATH";
     }
-    #line 2115 "./src/main.am"
+    #line 2138 "./src/main.am"
     if (!Amalgame_Compiler_Program_RequireTool(cc, ccHint)) {
-        #line 2116 "./src/main.am"
+        #line 2139 "./src/main.am"
         return 1LL;
     }
-    #line 2118 "./src/main.am"
+    #line 2141 "./src/main.am"
     code_string optFlag = "-Os";
-    #line 2119 "./src/main.am"
+    #line 2142 "./src/main.am"
     if (debug) {
         optFlag = "-O0 -g";
     }
-    #line 2120 "./src/main.am"
+    #line 2143 "./src/main.am"
     code_string cmd = code_string_concat((code_string_concat((code_string_concat((code_string_concat(cc, " ")), cpu)), " ")), optFlag);
-    #line 2121 "./src/main.am"
+    #line 2144 "./src/main.am"
     cmd = (code_string_concat(cmd, " -ffreestanding -nostartfiles -ffunction-sections -fdata-sections -Wl,--gc-sections"));
-    #line 2122 "./src/main.am"
+    #line 2145 "./src/main.am"
     i64 dn = AmalgameList_count(defines);
-    #line 2123 "./src/main.am"
+    #line 2146 "./src/main.am"
     for (i64 di = 0LL; di < dn; di++) {
         cmd = (code_string_concat((code_string_concat(cmd, " -D")), (code_string)AmalgameList_get(defines, di)));
     }
-    #line 2124 "./src/main.am"
+    #line 2147 "./src/main.am"
     cmd = (code_string_concat(cmd, incBoard));
-    #line 2125 "./src/main.am"
+    #line 2148 "./src/main.am"
     cmd = (code_string_concat((code_string_concat((code_string_concat(cmd, " -T \"")), ld)), "\""));
-    #line 2126 "./src/main.am"
+    #line 2149 "./src/main.am"
     cmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(cmd, " \"")), startup)), "\"")), extraSrc)), " \"")), outC)), "\""));
-    #line 2127 "./src/main.am"
+    #line 2150 "./src/main.am"
     code_string embLib = Amalgame_Compiler_Program_EnvDirFlags("AMC_EMBED_LIB", "-L");
-    #line 2128 "./src/main.am"
+    #line 2151 "./src/main.am"
     if (String_Length(embLib) == 0LL) {
-        #line 2129 "./src/main.am"
+        #line 2152 "./src/main.am"
         code_string homeL = Env_Get("HOME");
-        #line 2130 "./src/main.am"
+        #line 2153 "./src/main.am"
         if ((String_Length(homeL) > 0LL) && File_Exists(code_string_concat(homeL, "/libopencm3/lib"))) {
-            #line 2131 "./src/main.am"
+            #line 2154 "./src/main.am"
             embLib = (code_string_concat((code_string_concat(" -L\"", homeL)), "/libopencm3/lib\""));
         }
     }
-    #line 2134 "./src/main.am"
+    #line 2157 "./src/main.am"
     cmd = (code_string_concat(cmd, embLib));
-    #line 2135 "./src/main.am"
+    #line 2158 "./src/main.am"
     i64 ln = AmalgameList_count(libs);
-    #line 2136 "./src/main.am"
+    #line 2159 "./src/main.am"
     for (i64 li = 0LL; li < ln; li++) {
         cmd = (code_string_concat((code_string_concat(cmd, " -l")), (code_string)AmalgameList_get(libs, li)));
     }
-    #line 2137 "./src/main.am"
+    #line 2160 "./src/main.am"
     cmd = (code_string_concat((code_string_concat((code_string_concat(cmd, " -o \"")), outBin)), "\" 2>&1"));
-    #line 2138 "./src/main.am"
+    #line 2161 "./src/main.am"
     if (verbose) {
         Console_WriteLine(code_string_concat((code_string_concat((code_string_concat("  ", cc)), ": ")), cmd));
     }
-    #line 2139 "./src/main.am"
+    #line 2162 "./src/main.am"
     AmalgameProcessResult* r = Process_RunCapture(cmd);
-    #line 2140 "./src/main.am"
+    #line 2163 "./src/main.am"
     if (r->Exit != 0LL) {
-        #line 2141 "./src/main.am"
+        #line 2164 "./src/main.am"
         Console_WriteError(code_string_concat((code_string_concat((code_string_concat("  [LINK-FAIL] ", cc)), " exited ")), String_FromInt(r->Exit)));
-        #line 2142 "./src/main.am"
+        #line 2165 "./src/main.am"
         Console_Write(r->Stdout);
-        #line 2143 "./src/main.am"
+        #line 2166 "./src/main.am"
         return 1LL;
     }
-    #line 2150 "./src/main.am"
+    #line 2173 "./src/main.am"
     if (Amalgame_Compiler_Program_TargetIsXtensa(target)) {
-        #line 2151 "./src/main.am"
+        #line 2174 "./src/main.am"
         if (!Amalgame_Compiler_Program_RequireTool("esptool", "pip install esptool  (or use the ESP-IDF / PlatformIO copy)")) {
-            #line 2152 "./src/main.am"
+            #line 2175 "./src/main.am"
             return 1LL;
         }
-        #line 2154 "./src/main.am"
+        #line 2177 "./src/main.am"
         code_string img = code_string_concat(outBin, ".bin");
-        #line 2155 "./src/main.am"
+        #line 2178 "./src/main.am"
         AmalgameProcessResult* elf2 = Process_RunCapture(code_string_concat((code_string_concat((code_string_concat((code_string_concat("esptool --chip esp32s3 elf2image --flash_mode dio --flash_freq 80m --flash_size 2MB -o \"", img)), "\" \"")), outBin)), "\" 2>&1"));
-        #line 2158 "./src/main.am"
+        #line 2181 "./src/main.am"
         if (elf2->Exit != 0LL) {
-            #line 2159 "./src/main.am"
+            #line 2182 "./src/main.am"
             Console_WriteError(code_string_concat("  [IMAGE-FAIL] esptool elf2image exited ", String_FromInt(elf2->Exit)));
-            #line 2160 "./src/main.am"
+            #line 2183 "./src/main.am"
             Console_Write(elf2->Stdout);
-            #line 2161 "./src/main.am"
+            #line 2184 "./src/main.am"
             return 1LL;
         }
-        #line 2163 "./src/main.am"
+        #line 2186 "./src/main.am"
         if (verbose) {
             Console_Write(elf2->Stdout);
         }
-        #line 2164 "./src/main.am"
+        #line 2187 "./src/main.am"
         Console_WriteLine(code_string_concat((code_string_concat((code_string_concat((code_string_concat("  image: ", img)), "  (flash with: esptool --chip esp32s3 write_flash 0x0 ")), img)), ")"));
     } else {
-        #line 2167 "./src/main.am"
+        #line 2190 "./src/main.am"
         code_string oc = Amalgame_Compiler_Program_TargetObjcopy(target);
-        #line 2168 "./src/main.am"
+        #line 2191 "./src/main.am"
         AmalgameProcessResult* cBin = Process_RunCapture(code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(oc, " -O binary \"")), outBin)), "\" \"")), outBin)), ".bin\" 2>&1"));
-        #line 2169 "./src/main.am"
+        #line 2192 "./src/main.am"
         if (cBin->Exit != 0LL) {
             Console_Write(cBin->Stdout);
         }
-        #line 2170 "./src/main.am"
+        #line 2193 "./src/main.am"
         AmalgameProcessResult* cHex = Process_RunCapture(code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(oc, " -O ihex \"")), outBin)), "\" \"")), outBin)), ".hex\" 2>&1"));
-        #line 2171 "./src/main.am"
+        #line 2194 "./src/main.am"
         if (cHex->Exit != 0LL) {
             Console_Write(cHex->Stdout);
         }
     }
-    #line 2173 "./src/main.am"
+    #line 2196 "./src/main.am"
     if (verbose) {
-        #line 2174 "./src/main.am"
+        #line 2197 "./src/main.am"
         AmalgameProcessResult* sz = Process_RunCapture(code_string_concat((code_string_concat((code_string_concat(Amalgame_Compiler_Program_TargetSize(target), " \"")), outBin)), "\" 2>&1"));
-        #line 2175 "./src/main.am"
+        #line 2198 "./src/main.am"
         Console_Write(sz->Stdout);
     }
-    #line 2177 "./src/main.am"
+    #line 2200 "./src/main.am"
     return 0LL;
 }
 
 code_bool Amalgame_Compiler_Program_RequireTool(code_string tool, code_string hint) {
-    #line 2185 "./src/main.am"
+    #line 2208 "./src/main.am"
     AmalgameProcessResult* p = Process_RunCapture(code_string_concat((code_string_concat("command -v '", tool)), "' 2>/dev/null"));
-    #line 2186 "./src/main.am"
+    #line 2209 "./src/main.am"
     if ((p->Exit == 0LL) && (String_Length(String_Trim(p->Stdout)) > 0LL)) {
         return 1;
     }
-    #line 2187 "./src/main.am"
+    #line 2210 "./src/main.am"
     Console_WriteError(code_string_concat((code_string_concat("amc: required tool '", tool)), "' not found on PATH."));
-    #line 2188 "./src/main.am"
+    #line 2211 "./src/main.am"
     Console_WriteError(code_string_concat("     install: ", hint));
-    #line 2189 "./src/main.am"
+    #line 2212 "./src/main.am"
     Console_WriteError("     or run:  tools/mcu-setup.sh  (installs the full MCU toolchain)");
-    #line 2190 "./src/main.am"
+    #line 2213 "./src/main.am"
     return 0;
 }
 
 i64 Amalgame_Compiler_Program_FlashEmbedded(code_string boardPath, code_string outBin) {
-    #line 2198 "./src/main.am"
+    #line 2221 "./src/main.am"
     if (String_Length(boardPath) == 0LL) {
-        #line 2199 "./src/main.am"
+        #line 2222 "./src/main.am"
         Console_WriteError("amc build --flash: needs --board=<pkg> declaring [target].flash_cmd");
-        #line 2200 "./src/main.am"
+        #line 2223 "./src/main.am"
         return 1LL;
     }
-    #line 2202 "./src/main.am"
+    #line 2225 "./src/main.am"
     code_string manifest = code_string_concat(boardPath, "/amalgame.toml");
-    #line 2203 "./src/main.am"
+    #line 2226 "./src/main.am"
     if (!File_Exists(manifest)) {
-        #line 2204 "./src/main.am"
+        #line 2227 "./src/main.am"
         Console_WriteError(code_string_concat("amc build --flash: no amalgame.toml at ", boardPath));
-        #line 2205 "./src/main.am"
+        #line 2228 "./src/main.am"
         return 1LL;
     }
-    #line 2207 "./src/main.am"
+    #line 2230 "./src/main.am"
     AmalgameList* lines = String_Split(File_ReadAll(manifest), "\n");
-    #line 2208 "./src/main.am"
+    #line 2231 "./src/main.am"
     code_string cmd = "";
-    #line 2209 "./src/main.am"
+    #line 2232 "./src/main.am"
     code_string tool = Amalgame_Compiler_Program_TomlScalar(lines, "flash_tool");
-    #line 2210 "./src/main.am"
+    #line 2233 "./src/main.am"
     if (code_string_equals(tool, "openocd")) {
-        #line 2211 "./src/main.am"
+        #line 2234 "./src/main.am"
         if (!Amalgame_Compiler_Program_RequireTool("openocd", "sudo apt install openocd")) {
             return 1LL;
         }
-        #line 2214 "./src/main.am"
+        #line 2237 "./src/main.am"
         code_string cfg = Amalgame_Compiler_Program_TomlScalar(lines, "openocd_cfg");
-        #line 2215 "./src/main.am"
+        #line 2238 "./src/main.am"
         code_string addr = Amalgame_Compiler_Program_TomlScalar(lines, "flash_addr");
-        #line 2216 "./src/main.am"
+        #line 2239 "./src/main.am"
         if (String_Length(addr) == 0LL) {
             addr = "0x08000000";
         }
-        #line 2217 "./src/main.am"
+        #line 2240 "./src/main.am"
         cmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("openocd -f ", cfg)), " -c \"program ")), outBin)), ".bin ")), addr)), " verify reset exit\""));
     } else {
-        #line 2222 "./src/main.am"
+        #line 2245 "./src/main.am"
         cmd = Amalgame_Compiler_Program_TomlScalar(lines, "flash_cmd");
-        #line 2223 "./src/main.am"
+        #line 2246 "./src/main.am"
         if (String_Length(cmd) == 0LL) {
-            #line 2224 "./src/main.am"
+            #line 2247 "./src/main.am"
             Console_WriteError(code_string_concat("amc build --flash: no [target].flash_tool/flash_cmd in ", manifest));
-            #line 2225 "./src/main.am"
+            #line 2248 "./src/main.am"
             return 1LL;
         }
-        #line 2227 "./src/main.am"
+        #line 2250 "./src/main.am"
         cmd = String_Replace(cmd, code_string_concat("{", "bin}"), code_string_concat(outBin, ".bin"));
-        #line 2228 "./src/main.am"
+        #line 2251 "./src/main.am"
         cmd = String_Replace(cmd, code_string_concat("{", "elf}"), outBin);
-        #line 2229 "./src/main.am"
+        #line 2252 "./src/main.am"
         cmd = String_Replace(cmd, code_string_concat("{", "hex}"), code_string_concat(outBin, ".hex"));
     }
-    #line 2231 "./src/main.am"
+    #line 2254 "./src/main.am"
     Console_WriteLine(code_string_concat("  flash: ", cmd));
-    #line 2232 "./src/main.am"
+    #line 2255 "./src/main.am"
     AmalgameProcessResult* r = Process_RunCapture(code_string_concat(cmd, " 2>&1"));
-    #line 2233 "./src/main.am"
+    #line 2256 "./src/main.am"
     Console_Write(r->Stdout);
-    #line 2234 "./src/main.am"
+    #line 2257 "./src/main.am"
     if (r->Exit != 0LL) {
-        #line 2235 "./src/main.am"
+        #line 2258 "./src/main.am"
         Console_WriteError(code_string_concat("  [FLASH-FAIL] flasher exited ", String_FromInt(r->Exit)));
-        #line 2236 "./src/main.am"
+        #line 2259 "./src/main.am"
         return 1LL;
     }
-    #line 2238 "./src/main.am"
+    #line 2261 "./src/main.am"
     Console_WriteLine(code_string_concat((code_string_concat("✓ Flashed ", outBin)), ".bin"));
-    #line 2239 "./src/main.am"
+    #line 2262 "./src/main.am"
     return 0LL;
 }
 
 i64 Amalgame_Compiler_Program_RunMonitor(i64 argc) {
-    #line 2248 "./src/main.am"
+    #line 2271 "./src/main.am"
     code_string port = "/dev/ttyACM0";
-    #line 2249 "./src/main.am"
+    #line 2272 "./src/main.am"
     code_string baud = "115200";
-    #line 2250 "./src/main.am"
+    #line 2273 "./src/main.am"
     i64 i = 2LL;
-    #line 2251 "./src/main.am"
+    #line 2274 "./src/main.am"
     while (i < argc) {
-        #line 2252 "./src/main.am"
+        #line 2275 "./src/main.am"
         code_string a = Args_Get(i);
-        #line 2253 "./src/main.am"
+        #line 2276 "./src/main.am"
         if (((code_string_equals(a, "--port")) || (code_string_equals(a, "-p"))) && ((i + 1LL) < argc)) {
-            #line 2254 "./src/main.am"
+            #line 2277 "./src/main.am"
             i = (i + 1LL);
-            #line 2255 "./src/main.am"
+            #line 2278 "./src/main.am"
             port = Args_Get(i);
         } else if (((code_string_equals(a, "--baud")) || (code_string_equals(a, "-b"))) && ((i + 1LL) < argc)) {
-            #line 2257 "./src/main.am"
+            #line 2280 "./src/main.am"
             i = (i + 1LL);
-            #line 2258 "./src/main.am"
+            #line 2281 "./src/main.am"
             baud = Args_Get(i);
         } else if ((code_string_equals(a, "-h")) || (code_string_equals(a, "--help"))) {
-            #line 2260 "./src/main.am"
+            #line 2283 "./src/main.am"
             Console_WriteError("Usage: amc monitor [--port /dev/ttyACM0] [--baud 115200]");
-            #line 2261 "./src/main.am"
+            #line 2284 "./src/main.am"
             Console_WriteError("  Stream a serial port (board UART / ST-LINK VCP) to the terminal.");
-            #line 2262 "./src/main.am"
+            #line 2285 "./src/main.am"
             return 0LL;
         }
-        #line 2264 "./src/main.am"
+        #line 2287 "./src/main.am"
         i = (i + 1LL);
     }
-    #line 2266 "./src/main.am"
+    #line 2289 "./src/main.am"
     if (!File_Exists(port)) {
-        #line 2267 "./src/main.am"
+        #line 2290 "./src/main.am"
         Console_WriteError(code_string_concat((code_string_concat("amc monitor: serial port '", port)), "' not found"));
-        #line 2268 "./src/main.am"
+        #line 2291 "./src/main.am"
         Console_WriteError("  plug the board in (Nucleo ST-LINK VCP is usually /dev/ttyACM0),");
-        #line 2269 "./src/main.am"
+        #line 2292 "./src/main.am"
         Console_WriteError("  or pass --port <dev>. List with: ls /dev/ttyACM* /dev/ttyUSB*");
-        #line 2270 "./src/main.am"
+        #line 2293 "./src/main.am"
         return 1LL;
     }
-    #line 2272 "./src/main.am"
+    #line 2295 "./src/main.am"
     Console_WriteLine(code_string_concat((code_string_concat((code_string_concat((code_string_concat("amc monitor: ", port)), " @ ")), baud)), " baud  (Ctrl-C to stop)"));
-    #line 2273 "./src/main.am"
+    #line 2296 "./src/main.am"
     code_string cmd = code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("stty -F '", port)), "' ")), baud)), " raw -echo 2>/dev/null; exec cat '")), port)), "'");
-    #line 2274 "./src/main.am"
+    #line 2297 "./src/main.am"
     i64 rc = Process_Run(cmd);
-    #line 2275 "./src/main.am"
+    #line 2298 "./src/main.am"
     return rc;
 }
 
 i64 Amalgame_Compiler_Program_BuildOneBinary(code_string amcPath, code_string entryAm, code_string outBin, code_string amcRuntime, code_string libamalgameA, AmalgameList* pkgObjs, AmalgameList* facadeArs, AmalgameList* pkgLibs, code_bool hasCxx, code_bool verbose, code_bool debug, code_string target, code_string board) {
-    #line 2293 "./src/main.am"
+    #line 2316 "./src/main.am"
     code_string outC = code_string_concat(outBin, ".c");
-    #line 2294 "./src/main.am"
+    #line 2317 "./src/main.am"
     code_string quietFlag = " --quiet";
-    #line 2295 "./src/main.am"
+    #line 2318 "./src/main.am"
     if (verbose) {
         quietFlag = " --verbose";
     }
-    #line 2298 "./src/main.am"
+    #line 2321 "./src/main.am"
     code_string targetFlag = "";
-    #line 2299 "./src/main.am"
+    #line 2322 "./src/main.am"
     if (String_Length(target) > 0LL) {
         targetFlag = (code_string_concat(" --target=", target));
     }
-    #line 2300 "./src/main.am"
+    #line 2323 "./src/main.am"
     code_string amcCmd = code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(amcPath, " ")), entryAm)), " -o ")), outBin)), quietFlag)), targetFlag);
-    #line 2301 "./src/main.am"
+    #line 2324 "./src/main.am"
     AmalgameProcessResult* cr = Process_RunCapture(amcCmd);
-    #line 2302 "./src/main.am"
+    #line 2325 "./src/main.am"
     if (cr->Exit != 0LL) {
-        #line 2303 "./src/main.am"
+        #line 2326 "./src/main.am"
         Console_WriteError(code_string_concat("  [COMPILE-FAIL] amc exited ", String_FromInt(cr->Exit)));
-        #line 2304 "./src/main.am"
+        #line 2327 "./src/main.am"
         Console_Write(cr->Stdout);
-        #line 2305 "./src/main.am"
+        #line 2328 "./src/main.am"
         Amalgame_Compiler_Program_PrintPackageSuggestionsForOutput(cr->Stdout, amcPath);
-        #line 2306 "./src/main.am"
+        #line 2329 "./src/main.am"
         return 1LL;
     }
-    #line 2308 "./src/main.am"
+    #line 2331 "./src/main.am"
     if (verbose) {
-        #line 2309 "./src/main.am"
+        #line 2332 "./src/main.am"
         Console_WriteLine(code_string_concat("  amc → ", outC));
     }
-    #line 2315 "./src/main.am"
+    #line 2338 "./src/main.am"
     if (String_Length(target) > 0LL) {
-        #line 2316 "./src/main.am"
+        #line 2339 "./src/main.am"
         return Amalgame_Compiler_Program_LinkEmbedded(target, outC, outBin, amcRuntime, board, verbose, debug);
     }
-    #line 2323 "./src/main.am"
+    #line 2346 "./src/main.am"
     code_string optFlag = "-O2";
-    #line 2324 "./src/main.am"
+    #line 2347 "./src/main.am"
     if (debug) {
         optFlag = "-O0 -g";
     }
-    #line 2327 "./src/main.am"
+    #line 2350 "./src/main.am"
     AmalgameList* pkgIncDirs2 = Amalgame_Compiler_AddCommand_AllCachedRuntimeDirs();
-    #line 2328 "./src/main.am"
+    #line 2351 "./src/main.am"
     i64 pkgIncN2 = AmalgameList_count(pkgIncDirs2);
-    #line 2329 "./src/main.am"
+    #line 2352 "./src/main.am"
     code_string pkgIncFlags2 = "";
-    #line 2330 "./src/main.am"
+    #line 2353 "./src/main.am"
     for (i64 pi2 = 0LL; pi2 < pkgIncN2; pi2++) {
-        #line 2331 "./src/main.am"
+        #line 2354 "./src/main.am"
         pkgIncFlags2 = (code_string_concat((code_string_concat((code_string_concat(pkgIncFlags2, " -I\"")), (code_string)AmalgameList_get(pkgIncDirs2, pi2))), "\""));
     }
-    #line 2333 "./src/main.am"
+    #line 2356 "./src/main.am"
     code_string gccCmd = "";
-    #line 2334 "./src/main.am"
+    #line 2357 "./src/main.am"
     if (hasCxx) {
-        #line 2340 "./src/main.am"
+        #line 2363 "./src/main.am"
         code_string compileCmd = code_string_concat((code_string_concat("gcc ", optFlag)), " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime");
-        #line 2341 "./src/main.am"
+        #line 2364 "./src/main.am"
         if (String_Length(amcRuntime) > 0LL) {
-            #line 2342 "./src/main.am"
+            #line 2365 "./src/main.am"
             compileCmd = (code_string_concat((code_string_concat((code_string_concat(compileCmd, " -I\"")), amcRuntime)), "\""));
         }
-        #line 2344 "./src/main.am"
-        compileCmd = (code_string_concat(compileCmd, pkgIncFlags2));
-        #line 2345 "./src/main.am"
+        #line 2367 "./src/main.am"
+        compileCmd = (code_string_concat((code_string_concat(compileCmd, Amalgame_Compiler_Program_HostPrefixFlags())), pkgIncFlags2));
+        #line 2368 "./src/main.am"
         code_string objOut = code_string_concat(outBin, ".o");
-        #line 2346 "./src/main.am"
+        #line 2369 "./src/main.am"
         compileCmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(compileCmd, " -c ")), outC)), " -o ")), objOut)), " 2>&1"));
-        #line 2347 "./src/main.am"
+        #line 2370 "./src/main.am"
         AmalgameProcessResult* stageA = Process_RunCapture(compileCmd);
-        #line 2348 "./src/main.am"
+        #line 2371 "./src/main.am"
         if (stageA->Exit != 0LL) {
-            #line 2349 "./src/main.am"
+            #line 2372 "./src/main.am"
             Console_WriteError(code_string_concat("  [LINK-FAIL] gcc -c exited ", String_FromInt(stageA->Exit)));
-            #line 2350 "./src/main.am"
+            #line 2373 "./src/main.am"
             Console_Write(stageA->Stdout);
-            #line 2351 "./src/main.am"
+            #line 2374 "./src/main.am"
             return 1LL;
         }
-        #line 2353 "./src/main.am"
-        gccCmd = (code_string_concat((code_string_concat((code_string_concat("g++ ", optFlag)), " ")), objOut));
+        #line 2376 "./src/main.am"
+        gccCmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("g++ ", optFlag)), Amalgame_Compiler_Program_HostPrefixFlags())), " ")), objOut));
     } else {
-        #line 2355 "./src/main.am"
+        #line 2378 "./src/main.am"
         gccCmd = (code_string_concat((code_string_concat("gcc ", optFlag)), " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"));
-        #line 2356 "./src/main.am"
+        #line 2379 "./src/main.am"
         if (String_Length(amcRuntime) > 0LL) {
-            #line 2357 "./src/main.am"
+            #line 2380 "./src/main.am"
             gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " -I\"")), amcRuntime)), "\""));
         }
-        #line 2359 "./src/main.am"
-        gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, pkgIncFlags2)), " ")), outC));
+        #line 2382 "./src/main.am"
+        gccCmd = (code_string_concat((code_string_concat((code_string_concat((code_string_concat(gccCmd, Amalgame_Compiler_Program_HostPrefixFlags())), pkgIncFlags2)), " ")), outC));
     }
-    #line 2362 "./src/main.am"
+    #line 2385 "./src/main.am"
     i64 nObjs = AmalgameList_count(pkgObjs);
-    #line 2363 "./src/main.am"
+    #line 2386 "./src/main.am"
     for (i64 poi = 0LL; poi < nObjs; poi++) {
-        #line 2364 "./src/main.am"
+        #line 2387 "./src/main.am"
         gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " \"")), (code_string)AmalgameList_get(pkgObjs, poi))), "\""));
     }
-    #line 2367 "./src/main.am"
+    #line 2390 "./src/main.am"
     i64 nFAr = AmalgameList_count(facadeArs);
-    #line 2368 "./src/main.am"
+    #line 2391 "./src/main.am"
     for (i64 fai = 0LL; fai < nFAr; fai++) {
-        #line 2369 "./src/main.am"
+        #line 2392 "./src/main.am"
         gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " \"")), (code_string)AmalgameList_get(facadeArs, fai))), "\""));
     }
-    #line 2377 "./src/main.am"
+    #line 2400 "./src/main.am"
     if (String_Length(libamalgameA) > 0LL) {
-        #line 2378 "./src/main.am"
+        #line 2401 "./src/main.am"
         gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " \"")), libamalgameA)), "\""));
     }
-    #line 2380 "./src/main.am"
+    #line 2403 "./src/main.am"
     gccCmd = (code_string_concat(gccCmd, " -lgc -lm -lz -lpthread"));
-    #line 2381 "./src/main.am"
+    #line 2404 "./src/main.am"
     if (!Amalgame_Compiler_Program_IsWindows()) {
         gccCmd = (code_string_concat(gccCmd, " -ldl"));
     }
-    #line 2382 "./src/main.am"
+    #line 2405 "./src/main.am"
     i64 nLibs = AmalgameList_count(pkgLibs);
-    #line 2383 "./src/main.am"
+    #line 2406 "./src/main.am"
     for (i64 plj = 0LL; plj < nLibs; plj++) {
-        #line 2384 "./src/main.am"
+        #line 2407 "./src/main.am"
         gccCmd = (code_string_concat((code_string_concat(gccCmd, " -l")), (code_string)AmalgameList_get(pkgLibs, plj)));
     }
-    #line 2386 "./src/main.am"
+    #line 2409 "./src/main.am"
     gccCmd = (code_string_concat((code_string_concat((code_string_concat(gccCmd, " -o ")), outBin)), " 2>&1"));
-    #line 2387 "./src/main.am"
+    #line 2410 "./src/main.am"
     if (verbose) {
-        #line 2388 "./src/main.am"
+        #line 2411 "./src/main.am"
         Console_WriteLine(code_string_concat("  gcc: ", gccCmd));
     }
-    #line 2390 "./src/main.am"
+    #line 2413 "./src/main.am"
     AmalgameProcessResult* gcc = Process_RunCapture(gccCmd);
-    #line 2391 "./src/main.am"
+    #line 2414 "./src/main.am"
     if (gcc->Exit != 0LL) {
-        #line 2392 "./src/main.am"
+        #line 2415 "./src/main.am"
         Console_WriteError(code_string_concat("  [LINK-FAIL] gcc exited ", String_FromInt(gcc->Exit)));
-        #line 2393 "./src/main.am"
+        #line 2416 "./src/main.am"
         Console_Write(gcc->Stdout);
-        #line 2394 "./src/main.am"
+        #line 2417 "./src/main.am"
         return 1LL;
     }
-    #line 2396 "./src/main.am"
+    #line 2419 "./src/main.am"
     return 0LL;
 }
 
 i64 Amalgame_Compiler_Program_BuildEntry(code_string entryAm, code_string outBin, code_bool verbose, code_bool debug, code_string target, code_string board) {
-    #line 2405 "./src/main.am"
+    #line 2428 "./src/main.am"
     if (!File_Exists(entryAm)) {
-        #line 2406 "./src/main.am"
+        #line 2429 "./src/main.am"
         Console_WriteError(code_string_concat("amc build: entry file not found: ", entryAm));
-        #line 2407 "./src/main.am"
+        #line 2430 "./src/main.am"
         return 2LL;
     }
-    #line 2413 "./src/main.am"
+    #line 2436 "./src/main.am"
     Amalgame_Compiler_Telemetry_MaybeHint();
-    #line 2414 "./src/main.am"
+    #line 2437 "./src/main.am"
     Amalgame_Compiler_Telemetry_Ping();
-    #line 2422 "./src/main.am"
+    #line 2445 "./src/main.am"
     code_string amcPath = Amalgame_Compiler_Program_ResolveSelfPath();
-    #line 2423 "./src/main.am"
+    #line 2446 "./src/main.am"
     if (String_Length(amcPath) == 0LL) {
-        #line 2424 "./src/main.am"
+        #line 2447 "./src/main.am"
         amcPath = Args_Get(0LL);
     }
-    #line 2426 "./src/main.am"
+    #line 2449 "./src/main.am"
     code_string amcRuntime = Amalgame_Compiler_Program_ResolveRuntimeDir(amcPath);
-    #line 2433 "./src/main.am"
+    #line 2456 "./src/main.am"
     code_string libamalgameA = "";
-    #line 2434 "./src/main.am"
+    #line 2457 "./src/main.am"
     AmalgameList* pkgObjs = AmalgameList_new();
-    #line 2435 "./src/main.am"
+    #line 2458 "./src/main.am"
     AmalgameList* pkgLibs = AmalgameList_new();
-    #line 2436 "./src/main.am"
+    #line 2459 "./src/main.am"
     AmalgameList* facadeArs = AmalgameList_new();
-    #line 2437 "./src/main.am"
+    #line 2460 "./src/main.am"
     code_bool hasCxx = 0;
-    #line 2438 "./src/main.am"
+    #line 2461 "./src/main.am"
     if (String_Length(target) == 0LL) {
-        #line 2440 "./src/main.am"
+        #line 2463 "./src/main.am"
         i64 installed = Amalgame_Compiler_AddCommand_EnsureInstalled();
-        #line 2441 "./src/main.am"
+        #line 2464 "./src/main.am"
         if (installed < 0LL) {
-            #line 2442 "./src/main.am"
+            #line 2465 "./src/main.am"
             Console_WriteError("amc build: package install failed; aborting");
-            #line 2443 "./src/main.am"
+            #line 2466 "./src/main.am"
             return 1LL;
         }
-        #line 2445 "./src/main.am"
+        #line 2468 "./src/main.am"
         if ((installed > 0LL) && verbose) {
-            #line 2446 "./src/main.am"
+            #line 2469 "./src/main.am"
             Console_WriteLine(code_string_concat((code_string_concat("amc build: installed ", String_FromInt(installed))), " missing dep(s)"));
         }
-        #line 2448 "./src/main.am"
+        #line 2471 "./src/main.am"
         libamalgameA = Amalgame_Compiler_Program_ResolveLibAmalgameA(amcPath);
-        #line 2449 "./src/main.am"
+        #line 2472 "./src/main.am"
         Amalgame_Compiler_PackageRegistry* registry = Amalgame_Compiler_PackageRegistry_Load();
-        #line 2450 "./src/main.am"
+        #line 2473 "./src/main.am"
         pkgObjs = Amalgame_Compiler_Program_PreCompilePackageSources(registry, amcRuntime);
-        #line 2451 "./src/main.am"
+        #line 2474 "./src/main.am"
         hasCxx = Amalgame_Compiler_PackageRegistry_HasCxxSources(registry);
-        #line 2452 "./src/main.am"
+        #line 2475 "./src/main.am"
         pkgLibs = Amalgame_Compiler_PackageRegistry_CollectLibs(registry);
-        #line 2453 "./src/main.am"
+        #line 2476 "./src/main.am"
         facadeArs = Amalgame_Compiler_PackageRegistry_CollectFacadeArchives(registry);
     }
-    #line 2456 "./src/main.am"
+    #line 2479 "./src/main.am"
     i64 rc = Amalgame_Compiler_Program_BuildOneBinary(amcPath, entryAm, outBin, amcRuntime, libamalgameA, pkgObjs, facadeArs, pkgLibs, hasCxx, verbose, debug, target, board);
-    #line 2460 "./src/main.am"
+    #line 2483 "./src/main.am"
     return rc;
 }
 
 i64 Amalgame_Compiler_Program_RunBuild(i64 argc) {
-    #line 2471 "./src/main.am"
+    #line 2494 "./src/main.am"
     code_string entryAm = "";
-    #line 2472 "./src/main.am"
+    #line 2495 "./src/main.am"
     code_string outBin = "";
-    #line 2473 "./src/main.am"
+    #line 2496 "./src/main.am"
     code_bool verbose = 0;
-    #line 2474 "./src/main.am"
+    #line 2497 "./src/main.am"
     code_bool debug = 0;
-    #line 2475 "./src/main.am"
+    #line 2498 "./src/main.am"
     code_string target = "";
-    #line 2476 "./src/main.am"
+    #line 2499 "./src/main.am"
     code_string board = "";
-    #line 2477 "./src/main.am"
+    #line 2500 "./src/main.am"
     code_bool flash = 0;
-    #line 2478 "./src/main.am"
+    #line 2501 "./src/main.am"
     i64 i = 2LL;
-    #line 2479 "./src/main.am"
+    #line 2502 "./src/main.am"
     while (i < argc) {
-        #line 2480 "./src/main.am"
+        #line 2503 "./src/main.am"
         code_string a = Args_Get(i);
-        #line 2481 "./src/main.am"
+        #line 2504 "./src/main.am"
         if ((code_string_equals(a, "-h")) || (code_string_equals(a, "--help"))) {
-            #line 2482 "./src/main.am"
+            #line 2505 "./src/main.am"
             Console_WriteError("Usage: amc build [-o <out>] [-g|--debug] [--target=<mcu>] [--verbose] <entry.am>");
-            #line 2483 "./src/main.am"
+            #line 2506 "./src/main.am"
             Console_WriteError("");
-            #line 2484 "./src/main.am"
+            #line 2507 "./src/main.am"
             Console_WriteError("Compile + link a runnable binary in one step.");
-            #line 2485 "./src/main.am"
+            #line 2508 "./src/main.am"
             Console_WriteError("Equivalent to `amc -o out entry.am` plus the gcc invocation");
-            #line 2486 "./src/main.am"
+            #line 2509 "./src/main.am"
             Console_WriteError("(runtime headers, libamalgame.a, installed packages, libs).");
-            #line 2487 "./src/main.am"
+            #line 2510 "./src/main.am"
             Console_WriteError("");
-            #line 2488 "./src/main.am"
+            #line 2511 "./src/main.am"
             Console_WriteError("  -g, --debug      swap -O2 for -O0 -g (DWARF for amc dap)");
-            #line 2489 "./src/main.am"
+            #line 2512 "./src/main.am"
             Console_WriteError("  --target=<mcu>   cross-compile freestanding for an MCU");
-            #line 2490 "./src/main.am"
+            #line 2513 "./src/main.am"
             Console_WriteError(code_string_concat((code_string_concat("                   (", Amalgame_Compiler_Program_KnownTargets())), "); produces .elf + .bin/.hex"));
-            #line 2491 "./src/main.am"
+            #line 2514 "./src/main.am"
             Console_WriteError("  --board=<path>   board package (amalgame-mcu-<board>) for startup +");
-            #line 2492 "./src/main.am"
+            #line 2515 "./src/main.am"
             Console_WriteError("                   linker + libs. cortex-m3 defaults to bundled QEMU board.");
-            #line 2493 "./src/main.am"
+            #line 2516 "./src/main.am"
             Console_WriteError("                   Native lib paths via env AMC_EMBED_INC / AMC_EMBED_LIB.");
-            #line 2494 "./src/main.am"
+            #line 2517 "./src/main.am"
             Console_WriteError("  --flash          after building, flash via the board's [target].flash_cmd");
-            #line 2495 "./src/main.am"
+            #line 2518 "./src/main.am"
             return 0LL;
         }
-        #line 2497 "./src/main.am"
+        #line 2520 "./src/main.am"
         if ((code_string_equals(a, "-o")) && ((i + 1LL) < argc)) {
-            #line 2498 "./src/main.am"
+            #line 2521 "./src/main.am"
             outBin = Args_Get(i + 1LL);
-            #line 2499 "./src/main.am"
+            #line 2522 "./src/main.am"
             i = (i + 2LL);
         } else if ((code_string_equals(a, "-v")) || (code_string_equals(a, "--verbose"))) {
-            #line 2501 "./src/main.am"
+            #line 2524 "./src/main.am"
             verbose = 1;
-            #line 2502 "./src/main.am"
+            #line 2525 "./src/main.am"
             i = (i + 1LL);
         } else if ((code_string_equals(a, "-g")) || (code_string_equals(a, "--debug"))) {
-            #line 2504 "./src/main.am"
+            #line 2527 "./src/main.am"
             debug = 1;
-            #line 2505 "./src/main.am"
+            #line 2528 "./src/main.am"
             i = (i + 1LL);
         } else if (String_StartsWith(a, "--target=")) {
-            #line 2507 "./src/main.am"
+            #line 2530 "./src/main.am"
             target = String_From(a, 9LL);
-            #line 2508 "./src/main.am"
+            #line 2531 "./src/main.am"
             if (!Amalgame_Compiler_Program_IsKnownTarget(target)) {
-                #line 2509 "./src/main.am"
+                #line 2532 "./src/main.am"
                 Console_WriteError(code_string_concat((code_string_concat("amc build: unknown --target '", target)), "'"));
-                #line 2510 "./src/main.am"
+                #line 2533 "./src/main.am"
                 Console_WriteError(code_string_concat("     known: ", Amalgame_Compiler_Program_KnownTargets()));
-                #line 2511 "./src/main.am"
+                #line 2534 "./src/main.am"
                 return 1LL;
             }
-            #line 2513 "./src/main.am"
+            #line 2536 "./src/main.am"
             i = (i + 1LL);
         } else if (String_StartsWith(a, "--board=")) {
-            #line 2515 "./src/main.am"
+            #line 2538 "./src/main.am"
             board = String_From(a, 8LL);
-            #line 2516 "./src/main.am"
+            #line 2539 "./src/main.am"
             i = (i + 1LL);
         } else if (code_string_equals(a, "--flash")) {
-            #line 2518 "./src/main.am"
+            #line 2541 "./src/main.am"
             flash = 1;
-            #line 2519 "./src/main.am"
+            #line 2542 "./src/main.am"
             i = (i + 1LL);
         } else if (String_StartsWith(a, "-")) {
-            #line 2521 "./src/main.am"
+            #line 2544 "./src/main.am"
             Console_WriteError(code_string_concat((code_string_concat("amc build: unknown option '", a)), "'"));
-            #line 2522 "./src/main.am"
+            #line 2545 "./src/main.am"
             return 1LL;
         } else {
-            #line 2524 "./src/main.am"
+            #line 2547 "./src/main.am"
             if (String_Length(entryAm) > 0LL) {
-                #line 2525 "./src/main.am"
+                #line 2548 "./src/main.am"
                 Console_WriteError(code_string_concat((code_string_concat((code_string_concat((code_string_concat("amc build: only one entry .am file is supported; got '", entryAm)), "' and '")), a)), "'"));
-                #line 2526 "./src/main.am"
+                #line 2549 "./src/main.am"
                 return 1LL;
             }
-            #line 2528 "./src/main.am"
+            #line 2551 "./src/main.am"
             entryAm = a;
-            #line 2529 "./src/main.am"
+            #line 2552 "./src/main.am"
             i = (i + 1LL);
         }
     }
-    #line 2532 "./src/main.am"
+    #line 2555 "./src/main.am"
     if (String_Length(entryAm) == 0LL) {
-        #line 2533 "./src/main.am"
+        #line 2556 "./src/main.am"
         Console_WriteError("amc build: missing entry .am argument");
-        #line 2534 "./src/main.am"
+        #line 2557 "./src/main.am"
         Console_WriteError("Usage: amc build [-o <out>] [-g|--debug] [--verbose] <entry.am>");
-        #line 2535 "./src/main.am"
+        #line 2558 "./src/main.am"
         return 2LL;
     }
-    #line 2538 "./src/main.am"
+    #line 2561 "./src/main.am"
     if (String_Length(outBin) == 0LL) {
-        #line 2539 "./src/main.am"
+        #line 2562 "./src/main.am"
         outBin = entryAm;
-        #line 2540 "./src/main.am"
+        #line 2563 "./src/main.am"
         i64 lastSlash = String_LastIndexOf(outBin, "/");
-        #line 2541 "./src/main.am"
+        #line 2564 "./src/main.am"
         if (lastSlash >= 0LL) {
-            #line 2542 "./src/main.am"
+            #line 2565 "./src/main.am"
             outBin = String_Substring(outBin, lastSlash + 1LL, (String_Length(outBin) - lastSlash) - 1LL);
         }
-        #line 2544 "./src/main.am"
+        #line 2567 "./src/main.am"
         if (String_EndsWith(outBin, ".am")) {
-            #line 2545 "./src/main.am"
+            #line 2568 "./src/main.am"
             outBin = String_Substring(outBin, 0LL, String_Length(outBin) - 3LL);
         }
-        #line 2547 "./src/main.am"
+        #line 2570 "./src/main.am"
         outBin = (code_string_concat("./", outBin));
     }
-    #line 2549 "./src/main.am"
+    #line 2572 "./src/main.am"
     i64 rc = Amalgame_Compiler_Program_BuildEntry(entryAm, outBin, verbose, debug, target, board);
-    #line 2550 "./src/main.am"
+    #line 2573 "./src/main.am"
     if (rc == 0LL) {
-        #line 2551 "./src/main.am"
+        #line 2574 "./src/main.am"
         Console_WriteLine(code_string_concat("✓ Built ", outBin));
-        #line 2553 "./src/main.am"
+        #line 2576 "./src/main.am"
         if (flash && (String_Length(target) > 0LL)) {
-            #line 2554 "./src/main.am"
+            #line 2577 "./src/main.am"
             rc = Amalgame_Compiler_Program_FlashEmbedded(board, outBin);
         }
     }
-    #line 2557 "./src/main.am"
+    #line 2580 "./src/main.am"
     return rc;
 }
 
 i64 Amalgame_Compiler_Program_RunRun(i64 argc) {
-    #line 2567 "./src/main.am"
+    #line 2590 "./src/main.am"
     code_string entryAm = "";
-    #line 2568 "./src/main.am"
+    #line 2591 "./src/main.am"
     code_string outBin = "";
-    #line 2569 "./src/main.am"
+    #line 2592 "./src/main.am"
     code_bool verbose = 0;
-    #line 2570 "./src/main.am"
+    #line 2593 "./src/main.am"
     code_bool debug = 0;
-    #line 2571 "./src/main.am"
+    #line 2594 "./src/main.am"
     AmalgameList* userArgs = AmalgameList_new();
-    #line 2572 "./src/main.am"
+    #line 2595 "./src/main.am"
     code_bool sawSep = 0;
-    #line 2573 "./src/main.am"
+    #line 2596 "./src/main.am"
     i64 i = 2LL;
-    #line 2574 "./src/main.am"
+    #line 2597 "./src/main.am"
     while (i < argc) {
-        #line 2575 "./src/main.am"
+        #line 2598 "./src/main.am"
         code_string a = Args_Get(i);
-        #line 2576 "./src/main.am"
+        #line 2599 "./src/main.am"
         if (sawSep) {
-            #line 2577 "./src/main.am"
+            #line 2600 "./src/main.am"
             AmalgameList_add(userArgs, AMALGAME_BOX(a));
-            #line 2578 "./src/main.am"
+            #line 2601 "./src/main.am"
             i = (i + 1LL);
-            #line 2579 "./src/main.am"
+            #line 2602 "./src/main.am"
             continue;
         }
-        #line 2581 "./src/main.am"
+        #line 2604 "./src/main.am"
         if ((code_string_equals(a, "-h")) || (code_string_equals(a, "--help"))) {
-            #line 2582 "./src/main.am"
+            #line 2605 "./src/main.am"
             Console_WriteError("Usage: amc run [-o <out>] [-g|--debug] [--verbose] <entry.am> [-- args...]");
-            #line 2583 "./src/main.am"
+            #line 2606 "./src/main.am"
             Console_WriteError("");
-            #line 2584 "./src/main.am"
+            #line 2607 "./src/main.am"
             Console_WriteError("Build the binary, then run it. Args after the `--` sentinel");
-            #line 2585 "./src/main.am"
+            #line 2608 "./src/main.am"
             Console_WriteError("are forwarded to the resulting program's argv.");
-            #line 2586 "./src/main.am"
+            #line 2609 "./src/main.am"
             return 0LL;
         }
-        #line 2588 "./src/main.am"
+        #line 2611 "./src/main.am"
         if (code_string_equals(a, "--")) {
-            #line 2589 "./src/main.am"
+            #line 2612 "./src/main.am"
             sawSep = 1;
-            #line 2590 "./src/main.am"
+            #line 2613 "./src/main.am"
             i = (i + 1LL);
         } else if ((code_string_equals(a, "-o")) && ((i + 1LL) < argc)) {
-            #line 2592 "./src/main.am"
+            #line 2615 "./src/main.am"
             outBin = Args_Get(i + 1LL);
-            #line 2593 "./src/main.am"
+            #line 2616 "./src/main.am"
             i = (i + 2LL);
         } else if ((code_string_equals(a, "-v")) || (code_string_equals(a, "--verbose"))) {
-            #line 2595 "./src/main.am"
+            #line 2618 "./src/main.am"
             verbose = 1;
-            #line 2596 "./src/main.am"
+            #line 2619 "./src/main.am"
             i = (i + 1LL);
         } else if ((code_string_equals(a, "-g")) || (code_string_equals(a, "--debug"))) {
-            #line 2598 "./src/main.am"
+            #line 2621 "./src/main.am"
             debug = 1;
-            #line 2599 "./src/main.am"
+            #line 2622 "./src/main.am"
             i = (i + 1LL);
         } else if (String_StartsWith(a, "-")) {
-            #line 2601 "./src/main.am"
+            #line 2624 "./src/main.am"
             Console_WriteError(code_string_concat((code_string_concat("amc run: unknown option '", a)), "'"));
-            #line 2602 "./src/main.am"
+            #line 2625 "./src/main.am"
             return 1LL;
         } else {
-            #line 2604 "./src/main.am"
+            #line 2627 "./src/main.am"
             if (String_Length(entryAm) > 0LL) {
-                #line 2605 "./src/main.am"
+                #line 2628 "./src/main.am"
                 Console_WriteError(code_string_concat((code_string_concat((code_string_concat((code_string_concat("amc run: only one entry .am file is supported; got '", entryAm)), "' and '")), a)), "'"));
-                #line 2606 "./src/main.am"
+                #line 2629 "./src/main.am"
                 return 1LL;
             }
-            #line 2608 "./src/main.am"
+            #line 2631 "./src/main.am"
             entryAm = a;
-            #line 2609 "./src/main.am"
+            #line 2632 "./src/main.am"
             i = (i + 1LL);
         }
     }
-    #line 2612 "./src/main.am"
+    #line 2635 "./src/main.am"
     if (String_Length(entryAm) == 0LL) {
-        #line 2613 "./src/main.am"
+        #line 2636 "./src/main.am"
         Console_WriteError("amc run: missing entry .am argument");
-        #line 2614 "./src/main.am"
+        #line 2637 "./src/main.am"
         Console_WriteError("Usage: amc run [-o <out>] [--verbose] <entry.am> [-- args...]");
-        #line 2615 "./src/main.am"
+        #line 2638 "./src/main.am"
         return 2LL;
     }
-    #line 2617 "./src/main.am"
+    #line 2640 "./src/main.am"
     if (String_Length(outBin) == 0LL) {
-        #line 2618 "./src/main.am"
+        #line 2641 "./src/main.am"
         outBin = entryAm;
-        #line 2619 "./src/main.am"
+        #line 2642 "./src/main.am"
         i64 lastSlash = String_LastIndexOf(outBin, "/");
-        #line 2620 "./src/main.am"
+        #line 2643 "./src/main.am"
         if (lastSlash >= 0LL) {
-            #line 2621 "./src/main.am"
+            #line 2644 "./src/main.am"
             outBin = String_Substring(outBin, lastSlash + 1LL, (String_Length(outBin) - lastSlash) - 1LL);
         }
-        #line 2623 "./src/main.am"
+        #line 2646 "./src/main.am"
         if (String_EndsWith(outBin, ".am")) {
-            #line 2624 "./src/main.am"
+            #line 2647 "./src/main.am"
             outBin = String_Substring(outBin, 0LL, String_Length(outBin) - 3LL);
         }
-        #line 2626 "./src/main.am"
+        #line 2649 "./src/main.am"
         outBin = (code_string_concat("./", outBin));
     }
-    #line 2628 "./src/main.am"
+    #line 2651 "./src/main.am"
     i64 buildRc = Amalgame_Compiler_Program_BuildEntry(entryAm, outBin, verbose, debug, "", "");
-    #line 2629 "./src/main.am"
+    #line 2652 "./src/main.am"
     if (buildRc != 0LL) {
-        #line 2630 "./src/main.am"
+        #line 2653 "./src/main.am"
         return buildRc;
     }
-    #line 2633 "./src/main.am"
+    #line 2656 "./src/main.am"
     code_string runCmd = Amalgame_Compiler_Program_RunnablePath(outBin);
-    #line 2634 "./src/main.am"
+    #line 2657 "./src/main.am"
     i64 na = AmalgameList_count(userArgs);
-    #line 2635 "./src/main.am"
+    #line 2658 "./src/main.am"
     for (i64 ai = 0LL; ai < na; ai++) {
-        #line 2636 "./src/main.am"
+        #line 2659 "./src/main.am"
         code_string ua = (code_string)AmalgameList_get(userArgs, ai);
-        #line 2641 "./src/main.am"
+        #line 2664 "./src/main.am"
         runCmd = (code_string_concat((code_string_concat((code_string_concat(runCmd, " \"")), ua)), "\""));
     }
-    #line 2643 "./src/main.am"
+    #line 2666 "./src/main.am"
     return Process_Run(runCmd);
 }
 
 i64 Amalgame_Compiler_Program_RunWatch(i64 argc) {
-    #line 2655 "./src/main.am"
+    #line 2678 "./src/main.am"
     code_string entryAm = "";
-    #line 2656 "./src/main.am"
+    #line 2679 "./src/main.am"
     code_string outBin = "";
-    #line 2657 "./src/main.am"
+    #line 2680 "./src/main.am"
     code_bool verbose = 0;
-    #line 2658 "./src/main.am"
+    #line 2681 "./src/main.am"
     code_bool runAfter = 0;
-    #line 2659 "./src/main.am"
+    #line 2682 "./src/main.am"
     i64 i = 2LL;
-    #line 2660 "./src/main.am"
+    #line 2683 "./src/main.am"
     while (i < argc) {
-        #line 2661 "./src/main.am"
+        #line 2684 "./src/main.am"
         code_string a = Args_Get(i);
-        #line 2662 "./src/main.am"
+        #line 2685 "./src/main.am"
         if ((code_string_equals(a, "-h")) || (code_string_equals(a, "--help"))) {
-            #line 2663 "./src/main.am"
+            #line 2686 "./src/main.am"
             Console_WriteError("Usage: amc watch [-o <out>] [--run] [--verbose] <entry.am>");
-            #line 2664 "./src/main.am"
+            #line 2687 "./src/main.am"
             Console_WriteError("");
-            #line 2665 "./src/main.am"
+            #line 2688 "./src/main.am"
             Console_WriteError("Build now, then poll <entry.am>'s mtime every 500 ms.");
-            #line 2666 "./src/main.am"
+            #line 2689 "./src/main.am"
             Console_WriteError("On change: rebuild (and re-run with --run). Ctrl-C to exit.");
-            #line 2667 "./src/main.am"
+            #line 2690 "./src/main.am"
             Console_WriteError("v1 watches only the explicit entry file; transitive imports");
-            #line 2668 "./src/main.am"
+            #line 2691 "./src/main.am"
             Console_WriteError("come post-D when the FileWatcher event-loop lands.");
-            #line 2669 "./src/main.am"
+            #line 2692 "./src/main.am"
             return 0LL;
         }
-        #line 2671 "./src/main.am"
+        #line 2694 "./src/main.am"
         if ((code_string_equals(a, "-o")) && ((i + 1LL) < argc)) {
-            #line 2672 "./src/main.am"
+            #line 2695 "./src/main.am"
             outBin = Args_Get(i + 1LL);
-            #line 2673 "./src/main.am"
+            #line 2696 "./src/main.am"
             i = (i + 2LL);
         } else if ((code_string_equals(a, "-v")) || (code_string_equals(a, "--verbose"))) {
-            #line 2675 "./src/main.am"
+            #line 2698 "./src/main.am"
             verbose = 1;
-            #line 2676 "./src/main.am"
+            #line 2699 "./src/main.am"
             i = (i + 1LL);
         } else if (code_string_equals(a, "--run")) {
-            #line 2678 "./src/main.am"
+            #line 2701 "./src/main.am"
             runAfter = 1;
-            #line 2679 "./src/main.am"
+            #line 2702 "./src/main.am"
             i = (i + 1LL);
         } else if (String_StartsWith(a, "-")) {
-            #line 2681 "./src/main.am"
+            #line 2704 "./src/main.am"
             Console_WriteError(code_string_concat((code_string_concat("amc watch: unknown option '", a)), "'"));
-            #line 2682 "./src/main.am"
+            #line 2705 "./src/main.am"
             return 1LL;
         } else {
-            #line 2684 "./src/main.am"
+            #line 2707 "./src/main.am"
             if (String_Length(entryAm) > 0LL) {
-                #line 2685 "./src/main.am"
+                #line 2708 "./src/main.am"
                 Console_WriteError("amc watch: only one entry .am file is supported");
-                #line 2686 "./src/main.am"
+                #line 2709 "./src/main.am"
                 return 1LL;
             }
-            #line 2688 "./src/main.am"
+            #line 2711 "./src/main.am"
             entryAm = a;
-            #line 2689 "./src/main.am"
+            #line 2712 "./src/main.am"
             i = (i + 1LL);
         }
     }
-    #line 2692 "./src/main.am"
+    #line 2715 "./src/main.am"
     if (String_Length(entryAm) == 0LL) {
-        #line 2693 "./src/main.am"
+        #line 2716 "./src/main.am"
         Console_WriteError("amc watch: missing entry .am argument");
-        #line 2694 "./src/main.am"
+        #line 2717 "./src/main.am"
         return 2LL;
     }
-    #line 2696 "./src/main.am"
+    #line 2719 "./src/main.am"
     if (String_Length(outBin) == 0LL) {
-        #line 2697 "./src/main.am"
+        #line 2720 "./src/main.am"
         outBin = entryAm;
-        #line 2698 "./src/main.am"
+        #line 2721 "./src/main.am"
         i64 lastSlash = String_LastIndexOf(outBin, "/");
-        #line 2699 "./src/main.am"
+        #line 2722 "./src/main.am"
         if (lastSlash >= 0LL) {
-            #line 2700 "./src/main.am"
+            #line 2723 "./src/main.am"
             outBin = String_Substring(outBin, lastSlash + 1LL, (String_Length(outBin) - lastSlash) - 1LL);
         }
-        #line 2702 "./src/main.am"
+        #line 2725 "./src/main.am"
         if (String_EndsWith(outBin, ".am")) {
-            #line 2703 "./src/main.am"
+            #line 2726 "./src/main.am"
             outBin = String_Substring(outBin, 0LL, String_Length(outBin) - 3LL);
         }
-        #line 2705 "./src/main.am"
+        #line 2728 "./src/main.am"
         outBin = (code_string_concat("./", outBin));
     }
-    #line 2708 "./src/main.am"
+    #line 2731 "./src/main.am"
     Console_WriteLine(code_string_concat((code_string_concat((code_string_concat("amc watch: ", entryAm)), " → ")), outBin));
-    #line 2709 "./src/main.am"
+    #line 2732 "./src/main.am"
     i64 _rc1 = Amalgame_Compiler_Program_BuildAndMaybeRun(entryAm, outBin, verbose, runAfter);
-    #line 2710 "./src/main.am"
+    #line 2733 "./src/main.am"
     i64 lastMtime = Amalgame_Compiler_Program_FileMtimeNs(entryAm);
-    #line 2711 "./src/main.am"
+    #line 2734 "./src/main.am"
     Console_WriteLine("  (watching for changes, Ctrl-C to exit)");
-    #line 2712 "./src/main.am"
+    #line 2735 "./src/main.am"
     while (1) {
-        #line 2713 "./src/main.am"
+        #line 2736 "./src/main.am"
         Amalgame_Compiler_Program_SleepMs(500LL);
-        #line 2714 "./src/main.am"
+        #line 2737 "./src/main.am"
         i64 cur = Amalgame_Compiler_Program_FileMtimeNs(entryAm);
-        #line 2715 "./src/main.am"
+        #line 2738 "./src/main.am"
         if ((cur != lastMtime) && (cur > 0LL)) {
-            #line 2716 "./src/main.am"
+            #line 2739 "./src/main.am"
             lastMtime = cur;
-            #line 2717 "./src/main.am"
+            #line 2740 "./src/main.am"
             Console_WriteLine("");
-            #line 2718 "./src/main.am"
+            #line 2741 "./src/main.am"
             Console_WriteLine("── change detected, rebuilding");
-            #line 2719 "./src/main.am"
+            #line 2742 "./src/main.am"
             i64 _rc2 = Amalgame_Compiler_Program_BuildAndMaybeRun(entryAm, outBin, verbose, runAfter);
         }
     }
-    #line 2722 "./src/main.am"
+    #line 2745 "./src/main.am"
     return 0LL;
 }
 
 static i64 Amalgame_Compiler_Program_BuildAndMaybeRun(code_string entryAm, code_string outBin, code_bool verbose, code_bool runAfter) {
-    #line 2726 "./src/main.am"
+    #line 2749 "./src/main.am"
     i64 rc = Amalgame_Compiler_Program_BuildEntry(entryAm, outBin, verbose, 0, "", "");
-    #line 2727 "./src/main.am"
+    #line 2750 "./src/main.am"
     if (rc != 0LL) {
         return rc;
     }
-    #line 2728 "./src/main.am"
+    #line 2751 "./src/main.am"
     Console_WriteLine(code_string_concat("✓ Built ", outBin));
-    #line 2729 "./src/main.am"
+    #line 2752 "./src/main.am"
     if (runAfter) {
-        #line 2730 "./src/main.am"
+        #line 2753 "./src/main.am"
         Console_WriteLine("── running");
-        #line 2731 "./src/main.am"
+        #line 2754 "./src/main.am"
         return Process_Run(Amalgame_Compiler_Program_RunnablePath(outBin));
     }
-    #line 2733 "./src/main.am"
+    #line 2756 "./src/main.am"
     return 0LL;
 }
 
 static i64 Amalgame_Compiler_Program_FileMtimeNs(code_string path) {
-    #line 2740 "./src/main.am"
+    #line 2763 "./src/main.am"
     { /* inline-C */
         
                 #ifdef _WIN32
@@ -52528,7 +52563,7 @@ static i64 Amalgame_Compiler_Program_FileMtimeNs(code_string path) {
 }
 
 static void Amalgame_Compiler_Program_SleepMs(i64 ms) {
-    #line 2758 "./src/main.am"
+    #line 2781 "./src/main.am"
     { /* inline-C */
         
                 #ifdef _WIN32
@@ -52544,384 +52579,384 @@ static void Amalgame_Compiler_Program_SleepMs(i64 ms) {
 }
 
 i64 Amalgame_Compiler_Program_RunFmt(i64 argc) {
-    #line 2772 "./src/main.am"
+    #line 2795 "./src/main.am"
     Amalgame_Compiler_ArgParser* ap = Amalgame_Compiler_ArgParser_new();
-    #line 2773 "./src/main.am"
+    #line 2796 "./src/main.am"
     Amalgame_Compiler_ArgParser_Parse(Amalgame_Compiler_ArgParser_Flag(Amalgame_Compiler_ArgParser_Flag(Amalgame_Compiler_ArgParser_Flag(Amalgame_Compiler_ArgParser_Flag(ap, "-w"), "--write"), "-h"), "--help"), argc, 2LL);
-    #line 2774 "./src/main.am"
+    #line 2797 "./src/main.am"
     if (Amalgame_Compiler_ArgParser_HelpRequested(ap)) {
-        #line 2775 "./src/main.am"
+        #line 2798 "./src/main.am"
         Console_WriteError("Usage: amc fmt [-w|--write] <file.am>...");
-        #line 2776 "./src/main.am"
+        #line 2799 "./src/main.am"
         Console_WriteError("");
-        #line 2777 "./src/main.am"
+        #line 2800 "./src/main.am"
         Console_WriteError("Re-emit canonical formatting of Amalgame source files.");
-        #line 2778 "./src/main.am"
+        #line 2801 "./src/main.am"
         Console_WriteError("Default: print to stdout. With -w, rewrite each file in place.");
-        #line 2779 "./src/main.am"
+        #line 2802 "./src/main.am"
         return 0LL;
     }
-    #line 2781 "./src/main.am"
+    #line 2804 "./src/main.am"
     if (String_Length(Amalgame_Compiler_ArgParser_GetUnknown(ap)) > 0LL) {
-        #line 2782 "./src/main.am"
-        Console_WriteError(code_string_concat((code_string_concat("amc fmt: unknown argument '", Amalgame_Compiler_ArgParser_GetUnknown(ap))), "'"));
-        #line 2783 "./src/main.am"
-        return 1LL;
-    }
-    #line 2785 "./src/main.am"
-    code_bool write = Amalgame_Compiler_ArgParser_HasFlag(ap, "-w") || Amalgame_Compiler_ArgParser_HasFlag(ap, "--write");
-    #line 2786 "./src/main.am"
-    AmalgameList* files = Amalgame_Compiler_ArgParser_GetPositionals(ap);
-    #line 2787 "./src/main.am"
-    i64 fn = AmalgameList_count(files);
-    #line 2788 "./src/main.am"
-    for (i64 j = 0LL; j < fn; j++) {
-        #line 2789 "./src/main.am"
-        code_string f = (code_string)AmalgameList_get(files, j);
-        #line 2790 "./src/main.am"
-        if (!String_EndsWith(f, ".am")) {
-            #line 2791 "./src/main.am"
-            Console_WriteError(code_string_concat((code_string_concat("amc fmt: unknown argument '", f)), "'"));
-            #line 2792 "./src/main.am"
-            return 1LL;
-        }
-    }
-    #line 2795 "./src/main.am"
-    if (AmalgameList_count(files) == 0LL) {
-        #line 2796 "./src/main.am"
-        Console_WriteError("amc fmt: no input .am files");
-        #line 2797 "./src/main.am"
-        return 1LL;
-    }
-    #line 2799 "./src/main.am"
-    i64 n = AmalgameList_count(files);
-    #line 2800 "./src/main.am"
-    for (i64 j = 0LL; j < n; j++) {
-        #line 2801 "./src/main.am"
-        code_string path = (code_string)AmalgameList_get(files, j);
-        #line 2802 "./src/main.am"
-        code_string src = File_ReadAll(path);
-        #line 2803 "./src/main.am"
-        Amalgame_Compiler_Lexer* lex = Amalgame_Compiler_Lexer_new(src, path);
-        #line 2804 "./src/main.am"
-        AmalgameList* toks = Amalgame_Compiler_Lexer_Tokenize(lex);
         #line 2805 "./src/main.am"
-        Amalgame_Compiler_Parser* par = Amalgame_Compiler_Parser_new(toks);
+        Console_WriteError(code_string_concat((code_string_concat("amc fmt: unknown argument '", Amalgame_Compiler_ArgParser_GetUnknown(ap))), "'"));
         #line 2806 "./src/main.am"
-        Amalgame_Compiler_AstNode* prog = Amalgame_Compiler_Parser_Parse(par);
-        #line 2807 "./src/main.am"
-        if (Amalgame_Compiler_Parser_HasErrors(par)) {
-            #line 2808 "./src/main.am"
-            Console_WriteError(code_string_concat("amc fmt: parse errors in ", path));
-            #line 2809 "./src/main.am"
-            Console_WriteError(Amalgame_Compiler_Parser_GetErrors(par));
-            #line 2810 "./src/main.am"
+        return 1LL;
+    }
+    #line 2808 "./src/main.am"
+    code_bool write = Amalgame_Compiler_ArgParser_HasFlag(ap, "-w") || Amalgame_Compiler_ArgParser_HasFlag(ap, "--write");
+    #line 2809 "./src/main.am"
+    AmalgameList* files = Amalgame_Compiler_ArgParser_GetPositionals(ap);
+    #line 2810 "./src/main.am"
+    i64 fn = AmalgameList_count(files);
+    #line 2811 "./src/main.am"
+    for (i64 j = 0LL; j < fn; j++) {
+        #line 2812 "./src/main.am"
+        code_string f = (code_string)AmalgameList_get(files, j);
+        #line 2813 "./src/main.am"
+        if (!String_EndsWith(f, ".am")) {
+            #line 2814 "./src/main.am"
+            Console_WriteError(code_string_concat((code_string_concat("amc fmt: unknown argument '", f)), "'"));
+            #line 2815 "./src/main.am"
             return 1LL;
         }
-        #line 2812 "./src/main.am"
+    }
+    #line 2818 "./src/main.am"
+    if (AmalgameList_count(files) == 0LL) {
+        #line 2819 "./src/main.am"
+        Console_WriteError("amc fmt: no input .am files");
+        #line 2820 "./src/main.am"
+        return 1LL;
+    }
+    #line 2822 "./src/main.am"
+    i64 n = AmalgameList_count(files);
+    #line 2823 "./src/main.am"
+    for (i64 j = 0LL; j < n; j++) {
+        #line 2824 "./src/main.am"
+        code_string path = (code_string)AmalgameList_get(files, j);
+        #line 2825 "./src/main.am"
+        code_string src = File_ReadAll(path);
+        #line 2826 "./src/main.am"
+        Amalgame_Compiler_Lexer* lex = Amalgame_Compiler_Lexer_new(src, path);
+        #line 2827 "./src/main.am"
+        AmalgameList* toks = Amalgame_Compiler_Lexer_Tokenize(lex);
+        #line 2828 "./src/main.am"
+        Amalgame_Compiler_Parser* par = Amalgame_Compiler_Parser_new(toks);
+        #line 2829 "./src/main.am"
+        Amalgame_Compiler_AstNode* prog = Amalgame_Compiler_Parser_Parse(par);
+        #line 2830 "./src/main.am"
+        if (Amalgame_Compiler_Parser_HasErrors(par)) {
+            #line 2831 "./src/main.am"
+            Console_WriteError(code_string_concat("amc fmt: parse errors in ", path));
+            #line 2832 "./src/main.am"
+            Console_WriteError(Amalgame_Compiler_Parser_GetErrors(par));
+            #line 2833 "./src/main.am"
+            return 1LL;
+        }
+        #line 2835 "./src/main.am"
         Amalgame_Compiler_Formatter* fmt = Amalgame_Compiler_Formatter_new(par->Comments);
-        #line 2813 "./src/main.am"
+        #line 2836 "./src/main.am"
         code_string out = Amalgame_Compiler_Formatter_Format(fmt, prog);
-        #line 2814 "./src/main.am"
+        #line 2837 "./src/main.am"
         if (write) {
-            #line 2815 "./src/main.am"
+            #line 2838 "./src/main.am"
             File_WriteAll(path, out);
         } else {
-            #line 2817 "./src/main.am"
+            #line 2840 "./src/main.am"
             Console_Write(out);
         }
     }
-    #line 2820 "./src/main.am"
+    #line 2843 "./src/main.am"
     return 0LL;
 }
 
 void Amalgame_Compiler_Program_Main(code_string* args) {
-    #line 2824 "./src/main.am"
+    #line 2847 "./src/main.am"
     i64 argc = Args_Count();
-    #line 2825 "./src/main.am"
+    #line 2848 "./src/main.am"
     if (argc < 2LL) {
-        #line 2826 "./src/main.am"
+        #line 2849 "./src/main.am"
         Amalgame_Compiler_Program_PrintUsage();
-        #line 2827 "./src/main.am"
+        #line 2850 "./src/main.am"
         Exit_Set(1LL);
-        #line 2828 "./src/main.am"
-        return;
-    }
-    #line 2830 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "build")) {
-        #line 2831 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_Program_RunBuild(argc));
-        #line 2832 "./src/main.am"
-        return;
-    }
-    #line 2834 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "run")) {
-        #line 2835 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_Program_RunRun(argc));
-        #line 2836 "./src/main.am"
-        return;
-    }
-    #line 2838 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "watch")) {
-        #line 2839 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_Program_RunWatch(argc));
-        #line 2840 "./src/main.am"
-        return;
-    }
-    #line 2842 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "fmt")) {
-        #line 2843 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_Program_RunFmt(argc));
-        #line 2844 "./src/main.am"
-        return;
-    }
-    #line 2846 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "telemetry")) {
-        #line 2847 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_Telemetry_Command(argc));
-        #line 2848 "./src/main.am"
-        return;
-    }
-    #line 2850 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "doc")) {
         #line 2851 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_DocCommand_Run(argc));
-        #line 2852 "./src/main.am"
         return;
     }
-    #line 2854 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "test")) {
+    #line 2853 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "build")) {
+        #line 2854 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_Program_RunBuild(argc));
         #line 2855 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_Program_RunTest(argc));
-        #line 2856 "./src/main.am"
         return;
     }
-    #line 2858 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "lsp")) {
+    #line 2857 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "run")) {
+        #line 2858 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_Program_RunRun(argc));
         #line 2859 "./src/main.am"
-        Amalgame_Compiler_LspServer* server = Amalgame_Compiler_LspServer_new();
-        #line 2860 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_LspServer_Run(server));
-        #line 2861 "./src/main.am"
         return;
     }
-    #line 2863 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "dap")) {
-        #line 2864 "./src/main.am"
-        Amalgame_Compiler_DapServer* dap = Amalgame_Compiler_DapServer_new();
-        #line 2865 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_DapServer_Run(dap));
+    #line 2861 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "watch")) {
+        #line 2862 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_Program_RunWatch(argc));
+        #line 2863 "./src/main.am"
+        return;
+    }
+    #line 2865 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "fmt")) {
         #line 2866 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_Program_RunFmt(argc));
+        #line 2867 "./src/main.am"
         return;
     }
-    #line 2868 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "migrate")) {
-        #line 2869 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_MigrateCommand_Run(argc));
+    #line 2869 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "telemetry")) {
         #line 2870 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_Telemetry_Command(argc));
+        #line 2871 "./src/main.am"
         return;
     }
-    #line 2872 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "generate")) {
-        #line 2873 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_GenerateCommand_Run(argc));
+    #line 2873 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "doc")) {
         #line 2874 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_DocCommand_Run(argc));
+        #line 2875 "./src/main.am"
         return;
     }
-    #line 2876 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "explain")) {
-        #line 2877 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_ExplainCommand_Run(argc));
+    #line 2877 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "test")) {
         #line 2878 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_Program_RunTest(argc));
+        #line 2879 "./src/main.am"
         return;
     }
-    #line 2880 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "new")) {
-        #line 2881 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_NewCommand_Run(argc));
+    #line 2881 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "lsp")) {
         #line 2882 "./src/main.am"
+        Amalgame_Compiler_LspServer* server = Amalgame_Compiler_LspServer_new();
+        #line 2883 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_LspServer_Run(server));
+        #line 2884 "./src/main.am"
         return;
     }
-    #line 2884 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "monitor")) {
-        #line 2885 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_Program_RunMonitor(argc));
-        #line 2886 "./src/main.am"
-        return;
-    }
-    #line 2888 "./src/main.am"
-    if (code_string_equals(Args_Get(1LL), "mcu")) {
+    #line 2886 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "dap")) {
+        #line 2887 "./src/main.am"
+        Amalgame_Compiler_DapServer* dap = Amalgame_Compiler_DapServer_new();
+        #line 2888 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_DapServer_Run(dap));
         #line 2889 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_McuCommand_Run(argc));
-        #line 2890 "./src/main.am"
         return;
     }
-    #line 2898 "./src/main.am"
-    code_string v1 = Args_Get(1LL);
+    #line 2891 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "migrate")) {
+        #line 2892 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_MigrateCommand_Run(argc));
+        #line 2893 "./src/main.am"
+        return;
+    }
+    #line 2895 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "generate")) {
+        #line 2896 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_GenerateCommand_Run(argc));
+        #line 2897 "./src/main.am"
+        return;
+    }
     #line 2899 "./src/main.am"
-    if ((code_string_equals(v1, "package")) || (code_string_equals(v1, "pkg"))) {
+    if (code_string_equals(Args_Get(1LL), "explain")) {
         #line 2900 "./src/main.am"
-        Exit_Set(Amalgame_Compiler_AddCommand_RunPackage(argc));
+        Exit_Set(Amalgame_Compiler_ExplainCommand_Run(argc));
         #line 2901 "./src/main.am"
         return;
     }
-    #line 2904 "./src/main.am"
-    AmalgameList* inputFiles = AmalgameList_new();
-    #line 2905 "./src/main.am"
-    AmalgameList* externalFiles = AmalgameList_new();
-    #line 2906 "./src/main.am"
-    code_string outputName = "a.out";
+    #line 2903 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "new")) {
+        #line 2904 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_NewCommand_Run(argc));
+        #line 2905 "./src/main.am"
+        return;
+    }
     #line 2907 "./src/main.am"
-    code_bool isLib = 0;
-    #line 2908 "./src/main.am"
-    code_bool checkOnly = 0;
-    #line 2909 "./src/main.am"
-    code_bool lintMode = 0;
-    #line 2910 "./src/main.am"
-    code_bool useColor = 0;
+    if (code_string_equals(Args_Get(1LL), "monitor")) {
+        #line 2908 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_Program_RunMonitor(argc));
+        #line 2909 "./src/main.am"
+        return;
+    }
     #line 2911 "./src/main.am"
+    if (code_string_equals(Args_Get(1LL), "mcu")) {
+        #line 2912 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_McuCommand_Run(argc));
+        #line 2913 "./src/main.am"
+        return;
+    }
+    #line 2921 "./src/main.am"
+    code_string v1 = Args_Get(1LL);
+    #line 2922 "./src/main.am"
+    if ((code_string_equals(v1, "package")) || (code_string_equals(v1, "pkg"))) {
+        #line 2923 "./src/main.am"
+        Exit_Set(Amalgame_Compiler_AddCommand_RunPackage(argc));
+        #line 2924 "./src/main.am"
+        return;
+    }
+    #line 2927 "./src/main.am"
+    AmalgameList* inputFiles = AmalgameList_new();
+    #line 2928 "./src/main.am"
+    AmalgameList* externalFiles = AmalgameList_new();
+    #line 2929 "./src/main.am"
+    code_string outputName = "a.out";
+    #line 2930 "./src/main.am"
+    code_bool isLib = 0;
+    #line 2931 "./src/main.am"
+    code_bool checkOnly = 0;
+    #line 2932 "./src/main.am"
+    code_bool lintMode = 0;
+    #line 2933 "./src/main.am"
+    code_bool useColor = 0;
+    #line 2934 "./src/main.am"
     code_bool verbose = 1;
-    #line 2914 "./src/main.am"
+    #line 2937 "./src/main.am"
     code_string target = "";
-    #line 2916 "./src/main.am"
+    #line 2939 "./src/main.am"
     i64 i = 1LL;
-    #line 2917 "./src/main.am"
+    #line 2940 "./src/main.am"
     while (i < argc) {
-        #line 2918 "./src/main.am"
+        #line 2941 "./src/main.am"
         code_string a = Args_Get(i);
-        #line 2919 "./src/main.am"
+        #line 2942 "./src/main.am"
         if ((code_string_equals(a, "-o")) && ((i + 1LL) < argc)) {
-            #line 2920 "./src/main.am"
+            #line 2943 "./src/main.am"
             i = (i + 1LL);
-            #line 2921 "./src/main.am"
+            #line 2944 "./src/main.am"
             outputName = Args_Get(i);
         } else if ((code_string_equals(a, "--external")) && ((i + 1LL) < argc)) {
-            #line 2929 "./src/main.am"
+            #line 2952 "./src/main.am"
             i = (i + 1LL);
-            #line 2930 "./src/main.am"
+            #line 2953 "./src/main.am"
             AmalgameList_add(externalFiles, AMALGAME_BOX(Args_Get(i)));
         } else if (code_string_equals(a, "--lib")) {
-            #line 2932 "./src/main.am"
+            #line 2955 "./src/main.am"
             isLib = 1;
         } else if (String_StartsWith(a, "--target=")) {
-            #line 2934 "./src/main.am"
+            #line 2957 "./src/main.am"
             target = String_From(a, 9LL);
-            #line 2935 "./src/main.am"
+            #line 2958 "./src/main.am"
             if (!Amalgame_Compiler_Program_IsKnownTarget(target)) {
-                #line 2936 "./src/main.am"
+                #line 2959 "./src/main.am"
                 Console_WriteError(code_string_concat((code_string_concat("amc: unknown --target '", target)), "'"));
-                #line 2937 "./src/main.am"
+                #line 2960 "./src/main.am"
                 Console_WriteError(code_string_concat("     known: ", Amalgame_Compiler_Program_KnownTargets()));
-                #line 2938 "./src/main.am"
+                #line 2961 "./src/main.am"
                 Exit_Set(1LL);
-                #line 2939 "./src/main.am"
+                #line 2962 "./src/main.am"
                 return;
             }
         } else if (code_string_equals(a, "--check")) {
-            #line 2942 "./src/main.am"
+            #line 2965 "./src/main.am"
             checkOnly = 1;
         } else if (code_string_equals(a, "--lint")) {
-            #line 2944 "./src/main.am"
+            #line 2967 "./src/main.am"
             lintMode = 1;
         } else if (code_string_equals(a, "--color")) {
-            #line 2946 "./src/main.am"
+            #line 2969 "./src/main.am"
             useColor = 1;
         } else if (code_string_equals(a, "--no-color")) {
-            #line 2948 "./src/main.am"
+            #line 2971 "./src/main.am"
             useColor = 0;
         } else if (code_string_equals(a, "--quiet")) {
-            #line 2950 "./src/main.am"
+            #line 2973 "./src/main.am"
             verbose = 0;
         } else if (code_string_equals(a, "--verbose")) {
-            #line 2952 "./src/main.am"
+            #line 2975 "./src/main.am"
             verbose = 1;
         } else if (code_string_equals(a, "--version")) {
-            #line 2959 "./src/main.am"
+            #line 2982 "./src/main.am"
             code_string rev = Amalgame_Compiler_BuildInfo_GitRev();
-            #line 2960 "./src/main.am"
+            #line 2983 "./src/main.am"
             code_string date = Amalgame_Compiler_BuildInfo_BuildDate();
-            #line 2961 "./src/main.am"
+            #line 2984 "./src/main.am"
             code_string head = code_string_concat("amc ", Amalgame_Compiler_PackageRegistry_AmcVersion());
-            #line 2962 "./src/main.am"
+            #line 2985 "./src/main.am"
             code_string prov = "";
-            #line 2963 "./src/main.am"
+            #line 2986 "./src/main.am"
             if ((String_Length(rev) > 0LL) && (String_Length(date) > 0LL)) {
-                #line 2964 "./src/main.am"
+                #line 2987 "./src/main.am"
                 prov = (code_string_concat((code_string_concat((code_string_concat((code_string_concat(" (commit ", rev)), ", built ")), date)), ")"));
             } else if (String_Length(rev) > 0LL) {
-                #line 2966 "./src/main.am"
+                #line 2989 "./src/main.am"
                 prov = (code_string_concat((code_string_concat(" (commit ", rev)), ")"));
             } else if (String_Length(date) > 0LL) {
-                #line 2968 "./src/main.am"
+                #line 2991 "./src/main.am"
                 prov = (code_string_concat((code_string_concat(" (built ", date)), ")"));
             }
-            #line 2970 "./src/main.am"
+            #line 2993 "./src/main.am"
             Console_WriteLine(code_string_concat(head, prov));
-            #line 2971 "./src/main.am"
+            #line 2994 "./src/main.am"
             Console_WriteLine("Self-hosted Amalgame compiler.");
-            #line 2972 "./src/main.am"
+            #line 2995 "./src/main.am"
             Console_WriteLine("Copyright (c) 2026 Bastien Mouget. License: Apache-2.0.");
-            #line 2973 "./src/main.am"
+            #line 2996 "./src/main.am"
             Console_WriteLine("Website:    https://amalgame.me");
-            #line 2974 "./src/main.am"
+            #line 2997 "./src/main.am"
             Console_WriteLine("Repository: https://github.com/amalgame-lang/Amalgame");
-            #line 2975 "./src/main.am"
+            #line 2998 "./src/main.am"
             Console_WriteLine("Issues:     https://github.com/amalgame-lang/Amalgame/issues");
-            #line 2976 "./src/main.am"
+            #line 2999 "./src/main.am"
             Exit_Set(0LL);
-            #line 2977 "./src/main.am"
+            #line 3000 "./src/main.am"
             return;
         } else if ((code_string_equals(a, "--help")) || (code_string_equals(a, "-h"))) {
-            #line 2979 "./src/main.am"
+            #line 3002 "./src/main.am"
             Amalgame_Compiler_Program_PrintUsage();
-            #line 2980 "./src/main.am"
+            #line 3003 "./src/main.am"
             Exit_Set(0LL);
-            #line 2981 "./src/main.am"
+            #line 3004 "./src/main.am"
             return;
         } else if (String_EndsWith(a, ".am")) {
-            #line 2983 "./src/main.am"
+            #line 3006 "./src/main.am"
             AmalgameList_add(inputFiles, AMALGAME_BOX(a));
         } else {
-            #line 2985 "./src/main.am"
+            #line 3008 "./src/main.am"
             Console_WriteError(code_string_concat((code_string_concat("amc: unknown option '", a)), "'"));
-            #line 2986 "./src/main.am"
+            #line 3009 "./src/main.am"
             Amalgame_Compiler_Program_PrintUsage();
-            #line 2987 "./src/main.am"
+            #line 3010 "./src/main.am"
             Exit_Set(1LL);
-            #line 2988 "./src/main.am"
+            #line 3011 "./src/main.am"
             return;
         }
-        #line 2990 "./src/main.am"
+        #line 3013 "./src/main.am"
         i = (i + 1LL);
     }
-    #line 2993 "./src/main.am"
+    #line 3016 "./src/main.am"
     if (AmalgameList_count(inputFiles) == 0LL) {
-        #line 2994 "./src/main.am"
+        #line 3017 "./src/main.am"
         Console_WriteError("amc: no input .am files");
-        #line 2995 "./src/main.am"
+        #line 3018 "./src/main.am"
         Exit_Set(1LL);
-        #line 2996 "./src/main.am"
+        #line 3019 "./src/main.am"
         return;
     }
-    #line 2999 "./src/main.am"
+    #line 3022 "./src/main.am"
     Amalgame_Compiler_AmalgameCompiler* compiler = Amalgame_Compiler_AmalgameCompiler_new();
-    #line 3000 "./src/main.am"
+    #line 3023 "./src/main.am"
     Amalgame_Compiler_AmalgameCompiler_SetLib(compiler, isLib);
-    #line 3001 "./src/main.am"
+    #line 3024 "./src/main.am"
     Amalgame_Compiler_AmalgameCompiler_SetCheckOnly(compiler, checkOnly);
-    #line 3002 "./src/main.am"
+    #line 3025 "./src/main.am"
     Amalgame_Compiler_AmalgameCompiler_SetLintMode(compiler, lintMode);
-    #line 3003 "./src/main.am"
+    #line 3026 "./src/main.am"
     Amalgame_Compiler_AmalgameCompiler_SetColor(compiler, useColor);
-    #line 3004 "./src/main.am"
+    #line 3027 "./src/main.am"
     Amalgame_Compiler_AmalgameCompiler_SetVerbose(compiler, verbose);
-    #line 3005 "./src/main.am"
+    #line 3028 "./src/main.am"
     Amalgame_Compiler_AmalgameCompiler_SetExternalFiles(compiler, externalFiles);
-    #line 3006 "./src/main.am"
+    #line 3029 "./src/main.am"
     Amalgame_Compiler_AmalgameCompiler_SetTarget(compiler, target);
-    #line 3007 "./src/main.am"
+    #line 3030 "./src/main.am"
     Amalgame_Compiler_AmalgameCompiler_Run(compiler, inputFiles, outputName);
-    #line 3008 "./src/main.am"
+    #line 3031 "./src/main.am"
     Exit_Set(Amalgame_Compiler_AmalgameCompiler_GetExitCode(compiler));
 }
 

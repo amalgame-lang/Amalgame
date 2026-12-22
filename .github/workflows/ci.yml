@@ -143,6 +143,13 @@ jobs:
               /tmp/hello.c -lgc -lm -lcurl -o /tmp/hello
           /tmp/hello
 
+      # amc must find Homebrew's gc.h on its own, as it does for a user
+      # who just ran the installer (#724): no -I / CPATH given here.
+      - name: amc build end to end (no manual include paths)
+        run: |
+          ./amc build tests/samples/hello.am -o /tmp/hello_e2e
+          /tmp/hello_e2e
+
       - name: Upload generated artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4
