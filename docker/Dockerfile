@@ -67,7 +67,7 @@ RUN set -eux; PREFIX=/opt/amalgame; \
     cp runtime/*.h                  "$PREFIX/share/amalgame/runtime/"; \
     cp lib/libamalgame.a            "$PREFIX/share/amalgame/lib/"; \
     cp src/stdlib/json.am src/stdlib/toml.am src/stdlib/msgpack.am \
-       src/stdlib/path.am src/stdlib/amc_buildinfo.am \
+       src/stdlib/path.am src/stdlib/result.am src/stdlib/amc_buildinfo.am \
                                     "$PREFIX/share/amalgame/stdlib/"; \
     cp docs/language/grammar.ebnf   "$PREFIX/share/amalgame/docs/language/"; \
     cp -r docs/guide/.              "$PREFIX/share/amalgame/docs/guide/"; \

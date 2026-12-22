@@ -1,0 +1,14 @@
+namespace Tests
+
+// Negative-test sample (#661): the resolver MUST reject this file
+// because `x` is a `let` binding and is reassigned. Driven by
+// tests/core_bundle/core_test.am under `run_check_fail` — looks for
+// the diagnostic substring.
+
+public class Program {
+    public static void Main(string[] args) {
+        let x: int = 1
+        x = 2
+        Console.WriteLine(String.FromInt(x))
+    }
+}

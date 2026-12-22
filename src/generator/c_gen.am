@@ -118,6 +118,17 @@ public class CGen {
     // other's emit context.
     private InLambdaBody: bool
 
+    // v0.8.99: active try frames (see EmitTry / EmitTryUnwind) and the
+    // frame count at the start of each enclosing loop.
+    private TrySuffixes: List<string>
+    private TryRestores: List<int>
+    private TryFinals: List<AstNode>
+    private LoopTryBase: List<int>
+    private TryCounter: int
+    // v0.8.99 erased generics: node currently emitted WITHOUT its
+    // unboxing wrapper (see the MEMBER / CALL arms of EmitExprStr).
+    private GenSkipNode: AstNode
+
     // v0.8.0+: per-statement `#line N "foo.am"` directives so gcc/clang
     // record .am line numbers in DWARF (via DW_AT_decl_file +
     // DW_AT_decl_line on each insn). `amc dap` then forwards plain
@@ -257,6 +268,12 @@ public class CGen {
         this.CurrentClass   = ""
         this.CurrentRetType = ""
         this.CurrentLambdaRetC = ""
+        this.TrySuffixes = new List<string>()
+        this.TryRestores = new List<int>()
+        this.TryFinals   = new List<AstNode>()
+        this.LoopTryBase = new List<int>()
+        this.TryCounter  = 0
+        this.GenSkipNode = null
         this.ListLitElemC = ""
         this.FieldNames     = new List<string>()
         this.FieldCTypes    = new List<string>()
@@ -543,6 +560,7 @@ public class CGen {
             if (decl.Kind == NodeKind.CLASS_DECL && !decl.Flag2) {
                 let name = this.SymName(decl.Name)
                 var ctorFound = false
+                this.GenParamsSet(name, decl.Str3)
                 let members = decl.Children.Count()
                 for j in 0..members {
                     let m = decl.Children.Get(j)
@@ -757,7 +775,21 @@ public class CGen {
             let prevLamRet: string = this.CurrentLambdaRetC
             this.InLambdaBody = true
             this.CurrentLambdaRetC = lamRetC
+            // The lambda is its own C function: try frames and loops of
+            // the enclosing method must not be unwound by its returns.
+            let prevTS: List<string> = this.TrySuffixes
+            let prevTR: List<int> = this.TryRestores
+            let prevTF: List<AstNode> = this.TryFinals
+            let prevLB: List<int> = this.LoopTryBase
+            this.TrySuffixes = new List<string>()
+            this.TryRestores = new List<int>()
+            this.TryFinals   = new List<AstNode>()
+            this.LoopTryBase = new List<int>()
             this.EmitBlock(lam.Body)
+            this.TrySuffixes = prevTS
+            this.TryRestores = prevTR
+            this.TryFinals   = prevTF
+            this.LoopTryBase = prevLB
             this.InLambdaBody = prevInLam
             this.CurrentLambdaRetC = prevLamRet
             this.Out.EmitLine("return " + this.BoxAsVoidFor(lamRetC, "0") + ";")
@@ -955,6 +987,20 @@ public class CGen {
             }
             return
         }
+        // User generic instantiation (`let r: Result<int, string>`): keep
+        // the raw type so `r.Value` / `r.Get()` unbox to the type argument.
+        if (String_Length(this.GenBaseName(rawType)) > 0) {
+            // `Res<T, E>` (a generic factory's declared return) carries no
+            // type argument: keep the annotation's instantiation instead.
+            let glt: int = String_IndexOf(rawType, "<")
+            let gargs: List<string> = this.SplitTopLevelCommas(String_Substring(rawType, glt + 1, String_Length(rawType) - glt - 2))
+            var concrete: bool = false
+            for gi in 0..gargs.Count() {
+                if (!this.IsTypeParamName(String_Trim(gargs.Get(gi)))) { concrete = true }
+            }
+            if (concrete) { this.ListElemSet("__local_gen__", varName, rawType) }
+            return
+        }
         if (String_StartsWith(rawType, "List<") && String_EndsWith(rawType, ">")) {
             let inner = String_Substring(rawType, 5, String_Length(rawType) - 6)
             if (String_Length(inner) > 0) {
@@ -972,6 +1018,10 @@ public class CGen {
             let inner = String_Substring(rawType, 4, String_Length(rawType) - 5)
             let comma = String_IndexOf(inner, ",")
             if (comma > 0) {
+                // Raw key type, read by MapKeyArg / Keys() (issue #662):
+                // the runtime map is keyed by strings, so a scalar key
+                // is converted at the call site.
+                this.ListElemSet("__local_map_key__", varName, this.MapKeyOfRaw(rawType))
                 let vRaw  = String_Substring(inner, comma + 1, String_Length(inner) - comma - 1)
                 let vTrim = String_Trim(vRaw)
                 if (String_Length(vTrim) > 0) {
@@ -983,6 +1033,48 @@ public class CGen {
                 }
             }
         }
+    }
+
+    // Key type of a raw `Map<K, V>` (`Map<int, string>` → `int`), ""
+    // for anything else.
+    private string MapKeyOfRaw(string rawType) {
+        if (!String_StartsWith(rawType, "Map<") || !String_EndsWith(rawType, ">")) { return "" }
+        let parts: List<string> = this.SplitTopLevelCommas(String_Substring(rawType, 4, String_Length(rawType) - 5))
+        if (parts.Count() < 2) { return "" }
+        return String_Trim(parts.Get(0))
+    }
+
+    // True when a Map key of this raw type is stored as its decimal
+    // text: int, bool and enum keys. The runtime map hashes and
+    // compares code_string keys, so such a key must not reach it as a
+    // bare integer (issue #662: it was read as a pointer and crashed).
+    private bool IsScalarMapKey(string keyRaw) {
+        if (keyRaw == "int" || keyRaw == "bool") { return true }
+        if (String_Length(keyRaw) > 0 && this.IsEnum(keyRaw)) { return true }
+        return false
+    }
+
+    // `List<K>` for `m.Keys()` when `m` is a local Map whose key K is
+    // scalar (int / bool / enum), "" otherwise.
+    private string ScalarMapKeysRaw(string mapLocal) {
+        if (this.LocalTypeGet(mapLocal) != "AmalgameMap*") { return "" }
+        let kr: string = this.ListElemGet("__local_map_key__", mapLocal)
+        if (!this.IsScalarMapKey(kr)) { return "" }
+        return "List<" + kr + ">"
+    }
+
+    // C expression for the key argument of a Map Set/Get/Has/Remove.
+    // `keyRaw` is the map's declared key type when known; otherwise the
+    // key expression's own C type decides.
+    private string MapKeyArg(string keyRaw, AstNode keyNode) {
+        let k: string = this.EmitExprStr(keyNode)
+        if (String_Length(keyRaw) > 0) {
+            if (this.IsScalarMapKey(keyRaw)) { return "String_FromInt((i64)(" + k + "))" }
+            return k
+        }
+        let kc: string = this.InferTypeFromExpr(keyNode)
+        if (kc == "i64" || kc == "code_bool") { return "String_FromInt((i64)(" + k + "))" }
+        return k
     }
 
     // Peel one `List<...>` (or `Map<K, ...>`) layer off a raw type
@@ -1048,6 +1140,147 @@ public class CGen {
             }
         }
         return result
+    }
+
+    // Raw Amalgame type of a generic field (`List<int>`, `Map<string,
+    // Foo>`, `Closure<int, string>`), kept so a local bound to the field
+    // (`let nums = g.nums`) keeps its element type. Only generic fields
+    // are recorded: the lookup is a linear scan.
+    private void FieldRawSet(string className, string fieldName, string rawType) {
+        if (!String_Contains(rawType, "<") && !this.IsTypeParamName(rawType)) { return }
+        this.ListElemSet(className + "__field_raw__", fieldName, rawType)
+    }
+
+    private string FieldRawGet(string className, string fieldName) {
+        return this.ListElemGet(className + "__field_raw__", fieldName)
+    }
+
+    // ── Erased generics for user classes (v0.8.99) ───
+    // `class Box<T>` keeps ONE C layout: a field / param / return of type
+    // T is `void*` (TypeToC already lowered single-letter names that
+    // way), and `Box<int>` is just `Box*`. The type arguments live only
+    // in the cgen: a call boxes an argument bound to a T slot
+    // (AMALGAME_BOX), and a read of a T field or of a method returning T
+    // is unboxed to the type argument of the receiver's instantiation.
+    // No C declaration changes, so objects precompiled by an older amc
+    // stay link-compatible.
+    private bool IsTypeParamName(string t) {
+        if (String_Length(t) != 1) { return false }
+        let up: string = String_ToUpper(t)
+        return t == up && String_ToLower(t) != up
+    }
+
+    // Base name of a user generic instantiation (`Result<int, string>`
+    // → `Result`), "" for anything else (builtin collections included).
+    private string GenBaseName(string raw) {
+        let lt: int = String_IndexOf(raw, "<")
+        if (lt <= 0 || !String_EndsWith(raw, ">")) { return "" }
+        let base: string = String_Trim(String_Substring(raw, 0, lt))
+        if (base == "List" || base == "Map" || base == "Set" || base == "Closure") { return "" }
+        return base
+    }
+
+    private void GenParamsSet(string mangled, string csv) {
+        if (String_Length(csv) > 0) { this.ListElemSet("__gen_params__", mangled, csv) }
+    }
+
+    // Instantiation (`Result<int, string>`) of a receiver expression, ""
+    // when unknown or not a user generic.
+    private string GenInstOf(AstNode recv) {
+        if (recv == null) { return "" }
+        let k = recv.Kind
+        var raw: string = ""
+        if (k == NodeKind.IDENTIFIER) {
+            raw = this.ListElemGet("__local_gen__", recv.Name)
+        } else if (k == NodeKind.MEMBER && recv.Left != null) {
+            var owner: string = ""
+            if (recv.Left.Kind == NodeKind.THIS_EXPR) {
+                owner = this.CurrentClass
+            } else {
+                owner = String_Replace(this.InferTypeFromExpr(recv.Left), "*", "")
+            }
+            if (String_Length(owner) > 0) { raw = this.FieldRawGet(owner, recv.Name) }
+        } else if (k == NodeKind.CALL && recv.Left != null && recv.Left.Kind == NodeKind.MEMBER) {
+            let owner2: string = this.GenOwnerOf(recv.Left.Left)
+            if (String_Length(owner2) > 0) { raw = this.MethodRetRawGet(owner2, recv.Left.Name) }
+        }
+        if (String_Length(this.GenBaseName(raw)) == 0) { return "" }
+        return raw
+    }
+
+    // Mangled class owning a member reached through `recv`: a static
+    // `Class.X` or an instance expression.
+    private string GenOwnerOf(AstNode recv) {
+        if (recv == null) { return "" }
+        if (recv.Kind == NodeKind.THIS_EXPR) { return this.CurrentClass }
+        if (recv.Kind == NodeKind.IDENTIFIER) {
+            let nm: string = recv.Name
+            let lt: string = this.LocalTypeGet(nm)
+            if (String_Length(lt) > 0) { return String_Replace(lt, "*", "") }
+            let fc: string = String_Substring(nm, 0, 1)
+            if (fc == String_ToUpper(fc) && fc != String_ToLower(fc)) {
+                return String_Replace(this.TypeToC(nm), "*", "")
+            }
+            return ""
+        }
+        return String_Replace(this.InferTypeFromExpr(recv), "*", "")
+    }
+
+    // Substitute a declared type `declRaw` (a type parameter) against the
+    // instantiation `inst`. Returns the type argument's raw type, or "".
+    private string GenSubst(string inst, string declRaw) {
+        if (!this.IsTypeParamName(declRaw)) { return "" }
+        let base: string = this.GenBaseName(inst)
+        if (String_Length(base) == 0) { return "" }
+        let mangled: string = String_Replace(this.TypeToC(base), "*", "")
+        let csv: string = this.ListElemGet("__gen_params__", mangled)
+        if (String_Length(csv) == 0) { return "" }
+        let params: List<string> = String_Split(csv, ",")
+        let lt: int = String_IndexOf(inst, "<")
+        let inner: string = String_Substring(inst, lt + 1, String_Length(inst) - lt - 2)
+        let args: List<string> = this.SplitTopLevelCommas(inner)
+        let pn: int = params.Count()
+        for pi in 0..pn {
+            if (String_Trim(params.Get(pi)) == declRaw && pi < args.Count()) {
+                let a: string = String_Trim(args.Get(pi))
+                // Still a type parameter (code inside a generic class):
+                // nothing to unbox.
+                if (this.IsTypeParamName(a)) { return "" }
+                return a
+            }
+        }
+        return ""
+    }
+
+    // Type argument read by `recv.Field` (MEMBER) when Field is typed
+    // by a type parameter of the receiver's class; "" otherwise.
+    private string GenMemberActual(AstNode expr) {
+        if (expr.Left == null || expr.Flag) { return "" }
+        if (expr.Left.Kind == NodeKind.THIS_EXPR) { return "" }
+        let inst: string = this.GenInstOf(expr.Left)
+        if (String_Length(inst) == 0) { return "" }
+        let owner: string = String_Replace(this.TypeToC(this.GenBaseName(inst)), "*", "")
+        return this.GenSubst(inst, this.FieldRawGet(owner, expr.Name))
+    }
+
+    // Type argument returned by `recv.Method(...)` when Method returns a
+    // type parameter of the receiver's class; "" otherwise.
+    private string GenCallActual(AstNode expr) {
+        if (expr.Left == null || expr.Left.Kind != NodeKind.MEMBER) { return "" }
+        let recv: AstNode = expr.Left.Left
+        if (recv == null || recv.Kind == NodeKind.THIS_EXPR) { return "" }
+        let inst: string = this.GenInstOf(recv)
+        if (String_Length(inst) == 0) { return "" }
+        let owner: string = String_Replace(this.TypeToC(this.GenBaseName(inst)), "*", "")
+        return this.GenSubst(inst, this.MethodRetRawGet(owner, expr.Left.Name))
+    }
+
+    // Read a `void*` slot back as the type argument `actualRaw`.
+    private string GenUnbox(string actualRaw, string cexpr) {
+        let ct: string = this.TypeToC(actualRaw)
+        if (ct == "void*" || ct == "void") { return cexpr }
+        if (this.IsCPointerType(ct)) { return "((" + ct + ")(" + cexpr + "))" }
+        return "(" + this.UnboxScalar(ct, cexpr) + ")"
     }
 
     private void MethodRetSet(string className, string methodName, string ctype) {
@@ -1221,6 +1454,8 @@ public class CGen {
             return this.LocalTypeGet(expr.Name)
         }
         NodeKind.MEMBER => {
+            let gMemT: string = this.GenMemberActual(expr)
+            if (String_Length(gMemT) > 0) { return this.TypeToC(gMemT) }
             // this.Field → look up field type
             if (expr.Left != null) {
                 let lk = expr.Left.Kind
@@ -1338,6 +1573,8 @@ public class CGen {
         }
         // method call returning a known type — check callee
         NodeKind.CALL => {
+            let gCallT: string = this.GenCallActual(expr)
+            if (String_Length(gCallT) > 0) { return this.TypeToC(gCallT) }
             // MCU (§5.3): persist(x) is type-transparent — the persistent
             // copy keeps x's C type, so `let c = persist(new T())` declares
             // `T* c` and member access lowers correctly.
@@ -1354,6 +1591,9 @@ public class CGen {
                 if (mname == "Filter" || mname == "Map") { return "AmalgameList*" }
                 if (mname == "Any" || mname == "All")     { return "code_bool" }
                 if (mname == "CountIf")                   { return "i64" }
+                // `m.Keys()` on a Map<int, V> local (issue #662).
+                if (mname == "Keys" && expr.Left.Left != null && expr.Left.Left.Kind == NodeKind.IDENTIFIER
+                    && String_Length(this.ScalarMapKeysRaw(expr.Left.Left.Name)) > 0) { return "AmalgameList*" }
             }
             if (expr.Left != null) {
                 let calleeStr = this.EmitCalleeStr(expr.Left)
@@ -1379,10 +1619,11 @@ public class CGen {
                     let calleeLocalType = this.LocalTypeGet(expr.Left.Name)
                     if (calleeLocalType == "__macro__") { return "i64" }
                 }
-                if (calleeStr == "String_Length" || calleeStr == "String_IndexOf" || calleeStr == "String_LastIndexOf" || calleeStr == "String_ToInt") { return "i64" }
+                if (calleeStr == "String_Length" || calleeStr == "String_RuneCount" || calleeStr == "String_IndexOf" || calleeStr == "String_LastIndexOf" || calleeStr == "String_ToInt") { return "i64" }
                 if (calleeStr == "String_ToFloat") { return "double" }
                 if (calleeStr == "String_ToBool") { return "code_bool" }
                 if (calleeStr == "String_Contains" || calleeStr == "String_StartsWith" || calleeStr == "String_EndsWith" || calleeStr == "String_IsEmpty") { return "code_bool" }
+                if (calleeStr == "String_Split" || calleeStr == "String_Runes") { return "AmalgameList*" }
                 if (String_StartsWith(calleeStr, "String_")) { return "code_string" }
                 // Process args + exit code (runtime globals)
                 if (calleeStr == "Args_Count" || calleeStr == "Exit_Get") { return "i64" }
@@ -1439,7 +1680,7 @@ public class CGen {
                 // didn't track these, so an unannotated `let n = String_IndexOf(...)`
                 // would default to `code_string`, breaking arithmetic
                 // on the result. Listing them here fixes generic users.
-                if (calleeStr == "String_Length" || calleeStr == "String_IndexOf" || calleeStr == "String_LastIndexOf" || calleeStr == "String_ToInt") { return "i64" }
+                if (calleeStr == "String_Length" || calleeStr == "String_RuneCount" || calleeStr == "String_IndexOf" || calleeStr == "String_LastIndexOf" || calleeStr == "String_ToInt") { return "i64" }
                 if (calleeStr == "String_StartsWith" || calleeStr == "String_EndsWith" || calleeStr == "String_Contains" || calleeStr == "String_IsEmpty") { return "code_bool" }
                 if (calleeStr == "TcpServer_Listen") { return "AmalgameTcpServer*" }
                 if (calleeStr == "TcpServer_Accept") { return "AmalgameTcpConn*" }
@@ -1573,6 +1814,19 @@ public class CGen {
                                             if (String_Length(etV) > 0) { return etV }
                                         }
                                     }
+                                }
+                                // v0.8.99: obj.Field.Get(k) where Field is a
+                                // user class with its own Get (e.g.
+                                // `Json.Parse(s).Value.Get("k")`, Value being a
+                                // JsonValue). Infer the field's class and look
+                                // up its `Get`; without this the call degraded
+                                // to void* and the next chained call lowered to
+                                // `void_AsString(...)`.
+                                let recvTF    = this.InferTypeFromExpr(ll)
+                                let recvBareF = String_Replace(recvTF, "*", "")
+                                if (String_Length(recvBareF) > 0) {
+                                    let urtF = this.MethodRetGet(recvBareF, "Get")
+                                    if (String_Length(urtF) > 0) { return urtF }
                                 }
                             }
                             if (ll.Kind == NodeKind.IDENTIFIER) {
@@ -1848,9 +2102,10 @@ public class CGen {
     // Best-effort C return type for a stdlib-style call name (e.g. "String_Length").
     // Returns "" when unknown so the caller can pick a fallback.
     private string BuiltinCallReturnType(string cName) {
-        if (cName == "String_Length" || cName == "String_IndexOf" || cName == "String_LastIndexOf" || cName == "String_ToInt") { return "i64" }
+        if (cName == "String_Length" || cName == "String_RuneCount" || cName == "String_IndexOf" || cName == "String_LastIndexOf" || cName == "String_ToInt") { return "i64" }
         if (cName == "String_ToFloat") { return "double" }
         if (cName == "String_IsEmpty" || cName == "String_Contains" || cName == "String_StartsWith" || cName == "String_EndsWith" || cName == "String_ToBool") { return "code_bool" }
+        if (cName == "String_Split" || cName == "String_Runes") { return "AmalgameList*" }
         if (String_StartsWith(cName, "String_")) { return "code_string" }
         // Math_X flat-name return types — gone post-v0.7.5 Math.h
         // migration. Math.X qualified calls lower via namespace
@@ -2378,6 +2633,7 @@ public class CGen {
             let decl: AstNode = kids.Get(i)
             if (decl.Kind != NodeKind.CLASS_DECL) { continue }
             let mangled: string = nsPrefix + "_" + decl.Name
+            this.GenParamsSet(mangled, decl.Str3)
             // External interface: emit the itab struct body so consumer
             // code can dispatch through it; no object struct / methods.
             if (decl.Flag2) {
@@ -2405,6 +2661,7 @@ public class CGen {
                     let rawType: string = m.Str
                     let ftype: string   = this.TypeToC(rawType)
                     this.FieldTypeSet(mangled, m.Name, ftype)
+                    this.FieldRawSet(mangled, m.Name, rawType)
                     if (String_StartsWith(rawType, "List<")) {
                         let inner: string = String_Substring(rawType, 5, String_Length(rawType) - 6)
                         let elemC: string = this.TypeToC(inner)
@@ -2809,6 +3066,10 @@ public class CGen {
             if (this.IsInterface(p.Str)) {
                 this.ParamIfaceKeys.Add(mangled + "#" + String_FromInt(pi))
                 this.ParamIfaceVals.Add(this.IfaceMangledFor(p.Str))
+            } else if (!p.Flag && this.IsTypeParamName(p.Str)) {
+                // Generic slot (`v: T`, lowered to void*): box the argument.
+                this.ParamIfaceKeys.Add(mangled + "#" + String_FromInt(pi))
+                this.ParamIfaceVals.Add("__box__")
             }
         }
     }
@@ -2823,7 +3084,14 @@ public class CGen {
         let n: int = this.ParamIfaceKeys.Count()
         for i in 0..n {
             if (this.ParamIfaceKeys.Get(i) == key) {
-                return this.CoerceToIface(this.ParamIfaceVals.Get(i), argExpr)
+                let pv: string = this.ParamIfaceVals.Get(i)
+                if (pv == "__box__") {
+                    // A T inside a generic class is already void*.
+                    let at: string = this.InferTypeFromExpr(argExpr)
+                    if (at == "void*") { return this.EmitExprStr(argExpr) }
+                    return this.BoxAsVoid(this.EmitExprStr(argExpr))
+                }
+                return this.CoerceToIface(pv, argExpr)
             }
         }
         return this.EmitExprStr(argExpr)
@@ -3191,6 +3459,7 @@ public class CGen {
                 let rawType = m.Str
                 let ftype = this.TypeToC(rawType)
                 this.FieldTypeSet(name, m.Name, ftype)
+                this.FieldRawSet(name, m.Name, rawType)
                 // Track element type for List<T> fields
                 if (String_StartsWith(rawType, "List<")) {
                     // Extract T from "List<T>"
@@ -4087,6 +4356,180 @@ public class CGen {
         }
     }
 
+    // ── try / catch / finally (v0.8.99) ──────────────
+    // Each active try block pushes a frame while its body (restore=1:
+    // _am_ex.env still points at our setjmp) or its catch block
+    // (restore=0: the previous handler is already back) is emitted.
+    // A return/break/continue walks the frames from the innermost one
+    // down to its target (function or loop), restoring the handler and
+    // inlining each pending finally block.
+    private void TryPush(string suffix, int restore, AstNode fin) {
+        this.TrySuffixes.Add(suffix)
+        this.TryRestores.Add(restore)
+        this.TryFinals.Add(fin)
+    }
+
+    private void TryPop() {
+        let n: int = this.TrySuffixes.Count()
+        if (n == 0) { return }
+        this.TrySuffixes.RemoveAt(n - 1)
+        this.TryRestores.RemoveAt(n - 1)
+        this.TryFinals.RemoveAt(n - 1)
+    }
+
+    // Loop depth bookkeeping: break/continue only unwind the frames
+    // pushed since the innermost loop started.
+    private void LoopEnter() { this.LoopTryBase.Add(this.TrySuffixes.Count()) }
+
+    private void LoopExit() {
+        let n: int = this.LoopTryBase.Count()
+        if (n > 0) { this.LoopTryBase.RemoveAt(n - 1) }
+    }
+
+    private int LoopBase() {
+        let n: int = this.LoopTryBase.Count()
+        if (n == 0) { return 0 }
+        return this.LoopTryBase.Get(n - 1)
+    }
+
+    private void EmitTryUnwind(int base) {
+        let n: int = this.TrySuffixes.Count()
+        if (n <= base) { return }
+        let sufs: List<string> = new List<string>()
+        let rests: List<int> = new List<int>()
+        let fins: List<AstNode> = new List<AstNode>()
+        for i in base..n {
+            sufs.Add(this.TrySuffixes.Get(i))
+            rests.Add(this.TryRestores.Get(i))
+            fins.Add(this.TryFinals.Get(i))
+        }
+        // Innermost first. Each finally block is emitted with its own
+        // frame (and the inner ones) popped, so a return inside a
+        // finally block only unwinds the outer frames.
+        var k: int = n - base - 1
+        while (k >= 0) {
+            this.TryPop()
+            if (rests.Get(k) == 1) {
+                this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + sufs.Get(k) + ", sizeof(jmp_buf));")
+            }
+            let fin: AstNode = fins.Get(k)
+            if (fin != null) {
+                this.Out.EmitLine("{")
+                this.Out.Indent_()
+                this.EmitBlock(fin)
+                this.Out.Dedent()
+                this.Out.EmitLine("}")
+            }
+            k = k - 1
+        }
+        let cnt: int = n - base
+        for j in 0..cnt {
+            this.TryPush(sufs.Get(j), rests.Get(j), fins.Get(j))
+        }
+    }
+
+    // `return [expr]` with try frames open: compute the value into a
+    // temporary while the handlers are still in place (the expression
+    // may throw), then unwind every frame of the function and return.
+    private void EmitReturnThroughTry(AstNode stmt) {
+        this.TryCounter = this.TryCounter + 1
+        let tmp: string = "_am_ret_" + String_FromInt(this.TryCounter)
+        var hasVal: bool = false
+        if (stmt.Left != null) {
+            let retExpr = this.EmitExprStr(stmt.Left)
+            if (retExpr != "_unknown_") {
+                hasVal = true
+                if (this.InLambdaBody) {
+                    this.Out.EmitLine("void* " + tmp + " = " + this.BoxAsVoidFor(this.CurrentLambdaRetC, retExpr) + ";")
+                } else if (String_StartsWith(retExpr, "{") && String_Length(this.CurrentRetType) > 0) {
+                    this.Out.EmitLine(this.CurrentRetType + " " + tmp + " = (" + this.CurrentRetType + ")" + retExpr + ";")
+                } else {
+                    this.Out.EmitLine("__auto_type " + tmp + " = " + retExpr + ";")
+                }
+            }
+        }
+        this.EmitTryUnwind(0)
+        if (hasVal) {
+            this.Out.EmitLine("return " + tmp + ";")
+        } else if (this.InLambdaBody) {
+            this.Out.EmitLine("return " + this.BoxAsVoidFor(this.CurrentLambdaRetC, "0") + ";")
+        } else {
+            this.Out.EmitLine("return;")
+        }
+    }
+
+    private void EmitTry(AstNode stmt) {
+        // catch + finally → try { try { body } catch { … } } finally { … }
+        if (stmt.Else != null && stmt.Cond != null) {
+            let inner = new AstNode(NodeKind.TRY_STMT, stmt.Line, stmt.Column)
+            inner.Body = stmt.Body
+            inner.Else = stmt.Else
+            inner.Name = stmt.Name
+            let wrap = new AstNode(NodeKind.BLOCK, stmt.Line, stmt.Column)
+            wrap.Children.Add(inner)
+            let outer = new AstNode(NodeKind.TRY_STMT, stmt.Line, stmt.Column)
+            outer.Body = wrap
+            outer.Cond = stmt.Cond
+            this.EmitTry(outer)
+            return
+        }
+        this.TryCounter = this.TryCounter + 1
+        let suffix: string = String_FromInt(stmt.Line) + "_" + String_FromInt(this.TryCounter)
+        let hasCatch: bool = stmt.Else != null
+        this.Out.EmitLine("{")
+        this.Out.Indent_()
+        this.Out.EmitLine("jmp_buf _am_prev_env_" + suffix + ";")
+        this.Out.EmitLine("memcpy(&_am_prev_env_" + suffix + ", &_am_ex.env, sizeof(jmp_buf));")
+        if (!hasCatch) {
+            this.Out.EmitLine("volatile int _am_pend_" + suffix + " = 0;")
+            this.Out.EmitLine("void* volatile _am_pv_" + suffix + " = NULL;")
+            this.Out.EmitLine("code_string volatile _am_pt_" + suffix + " = NULL;")
+            this.Out.EmitLine("code_string volatile _am_pm_" + suffix + " = NULL;")
+        }
+        this.Out.EmitLine("int _am_caught_" + suffix + " = setjmp(_am_ex.env);")
+        this.Out.EmitLine("if (_am_caught_" + suffix + " == 0) {")
+        this.Out.Indent_()
+        this.TryPush(suffix, 1, stmt.Cond)
+        if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
+        this.TryPop()
+        this.Out.EmitLine("_am_ex.active = 0;")
+        this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
+        this.Out.Dedent()
+        this.Out.EmitLine("} else {")
+        this.Out.Indent_()
+        this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
+        if (hasCatch) {
+            if (String_Length(stmt.Name) > 0) {
+                this.Out.EmitLine("void* " + stmt.Name + " = _am_ex.value;")
+                this.LocalTypeSet(stmt.Name, "void*")
+            }
+            this.Out.EmitLine("_am_ex.active = 0;")
+            this.TryPush(suffix, 0, stmt.Cond)
+            this.EmitBlock(stmt.Else)
+            this.TryPop()
+        } else {
+            this.Out.EmitLine("_am_pend_" + suffix + " = 1;")
+            this.Out.EmitLine("_am_pv_" + suffix + " = _am_ex.value;")
+            this.Out.EmitLine("_am_pt_" + suffix + " = _am_ex.type;")
+            this.Out.EmitLine("_am_pm_" + suffix + " = _am_ex.message;")
+            this.Out.EmitLine("_am_ex.active = 0;")
+        }
+        this.Out.Dedent()
+        this.Out.EmitLine("}")
+        if (stmt.Cond != null) {
+            this.Out.EmitLine("{")
+            this.Out.Indent_()
+            this.EmitBlock(stmt.Cond)
+            this.Out.Dedent()
+            this.Out.EmitLine("}")
+        }
+        if (!hasCatch) {
+            this.Out.EmitLine("if (_am_pend_" + suffix + ") { _am_throw(_am_pv_" + suffix + ", _am_pt_" + suffix + ", _am_pm_" + suffix + "); }")
+        }
+        this.Out.Dedent()
+        this.Out.EmitLine("}")
+    }
+
     private void EmitBlock(AstNode block) {
         let count = block.Children.Count()
         for i in 0..count {
@@ -4146,31 +4589,19 @@ public class CGen {
             //   }
             // Suffix uses the source line of the `try` token so nested try/catch
             // blocks get distinct local names.
-            let suffix = String_FromInt(stmt.Line)
-            this.Out.EmitLine("{")
-            this.Out.Indent_()
-            this.Out.EmitLine("jmp_buf _am_prev_env_" + suffix + ";")
-            this.Out.EmitLine("memcpy(&_am_prev_env_" + suffix + ", &_am_ex.env, sizeof(jmp_buf));")
-            this.Out.EmitLine("int _am_caught_" + suffix + " = setjmp(_am_ex.env);")
-            this.Out.EmitLine("if (_am_caught_" + suffix + " == 0) {")
-            this.Out.Indent_()
-            if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
-            this.Out.EmitLine("_am_ex.active = 0;")
-            this.Out.Dedent()
-            this.Out.EmitLine("} else {")
-            this.Out.Indent_()
-            if (String_Length(stmt.Name) > 0) {
-                this.Out.EmitLine("void* " + stmt.Name + " = _am_ex.value;")
-                this.LocalTypeSet(stmt.Name, "void*")
-            }
-            this.Out.EmitLine("_am_ex.active = 0;")
-            if (stmt.Else != null) { this.EmitBlock(stmt.Else) }
-            this.Out.Dedent()
-            this.Out.EmitLine("}")
-            this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
-            if (stmt.Cond != null) { this.EmitBlock(stmt.Cond) }
-            this.Out.Dedent()
-            this.Out.EmitLine("}")
+            //
+            // v0.8.99 semantics (see EmitTry):
+            //   - the previous handler is restored BEFORE the catch block
+            //     runs, so a throw inside catch reaches the outer handler
+            //     instead of looping back to this setjmp;
+            //   - `try { } finally { }` without catch rethrows after the
+            //     finally block instead of swallowing the exception;
+            //   - catch + finally lowers as try/finally around try/catch,
+            //     so finally also runs when the catch block throws;
+            //   - return / break / continue inside the try or catch block
+            //     restore the handler and run the pending finally blocks
+            //     (EmitTryUnwind) before leaving.
+            this.EmitTry(stmt)
             return
         }
         NodeKind.INLINE_C => {
@@ -4372,6 +4803,24 @@ public class CGen {
                     this.TrackGenericLocal(stmt.Name, synth)
                 }
             }
+            //   4. Field alias: `let nums = g.nums` / `let xs = this.items`
+            //      where the field is declared `List<int>` (v0.8.99).
+            //      Without it `nums.Get(i)` stayed void* (-Wint-conversion).
+            if (String_Length(stmt.Str) == 0 && stmt.Left != null
+                && stmt.Left.Kind == NodeKind.MEMBER && stmt.Left.Left != null) {
+                var recvFA: string = ""
+                if (stmt.Left.Left.Kind == NodeKind.THIS_EXPR) {
+                    recvFA = this.CurrentClass
+                } else {
+                    recvFA = String_Replace(this.InferTypeFromExpr(stmt.Left.Left), "*", "")
+                }
+                if (String_Length(recvFA) > 0) {
+                    let rawFA: string = this.FieldRawGet(recvFA, stmt.Left.Name)
+                    if (String_Length(rawFA) > 0) {
+                        this.TrackGenericLocal(stmt.Name, rawFA)
+                    }
+                }
+            }
             // Future-local tracking: `let f = <async-fn call>` records the
             // awaited result type R under __async_future__[f] so a later
             // `await f` unboxes the ChannelReceive to R. The RHS callee is
@@ -4436,6 +4885,12 @@ public class CGen {
                         if (String_Length(retRaw) == 0 && callee.Name == "Get") {
                             retRaw = this.RecoverChainedListElemRaw(callee.Left)
                         }
+                        // `let ks = m.Keys()` on a Map<int, V> local: the
+                        // keys come back as ints (AmalgameMap_keys_int),
+                        // so type the list as List<int> (issue #662).
+                        if (String_Length(retRaw) == 0 && callee.Name == "Keys") {
+                            retRaw = this.ScalarMapKeysRaw(recvName)
+                        }
                         if (String_Length(retRaw) > 0) {
                             this.TrackGenericLocal(stmt.Name, retRaw)
                         }
@@ -4489,6 +4944,12 @@ public class CGen {
             this.Out.EmitLine(decl)
         }
         NodeKind.RETURN_STMT => {
+            // Inside try/catch: evaluate the value first, then restore
+            // the handlers and run the pending finally blocks.
+            if (this.TrySuffixes.Count() > 0) {
+                this.EmitReturnThroughTry(stmt)
+                return
+            }
             if (stmt.Left == null) {
                 if (this.InLambdaBody) {
                     // Bare `return` inside a lambda body — yield boxed 0.
@@ -4524,7 +4985,9 @@ public class CGen {
         NodeKind.WHILE_STMT => {
             this.Out.EmitLine("while (" + this.EmitExprStr(stmt.Cond) + ") {")
             this.Out.Indent_()
+            this.LoopEnter()
             if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
+            this.LoopExit()
             this.Out.Dedent()
             this.Out.EmitLine("}")
         }
@@ -4542,7 +5005,9 @@ public class CGen {
                         this.Out.EmitLine("for (i64 " + vn + " = " + startExpr + "; " + vn + " < " + endExpr + "; " + vn + "++) {")
                         this.LocalTypeSet(vn, "i64")
                         this.Out.Indent_()
+                        this.LoopEnter()
                         if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
+                        this.LoopExit()
                         this.Out.Dedent()
                         this.Out.EmitLine("}")
                         this.LocalTypeSet(vn, "")
@@ -4563,12 +5028,35 @@ public class CGen {
             // `void*` when the type can't be recovered — same behaviour
             // as before, just opt-in to typed casts when info is there.
             var elemC: string = ""
+            // Raw element type (`Map<string, int>`), when known, so the
+            // loop variable keeps its own generic shape: `x.Get(k)` /
+            // `x.Has(k)` on a List<Map<…>> element then lower like on a
+            // typed local.
+            var elemRaw: string = ""
             if (stmt.Left != null) {
                 let ilk = stmt.Left.Kind
                 if (ilk == NodeKind.IDENTIFIER) {
                     elemC = this.ListElemGet("__local__", stmt.Left.Name)
+                    elemRaw = this.ListElemGet("__local_raw__", stmt.Left.Name)
                 } else if (ilk == NodeKind.MEMBER && stmt.Left.Left != null && stmt.Left.Left.Kind == NodeKind.THIS_EXPR) {
                     elemC = this.ListElemGet(this.CurrentClass, stmt.Left.Name)
+                    elemRaw = this.PeelOneGenericLayer(this.FieldRawGet(this.CurrentClass, stmt.Left.Name))
+                } else if (ilk == NodeKind.MEMBER && stmt.Left.Left != null) {
+                    // `for x in obj.Field` / `for x in a.b.Field` (issue
+                    // #662): the element type of a List field on another
+                    // object was lost, so `x` became a void* and a call
+                    // on it lowered to an undefined symbol (link error).
+                    let ownerCls = this.ResolveReceiverClass(stmt.Left.Left)
+                    if (String_Length(ownerCls) > 0 && this.FieldTypeGet(ownerCls, stmt.Left.Name) == "AmalgameList*") {
+                        elemC = this.ListElemGet(ownerCls, stmt.Left.Name)
+                        elemRaw = this.PeelOneGenericLayer(this.FieldRawGet(ownerCls, stmt.Left.Name))
+                    }
+                } else if (ilk == NodeKind.CALL && stmt.Left.Left != null && stmt.Left.Left.Kind == NodeKind.MEMBER
+                    && stmt.Left.Left.Name == "Keys" && stmt.Left.Left.Left != null
+                    && stmt.Left.Left.Left.Kind == NodeKind.IDENTIFIER) {
+                    // `for k in m.Keys()` on a Map<int, V> local: k is an int.
+                    let kl: string = this.ScalarMapKeysRaw(stmt.Left.Left.Left.Name)
+                    if (String_Length(kl) > 0) { elemC = this.TypeToC(this.PeelOneGenericLayer(kl)) }
                 }
             }
             if (String_Length(elemC) == 0) { elemC = "void*" }
@@ -4589,7 +5077,10 @@ public class CGen {
                 this.Out.EmitLine(elemC + " " + vn + " = " + this.UnboxScalar(elemC, rawElem) + ";")
             }
             this.LocalTypeSet(vn, elemC)
+            if (String_Length(elemRaw) > 0 && elemC != "void*") { this.TrackGenericLocal(vn, elemRaw) }
+            this.LoopEnter()
             if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
+            this.LoopExit()
             this.Out.Dedent()
             this.Out.EmitLine("}")
             this.Out.Dedent()
@@ -4597,9 +5088,11 @@ public class CGen {
             this.LocalTypeSet(vn, "")
         }
         NodeKind.BREAK_STMT => {
+            this.EmitTryUnwind(this.LoopBase())
             this.Out.EmitLine("break;")
         }
         NodeKind.CONTINUE_STMT => {
+            this.EmitTryUnwind(this.LoopBase())
             this.Out.EmitLine("continue;")
         }
         NodeKind.BINARY => {
@@ -4700,6 +5193,18 @@ public class CGen {
             return name
         }
         NodeKind.MEMBER => {
+            // v0.8.99 erased generics: `r.Value` of type T unboxes to the
+            // receiver's type argument (`Result<int, E>` → i64).
+            if (expr != this.GenSkipNode) {
+                let gMem: string = this.GenMemberActual(expr)
+                if (String_Length(gMem) > 0) {
+                    let prevSkipM: AstNode = this.GenSkipNode
+                    this.GenSkipNode = expr
+                    let rawM: string = this.EmitExprStr(expr)
+                    this.GenSkipNode = prevSkipM
+                    return this.GenUnbox(gMem, rawM)
+                }
+            }
             // Null-safe access: `obj?.field` → `(obj ? obj->field : NULL)`.
             // Note: assumes `obj` has no side effects (we evaluate it twice).
             // Use a let-binding for complex receivers.
@@ -4737,6 +5242,16 @@ public class CGen {
             return target + "->" + expr.Name
         }
         NodeKind.BINARY => {
+            // v0.8.99: `r.Value = x` on a T field stores the boxed value.
+            if (expr.Str == "=" && expr.Left != null && expr.Left.Kind == NodeKind.MEMBER) {
+                if (String_Length(this.GenMemberActual(expr.Left)) > 0) {
+                    let prevSkipA: AstNode = this.GenSkipNode
+                    this.GenSkipNode = expr.Left
+                    let lhsA: string = this.EmitExprStr(expr.Left)
+                    this.GenSkipNode = prevSkipA
+                    return lhsA + " = " + this.BoxAsVoid(this.EmitExprStr(expr.Right))
+                }
+            }
             var left  = this.EmitExprStr(expr.Left)
             let op    = expr.Str
             var right = this.EmitExprStr(expr.Right)
@@ -4897,6 +5412,18 @@ public class CGen {
             return expr.Str + operand
         }
         NodeKind.CALL => {
+            // v0.8.99 erased generics: `r.Get()` returning T unboxes to
+            // the receiver's type argument.
+            if (expr != this.GenSkipNode) {
+                let gCall: string = this.GenCallActual(expr)
+                if (String_Length(gCall) > 0) {
+                    let prevSkipC: AstNode = this.GenSkipNode
+                    this.GenSkipNode = expr
+                    let rawC: string = this.EmitExprStr(expr)
+                    this.GenSkipNode = prevSkipC
+                    return this.GenUnbox(gCall, rawC)
+                }
+            }
             // ── Closure call via MEMBER access (v0.8.30+) ─────────
             // `this.Fn(x)`, `obj.Handler(req)`, etc. — when the
             // referenced field has type `Closure` (lowered to
@@ -5472,12 +5999,14 @@ public class CGen {
         var rxExpr  = ""
         var rxType  = ""
         var rxElem  = ""   // tracking key for ListElemGet on Map<K,V> Get
+        var rxKey   = ""   // raw key type K of a Map<K,V> receiver, "" if unknown
         if (callee.Left != null) {
             let rk = callee.Left.Kind
             if (rk == NodeKind.IDENTIFIER) {
                 rxExpr = callee.Left.Name
                 rxType = this.LocalTypeGet(rxExpr)
                 rxElem = "__local_map__." + rxExpr
+                rxKey  = this.ListElemGet("__local_map_key__", rxExpr)
             }
             if (rk == NodeKind.MEMBER && callee.Left.Left != null) {
                 let pk = callee.Left.Left.Kind
@@ -5486,6 +6015,7 @@ public class CGen {
                     rxExpr = "self->" + fn
                     rxType = this.FieldTypeGet(this.CurrentClass, fn)
                     rxElem = this.CurrentClass + "." + fn
+                    rxKey  = this.MapKeyOfRaw(this.FieldRawGet(this.CurrentClass, fn))
                 }
                 if (pk == NodeKind.IDENTIFIER) {
                     let vn = callee.Left.Left.Name
@@ -5496,6 +6026,7 @@ public class CGen {
                         rxExpr = vn + "->" + fn
                         rxType = this.FieldTypeGet(bn, fn)
                         rxElem = bn + "." + fn
+                        rxKey  = this.MapKeyOfRaw(this.FieldRawGet(bn, fn))
                     }
                 }
             }
@@ -5516,6 +6047,10 @@ public class CGen {
             if (deepT == "AmalgameMap*" || deepT == "AmalgameSet*" || deepT == "AmalgameList*") {
                 rxExpr = this.EmitExprStr(callee.Left)
                 rxType = deepT
+                let deepCls = this.ResolveReceiverClass(callee.Left.Left)
+                if (String_Length(deepCls) > 0) {
+                    rxKey = this.MapKeyOfRaw(this.FieldRawGet(deepCls, callee.Left.Name))
+                }
             }
         }
 
@@ -5523,7 +6058,12 @@ public class CGen {
         // Map iteration helpers — Keys() / Values() return List<K>/List<V>.
         if (mname == "Keys" || mname == "Values") {
             if (rxType == "AmalgameMap*") {
-                if (mname == "Keys")   { return "AmalgameMap_keys(" + rxExpr + ")" }
+                if (mname == "Keys") {
+                    // Scalar keys are stored as text: read them back as
+                    // integers so Keys() really is a List<int>.
+                    if (this.IsScalarMapKey(rxKey)) { return "AmalgameMap_keys_int(" + rxExpr + ")" }
+                    return "AmalgameMap_keys(" + rxExpr + ")"
+                }
                 if (mname == "Values") { return "AmalgameMap_values(" + rxExpr + ")" }
             }
         }
@@ -5532,7 +6072,7 @@ public class CGen {
                 let args = callExpr.Args
                 let ac = args.Count()
                 if (mname == "Set" && ac >= 2) {
-                    let k2 = this.EmitExprStr(args.Get(0))
+                    let k2 = this.MapKeyArg(rxKey, args.Get(0))
                     let v2 = this.EmitExprStr(args.Get(1))
                     var setT = ""
                     let setDot = String_IndexOf(rxElem, ".")
@@ -5542,16 +6082,16 @@ public class CGen {
                     return "AmalgameMap_set(" + rxExpr + ", " + k2 + ", " + this.BoxAsVoidFor(setT, v2) + ")"
                 }
                 if (mname == "Has" && ac >= 1) {
-                    let k2 = this.EmitExprStr(args.Get(0))
+                    let k2 = this.MapKeyArg(rxKey, args.Get(0))
                     return "AmalgameMap_has(" + rxExpr + ", " + k2 + ")"
                 }
                 if (mname == "Size") { return "AmalgameMap_size(" + rxExpr + ")" }
                 if (mname == "Remove" && ac >= 1) {
-                    let k2 = this.EmitExprStr(args.Get(0))
+                    let k2 = this.MapKeyArg(rxKey, args.Get(0))
                     return "AmalgameMap_remove(" + rxExpr + ", " + k2 + ")"
                 }
                 if (mname == "Get" && ac >= 1) {
-                    let k2 = this.EmitExprStr(args.Get(0))
+                    let k2 = this.MapKeyArg(rxKey, args.Get(0))
                     // Use the recorded value type for `new Map<K,V>()` so
                     // `m.Get(k)` lowers to `(V)AmalgameMap_get(m, k)`
                     // instead of `(void*)…`. Falls back to void* when V
@@ -6349,6 +6889,9 @@ public class CGen {
         if (String_StartsWith(t, "Set<")) {
             return "AmalgameSet*"
         }
+        // v0.8.99: user generic `Box<int>` erases to `Box*` (see GenBaseName).
+        let genBase: string = this.GenBaseName(t)
+        if (String_Length(genBase) > 0) { return this.TypeToC(genBase) }
         if (t == "List") { return "AmalgameList*" }
         if (t == "Map")  { return "AmalgameMap*" }
         if (t == "Set")  { return "AmalgameSet*" }

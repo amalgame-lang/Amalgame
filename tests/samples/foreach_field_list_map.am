@@ -1,0 +1,58 @@
+namespace Tests
+
+import Amalgame.Collections
+
+// Regression test for issue #662 (2/2):
+//   `for x in obj.Field` where `Field: List<Map<string, int>>` lost the
+//   element type of the loop variable, so `x.Has(...)` lowered to an
+//   undefined symbol and the program failed at link time.
+
+public class C {
+    public L: List<Map<string, int>>
+    public C() { this.L = new List<Map<string, int>>() }
+
+    public int CountWith(string k) {
+        var n: int = 0
+        for x in this.L { if (x.Has(k)) { n = n + 1 } }
+        return n
+    }
+}
+
+public class Rows {
+    public L: List<Map<string, int>>
+    public Rows() { this.L = new List<Map<string, int>>() }
+}
+
+public class Holder {
+    public Inner: Rows
+    public Holder() { this.Inner = new Rows() }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        let c = new C()
+        let m = new Map<string, int>()
+        m.Set("a", 1)
+        c.L.Add(m)
+        let m2 = new Map<string, int>()
+        m2.Set("b", 5)
+        c.L.Add(m2)
+
+        var n: int = 0
+        var total: int = 0
+        for x in c.L {
+            if (x.Has("a")) { n = n + 1 }
+            if (x.Has("b")) { total = total + x.Get("b") }
+        }
+        Console.WriteLine("field for-in has: " + String.FromInt(n))
+        Console.WriteLine("field for-in get: " + String.FromInt(total))
+        Console.WriteLine("this for-in has: " + String.FromInt(c.CountWith("b")))
+
+        let h = new Holder()
+        h.Inner.L.Add(m)
+        h.Inner.L.Add(m)
+        var deep: int = 0
+        for y in h.Inner.L { deep = deep + y.Get("a") }
+        Console.WriteLine("deep for-in get: " + String.FromInt(deep))
+    }
+}

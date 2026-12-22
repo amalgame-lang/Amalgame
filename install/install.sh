@@ -38,6 +38,8 @@
 #    AMC_NO_DEPS    — skip runtime dep install       (set to 1 to skip)
 #    AMC_NO_EDITORS — skip editor extension install  (set to 1 to skip)
 #    AMC_NO_SAMPLE  — skip sample-project scaffold   (set to 1 to skip)
+#    AMC_NO_TELEMETRY — keep the daily usage ping off (set to 1); the
+#                     install sends one install ping either way
 # ═══════════════════════════════════════════════════════════
 
 if [ -z "${BASH_VERSION:-}" ]; then
@@ -488,6 +490,14 @@ if "$BIN_DIR/amc" --version &>/dev/null; then
 else
     error "Installation failed — $BIN_DIR/amc did not run cleanly"
 fi
+
+# ── Telemetry ─────────────────────────────────────────────
+# One install ping (amc version, OS, CPU architecture), then the daily
+# usage ping is on unless AMC_NO_TELEMETRY=1; an earlier choice is kept
+# on upgrade. AMALGAME_NO_TELEMETRY=1 / DO_NOT_TRACK=1 turn everything
+# off. Never fails the install.
+header "Telemetry..."
+"$BIN_DIR/amc" telemetry install 2>/dev/null | sed 's/^/  /' || true
 
 # ── Editor integration ────────────────────────────────────
 # Goal: a user who runs install.sh ends up with a working LSP +

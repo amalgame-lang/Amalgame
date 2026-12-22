@@ -27,6 +27,12 @@ let b: bool = true
 let d: double = 1.5
 ```
 
+Réaffecter une liaison `let` (`x = …`, `x += …`) est une erreur de
+compilation — `Cannot assign to immutable binding 'x' (declared with 'let')` —
+déclarez-la avec `var`. Modifier un objet via une liaison `let`
+(`u.Name = …`, `xs.Add(…)`) reste permis ; les paramètres et les variables
+de boucle `for` restent affectables.
+
 Types primitifs : `int` (i64), `float` / `double`, `bool`, `string`
 (C `char*`), `void`. Les types tableau utilisent `T[]` (ex. `string[]`).
 Les types nullables utilisent `T?` (ex. `User?`).
@@ -175,6 +181,35 @@ Les deux se déroulent en une classe avec des champs publics et un
 constructeur public dans l'ordre de déclaration des champs. Utile pour
 les simples porteurs de valeurs.
 
+### Classes génériques
+
+Depuis v0.8.99, une classe peut prendre des paramètres de type, écrits
+en une majuscule :
+
+```kotlin
+public class Box<T> {
+    public Item: T
+    public Box(item: T) { this.Item = item }
+    public T Get() { return this.Item }
+}
+
+let b: Box<int> = new Box<int>(41)
+let n = b.Item + 1          // n est un int
+let p = new Box<Point>(new Point(3))
+Console.WriteLine(String.FromInt(p.Get().X))
+```
+
+Les génériques sont effacés : `Box<int>` et `Box<Point>` partagent une
+seule représentation C, où un `T` est stocké en `void*`. À chaque
+appel, amc emballe l'argument passé pour un `T` et déballe un `T` lu
+vers l'argument de type de la variable : `int`, `float`, `bool`,
+`string` et les objets fonctionnent. L'argument de type vient de la
+déclaration : annotez une variable dont la valeur vient d'une fabrique
+générique (`let r: Result<int, string> = Result.Ok(3)`). Un paramètre
+de type n'a pas de contrainte : dans la classe, un `T` se stocke, se
+passe et se renvoie, mais ne sert ni au calcul ni aux appels de
+méthode.
+
 ## Énumérations
 
 Énumération simple :
@@ -268,6 +303,7 @@ if (x > 0) {
     Console.WriteLine("zero")
 }
 
+var n = 3                   // `var` : réaffectée ci-dessous (impossible avec `let`)
 while (n > 0) {
     n = n - 1
 }
@@ -369,6 +405,51 @@ try {
 
 L'implémentation est basée sur `setjmp`/`longjmp` au niveau C — aucun
 coût de déroulement de pile quand aucun throw ne se déclenche.
+
+Depuis v0.8.99, `finally` s'exécute dès que l'on quitte le bloc `try` :
+fin normale, `return`, `break`, `continue` ou exception. Un `try` avec
+seulement `finally` transmet l'exception une fois `finally` exécuté.
+Un throw dans `catch` part vers le gestionnaire extérieur, après
+`finally`. Une exception que personne n'attrape arrête le programme
+avec `Unhandled exception: <type>: <message>` et le code de sortie 1.
+
+### Nettoyage : `using` et `defer`
+
+`using` ferme une ressource à la fin de son bloc, quelle que soit la
+façon d'en sortir. Il appelle `Close()` sur la variable, sauf si elle
+vaut `null` :
+
+```kotlin
+using (let f = new LogFile("app.log")) {
+    f.Write("started")
+    if (failed) { return }      // f.Close() s'exécute ici aussi
+}                               // et ici
+```
+
+`defer` exécute une instruction à la fin du bloc qui la contient.
+Plusieurs `defer` dans un même bloc s'exécutent dans l'ordre inverse.
+Utilisez-le pour les API qui ferment par un appel de fonction plutôt
+que par une méthode :
+
+```kotlin
+let db = SQLite.Open("app.db")
+defer SQLite.Close(db)
+
+SQLite.Begin(db)
+var committed = false
+defer {
+    if (!committed) { SQLite.Rollback(db) }   // annule sur return ou throw
+}
+SQLite.ExecBind(db, "INSERT INTO t (v) VALUES (?)", params)
+SQLite.Commit(db)
+committed = true
+```
+
+L'instruction après `defer` s'exécute à la sortie du bloc : ses
+arguments sont donc lus à ce moment-là, pas quand `defer` est atteint.
+Les deux formes sont traduites en `try`/`finally`, sans coût à
+l'exécution quand rien n'est levé. `using` et `defer` sont des mots-clés
+contextuels : des variables de ces noms fonctionnent toujours.
 
 ## Tuples
 

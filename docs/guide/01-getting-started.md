@@ -125,16 +125,39 @@ amc --version
 
 ### Telemetry
 
-At most once a day, `amc build` and `amc run` send `tel.amalgame.me` the amc
-version, the operating system and the CPU architecture (for example `linux`
-and `x86_64`). Nothing else: no identifier, no file name, no code. The server
-does not keep your IP address: it derives the country from it, then discards
-it. To turn it off, set `AMALGAME_NO_TELEMETRY=1` (or `DO_NOT_TRACK=1`) in
-your environment:
+amc sends `tel.amalgame.me` the amc version, the operating system and the
+CPU architecture (for example `linux` and `x86_64`). Nothing else: no
+identifier, no file name, no code. The server does not keep your IP address:
+it derives the country from it, then discards it. This happens:
+
+- **once at install**, from the official installers (`install.sh`,
+  `install.ps1`, the MSI);
+- **at most once a day** from `amc build` and `amc run`. The official
+  installers turn this on; install with `AMC_NO_TELEMETRY=1` to keep it off
+  (`AMC_NO_TELEMETRY=1 bash install.sh`, or `$env:AMC_NO_TELEMETRY = "1"` on
+  Windows). Other installs (source build, archives) start with it off.
+
+Change it any time with `amc telemetry`, which also shows exactly what is
+sent:
 
 ```bash
-export AMALGAME_NO_TELEMETRY=1
+amc telemetry on                     # every session
+amc telemetry status                 # current state and payload
+amc telemetry off
 ```
+
+The same choice can be made with the environment or the preference file:
+
+```bash
+export AMALGAME_TELEMETRY=1          # this shell only
+echo on > ~/.amalgame/telemetry      # every session
+```
+
+`AMALGAME_NO_TELEMETRY=1` and `DO_NOT_TRACK=1` always turn both pings off,
+at install time too. When the daily ping was never chosen, the first
+`amc build` or `amc run` in an interactive terminal prints a one-line hint
+about `amc telemetry on`, once; it never appears in CI and never waits for
+an answer.
 
 ## Develop in VS Code (the easy path)
 

@@ -1,0 +1,65 @@
+namespace Probe
+
+// v0.8.99 erased generics for user classes: one C layout per class,
+// arguments bound to a T are boxed, T reads are unboxed to the type
+// argument of the receiver's declared instantiation.
+
+public class Point {
+    public X: int
+    public Point(x: int) { this.X = x }
+}
+
+public class Box<T> {
+    public Item: T
+    public Box(item: T) { this.Item = item }
+    public T Get() { return this.Item }
+}
+
+public class Pair<A, B> {
+    public First: A
+    public Second: B
+    public Pair(first: A, second: B) {
+        this.First = first
+        this.Second = second
+    }
+}
+
+public class Program {
+    public static Pair<string, int> Make() {
+        return new Pair<string, int>("age", 42)
+    }
+
+    public static void Main() {
+        let b: Box<int> = new Box<int>(41)
+        if (b.Item + 1 == 42 && b.Get() == 41) {
+            Console.WriteLine("[PASS] generic int")
+        } else {
+            Console.WriteLine("[FAIL] generic int")
+        }
+        let p = new Box<Point>(new Point(3))
+        if (p.Get().X == 3 && p.Item.X == 3) {
+            Console.WriteLine("[PASS] generic object")
+        } else {
+            Console.WriteLine("[FAIL] generic object")
+        }
+        let f = new Box<float>(2.5)
+        let fv: float = f.Get()
+        if (fv > 2.49 && fv < 2.51) {
+            Console.WriteLine("[PASS] generic float")
+        } else {
+            Console.WriteLine("[FAIL] generic float")
+        }
+        let pr = Program.Make()
+        if (pr.First == "age" && pr.Second == 42) {
+            Console.WriteLine("[PASS] generic pair from method")
+        } else {
+            Console.WriteLine("[FAIL] generic pair from method")
+        }
+        b.Item = 7
+        if (b.Get() == 7) {
+            Console.WriteLine("[PASS] generic field write")
+        } else {
+            Console.WriteLine("[FAIL] generic field write")
+        }
+    }
+}

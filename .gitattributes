@@ -42,3 +42,7 @@ runtime/*             linguist-vendored=true
 *.toml        text eol=lf
 *.yml         text eol=lf
 *.yaml        text eol=lf
+
+# Pre-built LSP / DAP request streams: byte-exact Content-Length
+# framing, never convert line endings (Windows autocrlf checkouts).
+tests/**/*.bin binary

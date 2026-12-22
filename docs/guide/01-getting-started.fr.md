@@ -128,16 +128,40 @@ amc --version
 
 ### Télémétrie
 
-Au plus une fois par jour, `amc build` et `amc run` envoient à `tel.amalgame.me`
-la version d'amc, le système et l'architecture du processeur (par exemple
-`linux` et `x86_64`). Rien d'autre : ni identifiant, ni nom de fichier, ni
-code. Le serveur ne garde pas votre adresse IP : il en déduit le pays, puis
-l'oublie. Pour la couper, définissez `AMALGAME_NO_TELEMETRY=1` (ou
-`DO_NOT_TRACK=1`) dans votre environnement :
+amc envoie à `tel.amalgame.me` la version d'amc, le système et l'architecture
+du processeur (par exemple `linux` et `x86_64`). Rien d'autre : ni
+identifiant, ni nom de fichier, ni code. Le serveur ne garde pas votre adresse
+IP : il en déduit le pays, puis l'oublie. Cet envoi a lieu :
+
+- **une fois à l'installation**, depuis les installeurs officiels
+  (`install.sh`, `install.ps1`, le MSI) ;
+- **au plus une fois par jour** depuis `amc build` et `amc run`. Les
+  installeurs officiels l'activent ; installez avec `AMC_NO_TELEMETRY=1` pour
+  le laisser coupé (`AMC_NO_TELEMETRY=1 bash install.sh`, ou
+  `$env:AMC_NO_TELEMETRY = "1"` sous Windows). Les autres installations
+  (compilation depuis les sources, archives) démarrent coupées.
+
+Changez d'avis à tout moment avec `amc telemetry`, qui montre aussi exactement
+ce qui est envoyé :
 
 ```bash
-export AMALGAME_NO_TELEMETRY=1
+amc telemetry on                     # toutes les sessions
+amc telemetry status                 # état actuel et contenu envoyé
+amc telemetry off
 ```
+
+Le même choix peut se faire par l'environnement ou le fichier de préférence :
+
+```bash
+export AMALGAME_TELEMETRY=1          # ce shell seulement
+echo on > ~/.amalgame/telemetry      # toutes les sessions
+```
+
+`AMALGAME_NO_TELEMETRY=1` et `DO_NOT_TRACK=1` coupent toujours les deux
+envois, à l'installation aussi. Si le ping quotidien n'a jamais été choisi, le
+premier `amc build` ou `amc run` dans un terminal interactif affiche une fois
+une ligne d'aide sur `amc telemetry on` ; elle n'apparaît jamais en CI et
+n'attend aucune réponse.
 
 ## Développer dans VS Code (la voie facile)
 

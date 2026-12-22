@@ -112,6 +112,13 @@ if [ ! -f gen_test.c ]; then
     echo "Step 1 failed: gen_test.c was not produced" >&2
     exit 1
 fi
+# Windows (MSYS2 UCRT64): amc's socket code needs Winsock (-lws2_32)
+# and its random bytes BCryptGenRandom (-lbcrypt), as in release.yml.
+# Used by both the gen_test and the amc link. Empty elsewhere.
+EXTRA_LIBS=""
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) EXTRA_LIBS="-lws2_32 -lbcrypt" ;;
+esac
 # v0.8.51: the running amc (`./amc` or `./snapshot/amc`) may still be
 # a pre-filter binary that auto-emits #include lines for every cached
 # package. To keep `./build_amc.sh` working with both fresh and stale
@@ -128,7 +135,7 @@ if [ -d "$HOME/.amalgame/packages/github.com/amalgame-lang" ]; then
         fi
     done
 fi
-gcc -O2 -Iruntime $PKG_INCLUDES -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable gen_test.c -lgc -lm -lz -o gen_test
+gcc -O2 -Iruntime $PKG_INCLUDES -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable gen_test.c -lgc -lm -lz $EXTRA_LIBS -o gen_test
 
 echo "=== Step 2: Generate all bundles + amc_lib.c ==="
 time ./gen_test
@@ -147,11 +154,6 @@ echo "=== Step 3: Compile amc ==="
 # directly into `src/stdlib/amc_buildinfo.am` as AM literal
 # strings, which are already baked into the amc_lib.c we're
 # about to link.
-# Windows (MSYS2 UCRT64): amc's socket code needs Winsock (-lws2_32).
-EXTRA_LIBS=""
-case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) EXTRA_LIBS="-lws2_32" ;;
-esac
 gcc -Iruntime $PKG_INCLUDES \
     -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable \
     src/amc_lib.c \

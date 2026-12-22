@@ -107,22 +107,75 @@ static inline code_string String_Until(code_string s, i64 end) {
    Case conversion
    ───────────────────────────────────────────── */
 
-static inline code_string String_ToUpper(code_string s) {
+/* UTF-8 aware: ASCII letters, plus the two-byte letters of Latin-1,
+ * Latin Extended-A, Greek and Cyrillic. Characters whose other case has
+ * a different length (ß, İ, ı, ſ…) are left as they are, so the result
+ * always has the same byte length as the input. Invalid bytes are copied
+ * unchanged. */
+static inline i64 amalgame_cp_upper(i64 c) {
+    if (c >= 0xE0 && c <= 0xFE && c != 0xF7) return c - 0x20;
+    if (c == 0xFF) return 0x178;
+    if (c >= 0x100 && c <= 0x137 && c != 0x130 && c != 0x131) return (c & 1) ? c - 1 : c;
+    if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17E)) return (c & 1) ? c : c - 1;
+    if (c >= 0x14A && c <= 0x177) return (c & 1) ? c - 1 : c;
+    if (c == 0x3C2) return 0x3A3;
+    if (c >= 0x3B1 && c <= 0x3C9) return c - 0x20;
+    if (c >= 0x430 && c <= 0x44F) return c - 0x20;
+    if (c >= 0x450 && c <= 0x45F) return c - 0x50;
+    return c;
+}
+
+static inline i64 amalgame_cp_lower(i64 c) {
+    if (c >= 0xC0 && c <= 0xDE && c != 0xD7) return c + 0x20;
+    if (c == 0x178) return 0xFF;
+    if (c >= 0x100 && c <= 0x137 && c != 0x130 && c != 0x131) return (c & 1) ? c : c + 1;
+    if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17E)) return (c & 1) ? c + 1 : c;
+    if (c >= 0x14A && c <= 0x177) return (c & 1) ? c : c + 1;
+    if (c >= 0x391 && c <= 0x3A9 && c != 0x3A2) return c + 0x20;
+    if (c >= 0x410 && c <= 0x42F) return c + 0x20;
+    if (c >= 0x400 && c <= 0x40F) return c + 0x50;
+    return c;
+}
+
+static inline code_string amalgame_utf8_case(code_string s, int up) {
     if (!s) return "";
     size_t len = strlen(s);
-    char* r = (char*) GC_MALLOC(len + 1);
-    for (size_t i = 0; i <= len; i++)
-        r[i] = (char) toupper((unsigned char) s[i]);
-    return r;
+    unsigned char* r = (unsigned char*) GC_MALLOC(len + 1);
+    const unsigned char* u = (const unsigned char*) s;
+    size_t i = 0;
+    while (i < len) {
+        unsigned char b = u[i];
+        if (b < 0x80) {
+            r[i] = (unsigned char)(up ? toupper(b) : tolower(b));
+            i++;
+            continue;
+        }
+        if ((b & 0xE0) == 0xC0 && i + 1 < len && (u[i + 1] & 0xC0) == 0x80) {
+            i64 c = ((i64)(b & 0x1F) << 6) | (u[i + 1] & 0x3F);
+            i64 m = up ? amalgame_cp_upper(c) : amalgame_cp_lower(c);
+            if (c >= 0x80 && m != c && m >= 0x80 && m < 0x800) {
+                r[i]     = (unsigned char)(0xC0 | (m >> 6));
+                r[i + 1] = (unsigned char)(0x80 | (m & 0x3F));
+            } else {
+                r[i] = b;
+                r[i + 1] = u[i + 1];
+            }
+            i += 2;
+            continue;
+        }
+        r[i] = b;
+        i++;
+    }
+    r[len] = '\0';
+    return (code_string) r;
+}
+
+static inline code_string String_ToUpper(code_string s) {
+    return amalgame_utf8_case(s, 1);
 }
 
 static inline code_string String_ToLower(code_string s) {
-    if (!s) return "";
-    size_t len = strlen(s);
-    char* r = (char*) GC_MALLOC(len + 1);
-    for (size_t i = 0; i <= len; i++)
-        r[i] = (char) tolower((unsigned char) s[i]);
-    return r;
+    return amalgame_utf8_case(s, 0);
 }
 
 /* ─────────────────────────────────────────────
@@ -354,6 +407,53 @@ static inline char String_CharAt(code_string s, i64 i) {
     i64 len = (i64) strlen(s);
     if (i < 0 || i >= len) return '\0';
     return s[i];
+}
+
+/* ─────────────────────────────────────────────
+   Runes (Unicode code points, UTF-8)
+   Length / Substring / CharAt count bytes; these count code points.
+   An invalid or truncated byte counts as one rune.
+   ───────────────────────────────────────────── */
+
+static inline i64 amalgame_utf8_size(const char* p) {
+    unsigned char b = (unsigned char) p[0];
+    i64 n = b < 0x80 ? 1 : (b & 0xE0) == 0xC0 ? 2 : (b & 0xF0) == 0xE0 ? 3 : (b & 0xF8) == 0xF0 ? 4 : 1;
+    for (i64 k = 1; k < n; k++)
+        if ((((unsigned char) p[k]) & 0xC0) != 0x80) return 1;
+    return n;
+}
+
+static inline i64 String_RuneCount(code_string s) {
+    if (!s) return 0;
+    i64 n = 0;
+    for (const char* p = s; *p; p += amalgame_utf8_size(p)) n++;
+    return n;
+}
+
+static inline code_string String_RuneAt(code_string s, i64 i) {
+    if (!s || i < 0) return "";
+    const char* p = s;
+    while (*p && i > 0) { p += amalgame_utf8_size(p); i--; }
+    if (!*p) return "";
+    i64 n = amalgame_utf8_size(p);
+    char* r = (char*) GC_MALLOC((size_t) n + 1);
+    memcpy(r, p, (size_t) n);
+    r[n] = '\0';
+    return r;
+}
+
+static inline AmalgameList* String_Runes(code_string s) {
+    AmalgameList* list = AmalgameList_new();
+    if (!s) return list;
+    for (const char* p = s; *p; ) {
+        i64 n = amalgame_utf8_size(p);
+        char* r = (char*) GC_MALLOC((size_t) n + 1);
+        memcpy(r, p, (size_t) n);
+        r[n] = '\0';
+        AmalgameList_add(list, (void*) r);
+        p += n;
+    }
+    return list;
 }
 
 static inline code_bool String_IsDigit(char c) {

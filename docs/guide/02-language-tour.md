@@ -26,6 +26,11 @@ let b: bool = true
 let d: double = 1.5
 ```
 
+Reassigning a `let` binding (`x = …`, `x += …`) is a compile error —
+`Cannot assign to immutable binding 'x' (declared with 'let')` — declare it
+with `var` instead. Mutating through a `let` binding (`u.Name = …`,
+`xs.Add(…)`) is fine; parameters and `for` binders stay assignable.
+
 Primitive types: `int` (i64), `float` / `double`, `bool`, `string`
 (C `char*`), `void`. Array types use `T[]` (e.g. `string[]`).
 Nullable types use `T?` (e.g. `User?`).
@@ -171,6 +176,34 @@ record Line(Point A, Point B)
 Both expand into a class with public fields + a public constructor in
 field declaration order. Useful for plain value carriers.
 
+### Generic classes
+
+Since v0.8.99 a class can take type parameters, written as single
+capital letters:
+
+```kotlin
+public class Box<T> {
+    public Item: T
+    public Box(item: T) { this.Item = item }
+    public T Get() { return this.Item }
+}
+
+let b: Box<int> = new Box<int>(41)
+let n = b.Item + 1          // n is an int
+let p = new Box<Point>(new Point(3))
+Console.WriteLine(String.FromInt(p.Get().X))
+```
+
+Generics are erased: `Box<int>` and `Box<Point>` share one C
+layout, where a `T` is stored as `void*`. At each call site, amc boxes
+the argument passed for a `T` and unboxes a `T` read back to the
+type argument of the variable, so `int`, `float`, `bool`, `string` and
+objects all work. The type argument comes from the declaration, so
+annotate a variable when its value comes from a generic factory
+(`let r: Result<int, string> = Result.Ok(3)`). A type parameter has no
+constraints: inside the class, a `T` can be stored, passed and
+returned, but not used in arithmetic or method calls.
+
 ## Enums
 
 Simple enum:
@@ -264,6 +297,7 @@ if (x > 0) {
     Console.WriteLine("zero")
 }
 
+var n = 3                   // `var`: reassigned below (a `let` cannot be)
 while (n > 0) {
     n = n - 1
 }
@@ -363,6 +397,49 @@ try {
 
 The implementation is `setjmp`/`longjmp`-based at the C level — no
 stack unwinding cost when no throw fires.
+
+Since v0.8.99, `finally` runs whenever the `try` block is left: normal
+end, `return`, `break`, `continue`, or an exception. A `try` with only
+`finally` passes the exception on once `finally` has run. A throw
+inside `catch` goes to the outer handler, after `finally` has run. An
+exception that nobody catches stops the program with
+`Unhandled exception: <type>: <message>` and exit code 1.
+
+### Cleanup: `using` and `defer`
+
+`using` closes a resource when its block ends, whatever the way out. It
+calls `Close()` on the variable, unless the variable is `null`:
+
+```kotlin
+using (let f = new LogFile("app.log")) {
+    f.Write("started")
+    if (failed) { return }      // f.Close() runs here too
+}                               // and here
+```
+
+`defer` runs a statement when the enclosing block ends. Several
+`defer` in one block run in reverse order. Use it for APIs that close
+through a function call rather than a method:
+
+```kotlin
+let db = SQLite.Open("app.db")
+defer SQLite.Close(db)
+
+SQLite.Begin(db)
+var committed = false
+defer {
+    if (!committed) { SQLite.Rollback(db) }   // rolls back on return or throw
+}
+SQLite.ExecBind(db, "INSERT INTO t (v) VALUES (?)", params)
+SQLite.Commit(db)
+committed = true
+```
+
+The statement after `defer` runs at block exit, so its arguments are
+read at that point, not when `defer` is reached. Both forms are lowered
+to `try`/`finally`, with no runtime cost when nothing throws. `using`
+and `defer` are contextual keywords: variables with those names still
+work.
 
 ## Tuples
 

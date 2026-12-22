@@ -7,6 +7,91 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.0] — 2026-12-22
+
+`let` bindings are enforced; generic user classes and `Result<T, E>`; `using`, `defer` and a correct `try`/`finally`; UTF-8 rune functions; `Map<int, V>`; package resolution by version; the full test suite runs on Windows.
+
+### Changed
+- **Cassant** : réassigner une liaison `let` est maintenant une erreur de
+  compilation (#661). Le contrôle existait mais ne s'exécutait jamais :
+  le parseur produit un nœud `BINARY` pour `x = e` / `x += e`, et la
+  vérification n'était branchée que sur `ASSIGN`, jamais construit. Seuls
+  les identifiants déclarés avec `let` sont refusés ; les paramètres, les
+  variables de `for … in`, de `catch`, de compréhension et de lambda
+  restent assignables, et `this.F = v`, `obj.F = v`, `xs[i] = v` restent
+  permis à travers un `let`. Message : `Cannot assign to immutable binding
+  'x' (declared with 'let'); declare it with 'var' to allow reassignment`.
+  Sur les 78 packages de l'index, 7 réassignaient un `let` ; les versions
+  corrigées sont publiées : tls v0.3.7, formats-xml v0.1.1, ui-forms
+  v0.1.5, net-http v0.33.1, web v0.43.1 (et les tests de pollen et
+  ui-sdl). Un projet qui verrouille une version antérieure de l'un d'eux
+  passe à la version corrigée avec `amc package update <nom>@<tag>`.
+- Télémétrie : les installeurs (install.sh, install.ps1, MSI) lancent
+  `amc telemetry install`, qui envoie un ping d'installation unique (amc,
+  OS, architecture) puis active le ping quotidien, sauf avec
+  `AMC_NO_TELEMETRY=1` ; un choix existant est gardé à la mise à jour. Les
+  autres installations (sources, archives) restent désactivées, avec un
+  message unique. `amc telemetry on|off|status` change ou montre l'état et
+  le contenu exact envoyé ; `AMALGAME_NO_TELEMETRY` et `DO_NOT_TRACK`
+  coupent tout, y compris à l'installation.
+
+### Added
+- Classes génériques utilisateur (`class Box<T>`) par effacement : une
+  seule disposition C par classe, donc aucun changement de déclaration C
+  et les objets précompilés restent compatibles. Nouveau module
+  `Amalgame.Result` : `Result<T, E>` avec `Ok` / `Err`, `IsOk`, `IsErr`,
+  `Value`, `Error`, `ValueOr`, `ErrorOr`.
+- `using (let x = e) { … }` appelle `x.Close()` en sortie ; `defer <instr>`
+  s'exécute à la fin du bloc englobant, en ordre inverse. Mots-clés
+  contextuels (une variable nommée `using` ou `defer` compile encore).
+- `String.RuneCount` / `RuneAt` / `Runes` parcourent les points de code
+  UTF-8 ; `ToUpper` / `ToLower` gèrent Latin-1, Latin étendu A, grec et
+  cyrillique (la longueur en octets ne change pas).
+- `Map<int, V>` (et clés `bool` / enum) : la clé est convertie en texte à
+  l'appel, et `Keys()` rend une vraie `List<int>` via la nouvelle fonction
+  additive `AmalgameMap_keys_int` (#662).
+- Documents de projet : `SECURITY.md` (signalement privé),
+  `docs/VERSIONING.md` (ce qu'une version 0.x peut changer, règle de
+  compatibilité C des objets précompilés), `CONTRIBUTING.md`, et
+  `tools/sbom/sbom.sh` (SBOM CycloneDX joint aux releases).
+
+### Fixed
+- `try` / `finally` : `return`, `break` et `continue` dans un `try` ou un
+  `catch` exécutent les `finally` en attente et restaurent le gestionnaire
+  d'exceptions ; `try { } finally { }` sans `catch` relance l'exception
+  après le `finally` ; un `throw` dans un `catch` atteint le gestionnaire
+  extérieur ; une exception non rattrapée affiche `Unhandled exception:
+  <type>: <message>` et sort avec le code 1.
+- `amc package add <pkg>` sans version prenait la dernière entrée de
+  l'index dans l'ordre du fichier, pas la version la plus haute ; une
+  dépendance transitive en cache en dessous du plancher de son parent
+  était réutilisée. Le choix se fait maintenant par version, dans la
+  contrainte du parent ; `package versions`, `suggest` et `outdated`
+  suivent (#656).
+- `amc package outdated` ne reconnaissait aucun package installé et
+  répondait toujours « à jour ».
+- `for x in obj.Champ` sur un champ `List<Map<…>>` échouait à l'édition
+  de liens (#662) ; `obj.Champ.Get(k)` et les alias de champs génériques
+  (`let xs = this.items`) perdaient leur type.
+- Windows : le scan de workspace du LSP et `amc migrate <dossier>` ne
+  trouvaient aucun fichier (`find … 2>/dev/null` passait par cmd.exe) ;
+  ils parcourent maintenant l'arborescence nativement. `amc test` écrivait
+  dans `/tmp`, introuvable sous Windows ; amc s'arrête maintenant avec une
+  erreur quand le `.c` de sortie ne peut pas être écrit, au lieu
+  d'afficher « Build OK ».
+- `src/amc_lib.c`, compilé directement par les builds Windows et macOS
+  des releases, est régénéré : il datait d'avant les génériques et ne
+  savait pas compiler `src/stdlib/result.am`.
+
+### Performance
+- `Json.EscapeString` rend la chaîne telle quelle quand rien n'est à
+  échapper (plusieurs allocations par caractère avant).
+
+### Tests
+- La suite complète tourne sur Windows (MSYS2) dans la CI, plus seulement
+  une compilation de smoke test. Linux :
+  745 PASS / 0 FAIL / 8 SKIP ; golden-c 15/15.
+
 ## [v0.8.98] — 2026-12-20
 
 `amc run` works on Windows ; the Windows docs point to MSYS2 UCRT64.
@@ -5843,3 +5928,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.8.96]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.96
 [v0.8.97]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.97
 [v0.8.98]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.98
+[v0.9.0]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.0

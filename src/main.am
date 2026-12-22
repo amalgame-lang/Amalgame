@@ -305,6 +305,7 @@ public class AmalgameCompiler {
             // same on-disk .am facade.
             let stdlibEntries: List<string> = new List<string>()
             stdlibEntries.Add("Amalgame.Path|path.am")
+            stdlibEntries.Add("Amalgame.Result|result.am")
             stdlibEntries.Add("Amalgame.Math|math.am")
             stdlibEntries.Add("Amalgame.Math.Vec|math_vec.am")
             stdlibEntries.Add("Amalgame.Formats.Json|json.am")
@@ -675,7 +676,14 @@ public class AmalgameCompiler {
         let lines     = gen.GetLines()
         let lineCount = lines.Count()
         let outC      = outputName + ".c"
-        File.WriteAll(outC, "")
+        if (!File.WriteAll(outC, "")) {
+            // Missing directory or no write permission (e.g. "/tmp/x"
+            // on native Windows, where C:\tmp does not exist). Fail loudly
+            // instead of printing "Build OK" over a file that was never written.
+            Console.WriteError("amc: cannot write " + outC + " (does the directory exist?)")
+            this.ExitCode = 1
+            return
+        }
         for k in 0..lineCount {
             File.AppendAll(outC, lines.Get(k) + "\n")
         }
@@ -715,6 +723,13 @@ public class AmalgameCompiler {
             File.AppendAll(outC, "\nint main(int argc, char** argv) {\n")
             File.AppendAll(outC, "    GC_INIT();\n")
             File.AppendAll(outC, "    code_runtime_init_args(argc, argv);\n")
+            // v0.8.99: an exception nobody catches lands here instead of
+            // longjmp-ing into a zeroed jmp_buf (crash).
+            File.AppendAll(outC, "    if (setjmp(_am_ex.env) != 0) {\n")
+            File.AppendAll(outC, "        fflush(stdout);\n")
+            File.AppendAll(outC, "        fprintf(stderr, \"Unhandled exception: %s: %s\\n\", _am_ex.type, _am_ex.message);\n")
+            File.AppendAll(outC, "        return 1;\n")
+            File.AppendAll(outC, "    }\n")
             File.AppendAll(outC, "    " + mainFunc + "(" + argsExpr + ");\n")
             File.AppendAll(outC, "    return code_exit_code;\n")
             File.AppendAll(outC, "}\n")
@@ -798,8 +813,11 @@ public class AmalgameCompiler {
 //
 // Garde-fous : best-effort et NON BLOQUANT (curl/wget lancé en arrière-plan
 // `&`, timeout 3 s) ; jamais d'erreur remontée ; throttlé 1×/jour (timestamp
-// dans ~/.amalgame/.tel_last, PAS un identifiant) ; opt-out via les variables
-// d'env AMALGAME_NO_TELEMETRY ou DO_NOT_TRACK. On VÉRIFIE qu'un transport est
+// dans ~/.amalgame/.tel_last, PAS un identifiant). OPT-IN depuis v0.8.99 :
+// aucun ping tant que l'utilisateur ne l'a pas demandé, par
+// AMALGAME_TELEMETRY=1 (ou on/true/yes) ou par un fichier
+// ~/.amalgame/telemetry contenant « on ». AMALGAME_NO_TELEMETRY et
+// DO_NOT_TRACK coupent toujours, même si l'opt-in est présent. On VÉRIFIE qu'un transport est
 // présent avant d'appeler : curl en premier, repli sur wget, et si aucun des
 // deux n'est installé on saute le ping en silence — amc compile quand même
 // (zéro dépendance dure, un compilateur ne doit jamais souffrir de sa télémétrie).
@@ -810,10 +828,30 @@ public class Telemetry {
         return false
     }
 
+    private static bool isOn(string v) {
+        let s: string = String_ToLower(String_Trim(v))
+        return s == "1" || s == "on" || s == "true" || s == "yes"
+    }
+
+    // Opt-in explicite : variable d'env, sinon fichier ~/.amalgame/telemetry.
+    public static bool OptedIn() {
+        if (Telemetry.optedOut()) { return false }
+        if (Telemetry.isOn(Env_Get("AMALGAME_TELEMETRY"))) { return true }
+        let dir: string = PackageRegistry.AmalgameStateDir()
+        if (String_Length(dir) == 0) { return false }
+        let path: string = Path_Combine(dir, "telemetry")
+        if (!File.Exists(path)) { return false }
+        return Telemetry.isOn(File.ReadAll(path))
+    }
+
     // True si `tool` est sur le PATH. `command -v` est un builtin POSIX
     // (marche aussi sous MSYS2), silencieux via la redirection. Ne lève
     // jamais : RunCapture rend toujours un résultat, on lit juste l'exit.
     private static bool commandExists(string tool) {
+        if (Program.IsWindows()) {
+            let rw = Process.RunCapture("where " + tool + " >NUL 2>&1")
+            return rw.Exit == 0
+        }
         let rr = Process.RunCapture("command -v " + tool + " >/dev/null 2>&1")
         return rr.Exit == 0
     }
@@ -833,14 +871,19 @@ public class Telemetry {
         return (now - last) < 86400
     }
 
-    // Ping best-effort. Ne lève jamais, ne bloque jamais.
-    public static void Ping() {
-        if (Telemetry.optedOut()) { return }
-        let now: int = AddCommand.NowSeconds()
-        if (now <= 0) { return }
-        if (Telemetry.throttled(now)) { return }
+    // ── `amc telemetry [on|off|status]` (v0.8.99) ─────────────────
+    // Écrit / lit ~/.amalgame/telemetry et montre exactement ce qui part.
+    private static string prefPath() {
+        let dir: string = PackageRegistry.AmalgameStateDir()
+        if (String_Length(dir) == 0) { return "" }
+        return Path_Combine(dir, "telemetry")
+    }
 
-        // os/arch depuis le tag plateforme "os-arch" (uname, normalisé).
+    public static string Payload() {
+        return Telemetry.payloadOf("amc")
+    }
+
+    private static string payloadOf(string kind) {
         let plat: string = PackageRegistry.PlatformTag()
         var os: string = plat
         var arch: string = "unknown"
@@ -849,33 +892,200 @@ public class Telemetry {
             os = String_Substring(plat, 0, dash)
             arch = String_Substring(plat, dash + 1, String_Length(plat) - dash - 1)
         }
-        let version: string = PackageRegistry.AmcVersion()
-
-        // Corps JSON minimal et anonyme. Champs issus de constantes/uname
-        // (pas d'entrée utilisateur) → pas de risque d'injection shell.
-        let body: string = "{\"kind\":\"amc\",\"version\":\"" + version
+        return "{\"kind\":\"" + kind + "\",\"version\":\"" + PackageRegistry.AmcVersion()
             + "\",\"os\":\"" + os + "\",\"arch\":\"" + arch + "\"}"
+    }
 
-        // Transport best-effort : on vérifie d'abord qu'un client HTTP est
-        // installé. curl en priorité, repli sur wget. Les deux sont lancés en
-        // ARRIÈRE-PLAN (`&`, timeout 3 s) et toute sortie en /dev/null → amc ne
-        // bloque jamais et reste silencieux. Si NI curl NI wget n'est présent,
-        // `cmd` reste vide : on ne lance rien, amc compile normalement.
+    // Best-effort POST of payloadOf(kind) to tel.amalgame.me. Never raises,
+    // never prints. Background (daily ping) never blocks amc; foreground
+    // (install ping) waits at most 3 s. AMALGAME_TELEMETRY_DRY_RUN=1 prints
+    // the payload instead of sending it (tests, curious users).
+    private static void send(string kind, bool background) {
+        let body: string = Telemetry.payloadOf(kind)
+        if (Telemetry.isOn(Env_Get("AMALGAME_TELEMETRY_DRY_RUN"))) {
+            Console.WriteLine("telemetry dry run, would send: " + body)
+            return
+        }
+        // Fields come from constants and uname (no user input): no shell
+        // injection risk.
         var cmd: string = ""
-        if (Telemetry.commandExists("curl")) {
-            cmd = "curl -sS -X POST -H 'Content-Type: application/json'"
-                + " --max-time 3 --data '" + body + "'"
-                + " https://tel.amalgame.me/ping >/dev/null 2>&1 &"
-        } else if (Telemetry.commandExists("wget")) {
-            cmd = "wget -q -O /dev/null --timeout=3 --tries=1"
-                + " --header='Content-Type: application/json'"
-                + " --post-data='" + body + "'"
-                + " https://tel.amalgame.me/ping >/dev/null 2>&1 &"
+        if (Program.IsWindows()) {
+            // cmd.exe: no `command -v`, no single quotes. curl.exe ships
+            // with Windows 10+; the body goes through a file.
+            if (Telemetry.commandExists("curl.exe")) {
+                let f: string = Path_Combine(Program.TempDir(), "amc_tel_" + kind + ".json")
+                if (File.WriteAll(f, body)) {
+                    var pre: string = ""
+                    if (background) { pre = "start \"\" /b " }
+                    cmd = pre + "curl.exe -s -o NUL -X POST -H \"Content-Type: application/json\""
+                        + " --max-time 3 --data-binary @\"" + f + "\""
+                        + " https://tel.amalgame.me/ping >NUL 2>&1"
+                }
+            }
+        } else {
+            var bg: string = ""
+            if (background) { bg = " &" }
+            if (Telemetry.commandExists("curl")) {
+                cmd = "curl -sS -X POST -H 'Content-Type: application/json'"
+                    + " --max-time 3 --data '" + body + "'"
+                    + " https://tel.amalgame.me/ping >/dev/null 2>&1" + bg
+            } else if (Telemetry.commandExists("wget")) {
+                cmd = "wget -q -O /dev/null --timeout=3 --tries=1"
+                    + " --header='Content-Type: application/json'"
+                    + " --post-data='" + body + "'"
+                    + " https://tel.amalgame.me/ping >/dev/null 2>&1" + bg
+            }
         }
         if (String_Length(cmd) > 0) {
-            // RunCapture rend la main immédiatement (le shell backgroundé sort).
             Process.RunCapture(cmd)
         }
+    }
+
+    public static int Command(int argc) {
+        var sub: string = "status"
+        if (argc >= 3) { sub = Args_Get(2) }
+        if (sub == "--help" || sub == "-h" || sub == "help") {
+            Console.WriteLine("Usage: amc telemetry [on|off|status|install]")
+            Console.WriteLine("")
+            Console.WriteLine("  on      Send the daily usage ping (amc version, OS, CPU architecture).")
+            Console.WriteLine("  off     Stop sending it.")
+            Console.WriteLine("  status  Show the current choice and the exact payload (default).")
+            Console.WriteLine("  install Run by the installers: one install ping, then the daily ping is")
+            Console.WriteLine("          on unless AMC_NO_TELEMETRY=1 was given or a choice already exists.")
+            Console.WriteLine("")
+            Console.WriteLine("The official installers turn it on; other installs start off.")
+            Console.WriteLine("AMALGAME_TELEMETRY=1 turns it on for one shell;")
+            Console.WriteLine("AMALGAME_NO_TELEMETRY=1 or DO_NOT_TRACK=1 always turn it off.")
+            return 0
+        }
+        if (sub == "on" || sub == "off") {
+            let dir: string = PackageRegistry.AmalgameStateDir()
+            let path: string = Telemetry.prefPath()
+            if (String_Length(path) == 0) {
+                Console.WriteError("amc telemetry: no home directory, cannot save the choice")
+                return 1
+            }
+            AddCommand.MkdirP(dir)
+            if (!File.WriteAll(path, sub + "\n")) {
+                Console.WriteError("amc telemetry: cannot write " + path)
+                return 1
+            }
+            if (sub == "on") {
+                Console.WriteLine("Telemetry on. At most once a day, amc build / amc run send:")
+                Console.WriteLine("  " + Telemetry.Payload())
+                Console.WriteLine("to https://tel.amalgame.me/ping. No identifier, no file name, no code.")
+                if (Telemetry.optedOut()) {
+                    Console.WriteLine("Note: AMALGAME_NO_TELEMETRY or DO_NOT_TRACK is set in this shell and still wins.")
+                }
+            } else {
+                Console.WriteLine("Telemetry off. Nothing is sent.")
+            }
+            return 0
+        }
+        if (sub == "install") {
+            return Telemetry.Install()
+        }
+        if (sub != "status") {
+            Console.WriteError("amc telemetry: unknown argument '" + sub + "' (expected on, off, status or install)")
+            return 2
+        }
+        var source: string = "default (off)"
+        let path2: string = Telemetry.prefPath()
+        if (String_Length(path2) > 0 && File.Exists(path2)) {
+            source = path2 + " = " + String_Trim(File.ReadAll(path2))
+        }
+        if (String_Length(Env_Get("AMALGAME_TELEMETRY")) > 0) {
+            source = "AMALGAME_TELEMETRY=" + Env_Get("AMALGAME_TELEMETRY")
+        }
+        if (Telemetry.optedOut()) {
+            source = "AMALGAME_NO_TELEMETRY / DO_NOT_TRACK set"
+        }
+        if (Telemetry.OptedIn()) {
+            Console.WriteLine("Telemetry: on (" + source + ")")
+            Console.WriteLine("Payload, at most once a day from amc build / amc run:")
+            Console.WriteLine("  " + Telemetry.Payload())
+        } else {
+            Console.WriteLine("Telemetry: off (" + source + ")")
+            Console.WriteLine("Turn it on with `amc telemetry on`; it would send:")
+            Console.WriteLine("  " + Telemetry.Payload())
+        }
+        return 0
+    }
+
+    // `amc telemetry install` — run once by install.sh / install.ps1 / the
+    // MSI. Sends one install ping (kind "amc-install": version, OS, arch),
+    // then sets the daily ping: on by default, off with AMC_NO_TELEMETRY=1;
+    // an existing choice is kept on upgrade. AMALGAME_NO_TELEMETRY /
+    // DO_NOT_TRACK still turn everything off.
+    public static int Install() {
+        if (Telemetry.optedOut()) {
+            Console.WriteLine("Telemetry: off (AMALGAME_NO_TELEMETRY / DO_NOT_TRACK set). Nothing sent.")
+            return 0
+        }
+        Telemetry.send("amc-install", false)
+        let dir: string = PackageRegistry.AmalgameStateDir()
+        let path: string = Telemetry.prefPath()
+        if (String_Length(path) == 0) { return 0 }
+        let refuse: bool = Telemetry.isOn(Env_Get("AMC_NO_TELEMETRY"))
+        if (refuse || !File.Exists(path)) {
+            var choice: string = "on"
+            if (refuse) { choice = "off" }
+            AddCommand.MkdirP(dir)
+            File.WriteAll(path, choice + "\n")
+        }
+        if (Telemetry.OptedIn()) {
+            Console.WriteLine("Telemetry: on. At most once a day, amc build / amc run send the amc version,")
+            Console.WriteLine("the OS and the CPU architecture. Turn it off any time: amc telemetry off")
+        } else {
+            Console.WriteLine("Telemetry: off. Turn it on any time: amc telemetry on")
+        }
+        return 0
+    }
+
+    // One line, once, the first time amc build / run is used in a
+    // terminal by someone who never chose. Never in CI, never when
+    // stderr is not a terminal, never if a choice exists.
+    private static bool stderrIsTty() {
+        var t: int = 0
+        @c {
+        #ifdef _WIN32
+            extern int _isatty(int);
+            t = _isatty(_fileno(stderr)) ? 1 : 0;
+        #else
+            extern int isatty(int);
+            t = isatty(2) ? 1 : 0;
+        #endif
+        }
+        return t == 1
+    }
+
+    public static void MaybeHint() {
+        if (Telemetry.optedOut()) { return }
+        if (String_Length(Env_Get("AMALGAME_TELEMETRY")) > 0) { return }
+        if (String_Length(Env_Get("CI")) > 0) { return }
+        if (String_Length(Env_Get("GITHUB_ACTIONS")) > 0) { return }
+        if (String_Length(Env_Get("GITLAB_CI")) > 0) { return }
+        if (String_Length(Env_Get("JENKINS_URL")) > 0) { return }
+        if (String_Length(Env_Get("TF_BUILD")) > 0) { return }
+        if (String_Length(Env_Get("BUILDKITE")) > 0) { return }
+        let dir: string = PackageRegistry.AmalgameStateDir()
+        if (String_Length(dir) == 0) { return }
+        let pref: string = Path_Combine(dir, "telemetry")
+        let marker: string = Path_Combine(dir, ".tel_hint")
+        if (File.Exists(pref) || File.Exists(marker)) { return }
+        if (!Telemetry.stderrIsTty()) { return }
+        Console.WriteError("amc: help the project with `amc telemetry on` (amc version, OS and CPU architecture, once a day). This message will not show again.")
+        AddCommand.MkdirP(dir)
+        File.WriteAll(marker, "shown\n")
+    }
+
+    // Ping best-effort. Ne lève jamais, ne bloque jamais.
+    public static void Ping() {
+        if (!Telemetry.OptedIn()) { return }
+        let now: int = AddCommand.NowSeconds()
+        if (now <= 0) { return }
+        if (Telemetry.throttled(now)) { return }
+        Telemetry.send("amc", true)
 
         // Marque le throttle dès qu'on a décidé (ping lancé OU sauté faute
         // d'outil) : ça borne tout le travail de télémétrie — y compris les
@@ -909,6 +1119,31 @@ public class Program {
             return String_Replace(p, "/", "\\")
         }
         return p
+    }
+
+    // Directory for amc's scratch files (`amc test` binaries, package
+    // objects). "/tmp" does not exist for native Windows programs (it
+    // resolves to C:\tmp). On Windows use TEMP / TMP (always set, and
+    // converted to native paths by MSYS shells, unlike TMPDIR); elsewhere
+    // honour TMPDIR. Forward slashes so sh (MSYS/git) and the C runtime
+    // resolve the same path, as AddCommand.CacheRoot does.
+    public static string TempDir() {
+        if (!Program.IsWindows()) {
+            let tmpdir: string = Env_Get("TMPDIR")
+            if (String_Length(tmpdir) > 0) {
+                return tmpdir
+            }
+        } else {
+            let temp: string = Env_Get("TEMP")
+            if (String_Length(temp) > 0) {
+                return String_Replace(temp, "\\", "/")
+            }
+            let tmp: string = Env_Get("TMP")
+            if (String_Length(tmp) > 0) {
+                return String_Replace(tmp, "\\", "/")
+            }
+        }
+        return "/tmp"
     }
 
 
@@ -1115,6 +1350,7 @@ public class Program {
         Console.WriteError("                With -w, rewrite files in place.")
         Console.WriteError("  test [<dir>]  Discover *_test.am, compile + run each, aggregate")
         Console.WriteError("                [PASS]/[FAIL]/[SKIP] lines from their stdout.")
+        Console.WriteError("  telemetry     on | off | status: the opt-in daily usage ping.")
         Console.WriteError("  lsp           Run a minimal LSP server (stdio JSON-RPC).")
         Console.WriteError("                v1 publishes diagnostics on didOpen/didChange.")
         Console.WriteError("  dap           Run a DAP proxy over stdio (forwards to lldb-dap / gdb --dap).")
@@ -1284,7 +1520,7 @@ public class Program {
             if (!ciMode) { Console.WriteLine("── " + path) }
 
             // Step 1 — amc <test>.am -o <tmp>  → produces <tmp>.c
-            let outBin = "/tmp/amc_test_" + String_FromInt(li)
+            let outBin = Program.TempDir() + "/amc_test_" + String_FromInt(li)
             let outC   = outBin + ".c"
             let amcCmd = amcPath + " " + path + " -o " + outBin + " --quiet"
             let cr = Process.RunCapture(amcCmd)
@@ -1392,7 +1628,7 @@ public class Program {
             // Step 3 — run and parse stdout for tag lines. Anything
             // not matching a tag is preserved as test stdout (for
             // debugging), printed indented under the tag lines.
-            let rr = Process.RunCapture(outBin)
+            let rr = Process.RunCapture(Program.RunnablePath(outBin))
             let outLines: List<string> = String_Split(rr.Stdout, "\n")
             let on = outLines.Count()
             for ln in 0..on {
@@ -1442,7 +1678,7 @@ public class Program {
     //      — persistent, written by `amc package add` when the
     //      manifest declares `[stdlib].precompile = true`. Survives
     //      reboots, shared across all `amc test` invocations.
-    //   2. `/tmp/amc-pkg-<class>-<basename>.o`
+    //   2. `<TempDir>/amc-pkg-<class>-<basename>.o` (Program.TempDir)
     //      — volatile, written here on the lazy path when (1) misses.
     //      Wiped on reboot but cheap to rebuild.
     //   3. Compile fresh.
@@ -1511,7 +1747,7 @@ public class Program {
 
             // ── AM path: single combined .o per package ───
             if (amSources.Count() > 0) {
-                let amObj: string = "/tmp/amc-pkg-" + p.ClassName + ".o"
+                let amObj: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + ".o"
                 let amCacheObj: string = persistentDir + "/" + p.ClassName + ".o"
                 var skipAm: bool = false
                 if (File.Exists(amCacheObj)) {
@@ -1587,7 +1823,7 @@ public class Program {
                     out.Add(persistentObj)
                     continue
                 }
-                let objPath: string = "/tmp/amc-pkg-" + p.ClassName + "-" + srcLeaf + ".o"
+                let objPath: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + "-" + srcLeaf + ".o"
                 if (File.Exists(objPath)) {
                     out.Add(objPath)
                     continue
@@ -2171,8 +2407,10 @@ public class Program {
             return 2
         }
 
-        // Télémétrie d'usage anonyme (best-effort, non bloquant, opt-out env).
-        // Couvre build + run (chemin partagé). Throttlé 1×/jour.
+        // Télémétrie d'usage anonyme (opt-in, best-effort, non bloquant).
+        // Couvre build + run (chemin partagé). Throttlé 1×/jour. Sinon, une
+        // seule ligne d'invitation, une seule fois, en terminal hors CI.
+        Telemetry.MaybeHint()
         Telemetry.Ping()
 
         // Resolve amc's own absolute path. Args_Get(0) carries whatever
@@ -2603,6 +2841,10 @@ public class Program {
         }
         if (Args_Get(1) == "fmt") {
             Exit_Set(Program.RunFmt(argc))
+            return
+        }
+        if (Args_Get(1) == "telemetry") {
+            Exit_Set(Telemetry.Command(argc))
             return
         }
         if (Args_Get(1) == "doc") {

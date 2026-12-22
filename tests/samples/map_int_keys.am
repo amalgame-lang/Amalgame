@@ -1,0 +1,83 @@
+namespace Tests
+
+import Amalgame.Collections
+
+// Regression test for issue #662 (1/2):
+//   `Map<int, int>` passed its integer keys straight to the runtime
+//   map, whose keys are strings: the integer was read as a pointer
+//   and the program crashed on the first Set/Has. Int keys are now
+//   stored as their decimal text and Keys() reads them back as ints.
+//   Covers a local, a `this.Field`, an `obj.Field` and a parameter.
+
+public class Counter {
+    public Hits: Map<int, int>
+
+    public Counter() {
+        this.Hits = new Map<int, int>()
+    }
+
+    public void Hit(int id) {
+        if (this.Hits.Has(id)) {
+            this.Hits.Set(id, this.Hits.Get(id) + 1)
+        } else {
+            this.Hits.Set(id, 1)
+        }
+    }
+}
+
+public class Program {
+    public static int SumKeys(Map<int, int> m) {
+        var s: int = 0
+        let ks = m.Keys()
+        for i in 0..ks.Count() {
+            s = s + ks.Get(i)
+        }
+        return s
+    }
+
+    public static void Main(string[] args) {
+        let d = new Map<int, int>()
+        d.Set(3, 1)
+        d.Set(-7, 40)
+        d.Set(1000000, 2)
+        if (d.Has(3)) { Console.WriteLine("has 3: oui") } else { Console.WriteLine("has 3: non") }
+        if (d.Has(4)) { Console.WriteLine("has 4: oui") } else { Console.WriteLine("has 4: non") }
+        Console.WriteLine("get -7: " + String.FromInt(d.Get(-7)))
+        d.Set(3, 9)
+        Console.WriteLine("get 3: " + String.FromInt(d.Get(3)))
+        Console.WriteLine("size: " + String.FromInt(d.Size()))
+
+        let removed = d.Remove(1000000)
+        if (removed && !d.Has(1000000)) { Console.WriteLine("remove: ok") }
+        Console.WriteLine("size after remove: " + String.FromInt(d.Size()))
+
+        // Keys() is a List<int>: -7 + 3 = -4
+        var ksum: int = 0
+        let keys = d.Keys()
+        for k in keys {
+            ksum = ksum + k
+        }
+        Console.WriteLine("keys sum: " + String.FromInt(ksum))
+        var vsum: int = 0
+        for k2 in d.Keys() {
+            vsum = vsum + d.Get(k2)
+        }
+        Console.WriteLine("values via keys: " + String.FromInt(vsum))
+        Console.WriteLine("param keys sum: " + String.FromInt(Program.SumKeys(d)))
+
+        // Keys computed at run time, many entries (forces a grow).
+        let sq = new Map<int, int>()
+        for i in 0..100 {
+            sq.Set(i * 3, i * i)
+        }
+        Console.WriteLine("sq 297: " + String.FromInt(sq.Get(297)))
+
+        let c = new Counter()
+        c.Hit(5)
+        c.Hit(5)
+        c.Hit(8)
+        Console.WriteLine("hits 5: " + String.FromInt(c.Hits.Get(5)))
+        if (c.Hits.Has(8)) { Console.WriteLine("field has 8: oui") }
+        Console.WriteLine("field size: " + String.FromInt(c.Hits.Size()))
+    }
+}

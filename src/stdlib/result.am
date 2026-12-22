@@ -1,0 +1,67 @@
+namespace Amalgame.Result
+
+// ── Result<T, E> ──────────────────────────────────────
+//
+// A value that is either a success carrying a `T` or a failure
+// carrying an `E`, for errors a caller is expected to handle (a
+// missing file, a malformed input, a refused connection) instead of
+// throwing.
+//
+//     import Amalgame.Result
+//
+//     public static Result<int, string> ParsePort(s: string) {
+//         let n: int = String_ToInt(s)
+//         if (n <= 0 || n > 65535) { return Result.Err("bad port: " + s) }
+//         return Result.Ok(n)
+//     }
+//
+//     let r = Program.ParsePort(arg)
+//     if (r.IsErr()) { Console.WriteError(r.Error); return }
+//     let port: int = r.Value
+//
+// Generics are erased (v0.8.99): one C layout for every
+// instantiation, the type arguments only steer boxing and unboxing at
+// the call site. Annotate the variable (or the method's return type)
+// with the full `Result<T, E>` so `r.Value` reads back as a `T`.
+
+public class Result<T, E> {
+    private ok: bool
+    // The success value. Unset (null / 0) on a failure.
+    public Value: T
+    // The failure value. Unset (null / 0) on a success.
+    public Error: E
+
+    public Result(ok: bool, value: T, error: E) {
+        this.ok = ok
+        this.Value = value
+        this.Error = error
+    }
+
+    public static Result<T, E> Ok(value: T) {
+        return new Result<T, E>(true, value, null)
+    }
+
+    public static Result<T, E> Err(error: E) {
+        return new Result<T, E>(false, null, error)
+    }
+
+    public bool IsOk() {
+        return this.ok
+    }
+
+    public bool IsErr() {
+        return !this.ok
+    }
+
+    // The success value, or `fallback` on a failure.
+    public T ValueOr(fallback: T) {
+        if (this.ok) { return this.Value }
+        return fallback
+    }
+
+    // The failure value, or `fallback` on a success.
+    public E ErrorOr(fallback: E) {
+        if (this.ok) { return fallback }
+        return this.Error
+    }
+}

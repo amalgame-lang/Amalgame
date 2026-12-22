@@ -34,6 +34,7 @@ The runtime headers live in `runtime/` at the project root.
 | `migrate <file\|dir>`   | LLM-driven source-to-Amalgame translation               | chap. 8 |
 | `generate "<prompt>"`  | LLM-driven prose-to-Amalgame                            | chap. 8 |
 | `explain <file.am>`    | LLM-driven Amalgame-to-prose                            | chap. 8 |
+| `telemetry [on\|off\|status\|install]` | Daily usage ping: turn it on or off, or show the state and the payload (default `status`). `install` is run by the official installers: one install ping, then the daily ping on unless `AMC_NO_TELEMETRY=1` | chap. 1 |
 
 Each subcommand handles its own flags and exit codes; consult the
 referenced chapter or `--help` for the full surface.
@@ -315,7 +316,10 @@ That script's behaviour is described in chapter 6.
 
 ## Environment
 
-The CLI is hermetic — it doesn't read environment variables. The
+Compilation is hermetic: it doesn't depend on environment variables. The
+only ones the CLI reads are the telemetry switches (`AMALGAME_TELEMETRY`,
+`AMALGAME_NO_TELEMETRY`, `DO_NOT_TRACK`; see chap. 1) and the usual CI
+markers (`CI`, `GITHUB_ACTIONS`, …), which silence the telemetry hint. The
 compile-side runtime headers come from `gcc -I<runtime-dir>`.
 
 ## Debugging the compiler

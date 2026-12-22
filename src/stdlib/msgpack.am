@@ -179,7 +179,7 @@ public class MsgPack {
             out.Add(255)
             out.Add(255)
         }
-        let cap: int = n
+        var cap: int = n
         if (cap > 65535) { cap = 65535 }
         for i in 0..cap {
             let ch: string = String_Substring(s, i, 1)

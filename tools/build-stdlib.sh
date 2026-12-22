@@ -21,7 +21,7 @@
 #
 # Modules covered:
 #   - Standalone (no cross-stdlib references):
-#     path, math, math_vec, json, toml
+#     path, math, math_vec, json, toml, result
 #   - Cross-stdlib (uses `--external` to thread other modules through):
 #     msgpack (references Json's JsonValue)
 #
@@ -34,7 +34,8 @@ set -e
 cd "$(dirname "$0")/.."
 
 OUT="lib"
-BUILD=$(mktemp -d -t amc-stdlib-XXXXXX)
+. tests/lib/tmp.sh   # amc_mktemp_dir (portable scratch dir)
+BUILD=$(amc_mktemp_dir amc-stdlib)
 trap 'rm -rf "$BUILD"' EXIT
 
 echo "── libamalgame.a — pre-compile user-facing stdlib modules ──"
@@ -65,7 +66,7 @@ fi
 #
 # Standalone modules — no cross-stdlib references. amc compiles
 # each one in isolation.
-MODULES_STANDALONE="path math math_vec json toml"
+MODULES_STANDALONE="path math math_vec json toml result"
 
 # Cross-stdlib modules — passed `--external <dep.am>` so the cgen
 # routes inter-module references through the dependency's own
@@ -95,7 +96,7 @@ build_one() {
         done
     fi
     printf "  %-12s " "$mod"
-    if ! "$AMC" --lib --quiet -o "$BUILD/$mod" "$src" $ext_flags > /tmp/amc-stdlib-$mod.log 2>&1; then
+    if ! "$AMC" --lib --quiet -o "$BUILD/$mod" "$src" $ext_flags > "$BUILD/amc-$mod.log" 2>&1; then
         echo "amc FAIL"
         echo "  ── source diagnostics ──"
         wc -l "$src" | sed 's/^/  /'
@@ -104,13 +105,13 @@ build_one() {
         # checkout platforms.
         echo "  md5: $(md5sum "$src" 2>/dev/null || md5 -q "$src" 2>/dev/null)"
         echo "  ── amc log ──"
-        sed 's/^/  /' /tmp/amc-stdlib-$mod.log
+        sed 's/^/  /' "$BUILD/amc-$mod.log"
         exit 1
     fi
-    if ! gcc -O2 -Iruntime $CPPFLAGS -c "$BUILD/$mod.c" -o "$BUILD/$mod.o" 2> /tmp/gcc-stdlib-$mod.log; then
+    if ! gcc -O2 -Iruntime $CPPFLAGS -c "$BUILD/$mod.c" -o "$BUILD/$mod.o" 2> "$BUILD/gcc-$mod.log"; then
         echo "gcc FAIL"
         echo "  ── gcc log ──"
-        sed 's/^/  /' /tmp/gcc-stdlib-$mod.log
+        sed 's/^/  /' "$BUILD/gcc-$mod.log"
         exit 1
     fi
     local bytes

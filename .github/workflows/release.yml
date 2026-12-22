@@ -116,6 +116,7 @@ jobs:
           cp src/stdlib/toml.am               "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/msgpack.am            "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/path.am               "dist/$NAME/share/amalgame/stdlib/"
+          cp src/stdlib/result.am             "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/math.am               "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/math_vec.am           "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/amc_buildinfo.am      "dist/$NAME/share/amalgame/stdlib/"
@@ -209,6 +210,7 @@ jobs:
           cp src/stdlib/toml.am               "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/msgpack.am            "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/path.am               "dist/$NAME/share/amalgame/stdlib/"
+          cp src/stdlib/result.am             "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/math.am               "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/math_vec.am           "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/amc_buildinfo.am      "dist/$NAME/share/amalgame/stdlib/"
@@ -304,6 +306,7 @@ jobs:
           cp src/stdlib/toml.am               "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/msgpack.am            "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/path.am               "dist/$NAME/share/amalgame/stdlib/"
+          cp src/stdlib/result.am             "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/math.am               "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/math_vec.am           "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/amc_buildinfo.am      "dist/$NAME/share/amalgame/stdlib/"
@@ -438,6 +441,7 @@ jobs:
           cp src/stdlib/toml.am               "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/msgpack.am            "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/path.am               "dist/$NAME/share/amalgame/stdlib/"
+          cp src/stdlib/result.am             "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/math.am               "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/math_vec.am           "dist/$NAME/share/amalgame/stdlib/"
           cp src/stdlib/amc_buildinfo.am      "dist/$NAME/share/amalgame/stdlib/"
@@ -484,6 +488,26 @@ jobs:
           path: |
             dist/*.zip
             dist/*.sha256
+          retention-days: 7
+
+      # SBOM input: the MSYS2 packages that own the DLLs bundled next to
+      # amc.exe ("name version" per line). Read by tools/sbom/sbom.sh in
+      # the publish job. Informational only: never fails the release.
+      - name: Record bundled DLL packages (SBOM input)
+        continue-on-error: true
+        run: |
+          mkdir -p sbom-in
+          for dll in dist/amc-*-windows-x86_64/bin/*.dll; do
+            pacman -Qqo "/ucrt64/bin/$(basename "$dll")" 2>/dev/null || true
+          done | sort -u | xargs -r pacman -Q > sbom-in/windows-zip-packages.txt
+          cat sbom-in/windows-zip-packages.txt
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: sbom-input-windows-zip
+          path: sbom-in/windows-zip-packages.txt
+          if-no-files-found: ignore
           retention-days: 7
 
   # Builds the Inno Setup .exe installer on top of the staged Windows tarball.
@@ -766,6 +790,25 @@ jobs:
             install/windows/Output/*.sha256
           retention-days: 7
 
+      # SBOM input: versions of the MSYS2 OpenSSL + zlib grafted into the
+      # installer's toolchain. Informational only: never fails the release.
+      - name: Record bundled OpenSSL + zlib versions (SBOM input)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force sbom-in | Out-Null
+          & C:\msys64\usr\bin\bash.exe -lc "pacman -Q mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-zlib" |
+            Out-File -Encoding ascii sbom-in\windows-installer-packages.txt
+          Get-Content sbom-in\windows-installer-packages.txt
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: sbom-input-windows-installer
+          path: sbom-in/windows-installer-packages.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
   publish:
     name: Publish GitHub Release
     needs: [build-linux, build-linux-arm64, build-macos, build-windows, build-windows-installer]
@@ -774,6 +817,11 @@ jobs:
       contents: write
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
+      # Checkout first: actions/checkout empties the workspace, so it must
+      # run before the artifacts land in dist/. Only tools/sbom/sbom.sh and
+      # the version constant are used from the tree.
+      - uses: actions/checkout@v4
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -782,6 +830,19 @@ jobs:
 
       - name: List artifacts
         run: ls -lhR dist/
+
+      - name: Generate CycloneDX SBOM
+        # Lists the bundled / system-linked C libraries of this release.
+        # Light (no build, no tests). Never blocks the release.
+        continue-on-error: true
+        run: |
+          NAME="amalgame-${GITHUB_REF_NAME#v}.cdx.json"
+          bash tools/sbom/sbom.sh \
+            --version "${GITHUB_REF_NAME#v}" \
+            --bundled-list dist/windows-zip-packages.txt \
+            --bundled-list dist/windows-installer-packages.txt \
+            -o "dist/$NAME"
+          (cd dist && sha256sum "$NAME" > "$NAME.sha256")
 
       - name: Aggregate checksums
         # Build checksums.sha256 in /tmp first, then move into dist/, so the
@@ -804,4 +865,5 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/*.msi
+            dist/*.cdx.json
             dist/checksums.sha256

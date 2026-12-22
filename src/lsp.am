@@ -624,17 +624,15 @@ public class LspServer {
         this.CachedRoot         = root
         this.CachedSiblingPaths = new List<string>()
         this.CachedSiblingProgs = new List<AstNode>()
-        // 2>/dev/null swallows "permission denied" noise from any
-        // unrelated subtrees; on MSYS2 / POSIX `find` is universally
-        // available (already used by `amc test` discovery).
-        let findCmd: string = "find " + root + " -name '*.am' -type f 2>/dev/null"
-        let result = Process.RunCapture(findCmd)
-        if (result.Exit != 0) { return }
-        let lines: List<string> = String_Split(String_Trim(result.Stdout), "\n")
-        let n: int = lines.Count()
+        // Native recursive walk, no shell: `find … 2>/dev/null` went
+        // through cmd.exe on Windows, which rejects /dev/null (and
+        // whose `find` is another program), so the scan found nothing.
+        // Unreadable subtrees are skipped silently.
+        let files: List<string> = AddCommand.ListFilesRecursive(root)
+        let n: int = files.Count()
         for i in 0..n {
-            let path: string = String_Trim(lines.Get(i))
-            if (String_Length(path) == 0) { continue }
+            let path: string = files.Get(i)
+            if (!String_EndsWith(path, ".am")) { continue }
             if (!File.Exists(path)) { continue }
             let src: string = File.ReadAll(path)
             let lex  = new Lexer(src, path)
@@ -2985,6 +2983,8 @@ public class LspServer {
         items = items + ",{\"label\":\"setup\",\"kind\":15,\"detail\":\"MCU: run-once / persistent setup block\",\"insertText\":\"setup {\\n\\t$0\\n}\",\"insertTextFormat\":2}"
         items = items + ",{\"label\":\"region\",\"kind\":15,\"detail\":\"MCU: lexical sub-arena\",\"insertText\":\"region {\\n\\t$0\\n}\",\"insertTextFormat\":2}"
         items = items + ",{\"label\":\"persist\",\"kind\":15,\"detail\":\"MCU: keep a value past the tick reset\",\"insertText\":\"persist($0)\",\"insertTextFormat\":2}"
+        items = items + ",{\"label\":\"using\",\"kind\":15,\"detail\":\"Close a resource when the block exits\",\"insertText\":\"using (let $1 = $2) {\\n\\t$0\\n}\",\"insertTextFormat\":2}"
+        items = items + ",{\"label\":\"defer\",\"kind\":15,\"detail\":\"Run a statement when the enclosing block exits\",\"insertText\":\"defer $0\",\"insertTextFormat\":2}"
         first = false
         let gn: int = resolver.GlobalCount()
         for gi in 0..gn {
