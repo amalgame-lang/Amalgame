@@ -1142,6 +1142,10 @@ class Program {
         g_foreach_flm.Add(new CoreCase("for-in this field List<Map>", "this for-in has: 1"))
         g_foreach_flm.Add(new CoreCase("for-in deep field List<Map>", "deep for-in get: 2"))
         Program.RunGroup("./tests/samples/foreach_field_list_map.am", "foreach_field_list_map", g_foreach_flm)
+        // ── var_reassign (1 case, #661) ──
+        let g_var_reassign: List<CoreCase> = new List<CoreCase>()
+        g_var_reassign.Add(new CoreCase("var reassign ok", "x=5 s=aaa count=12"))
+        Program.RunGroup("./tests/samples/var_reassign.am", "var_reassign", g_var_reassign)
 
         // ── Phase 2: misc helpers ──────────────────────
 
@@ -1233,10 +1237,17 @@ class Program {
             "./tests/samples/lib_e2e_consumer.c",
             "add=15 mul=30")
 
-        // run_check_fail (1 case)
+        // run_check_fail (3 cases)
         Program.RunCheckFail("generic iface bad sig",
             "./tests/samples/generic_interfaces_bad.am",
             "expected type 'int' (from interface 'IComparable<int>'), got 'string'")
+        // #661: reassigning a `let` binding is a resolver error.
+        Program.RunCheckFail("let reassign rejected",
+            "./tests/samples/let_reassign_bad.am",
+            "Cannot assign to immutable binding 'x' (declared with 'let'); declare it with 'var'")
+        Program.RunCheckFail("let compound assign rejected",
+            "./tests/samples/let_compound_assign_bad.am",
+            "Cannot assign to immutable binding 'acc'")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",
@@ -1354,7 +1365,7 @@ class Program {
 
         // dap: MI parser self-test — no gdb needed, pure AM.
         let dapMi = Process.RunCapture(Program.Sh("./amc dap --self-test-mi 2>&1"))
-        let nMiPass: int = 0
+        var nMiPass: int = 0
         let miLines: List<string> = String_Split(dapMi.Stdout, "\n")
         let nMi: int = miLines.Count()
         for mi in 0..nMi {

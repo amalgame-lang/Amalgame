@@ -27,6 +27,12 @@ let b: bool = true
 let d: double = 1.5
 ```
 
+Réaffecter une liaison `let` (`x = …`, `x += …`) est une erreur de
+compilation — `Cannot assign to immutable binding 'x' (declared with 'let')` —
+déclarez-la avec `var`. Modifier un objet via une liaison `let`
+(`u.Name = …`, `xs.Add(…)`) reste permis ; les paramètres et les variables
+de boucle `for` restent affectables.
+
 Types primitifs : `int` (i64), `float` / `double`, `bool`, `string`
 (C `char*`), `void`. Les types tableau utilisent `T[]` (ex. `string[]`).
 Les types nullables utilisent `T?` (ex. `User?`).
@@ -297,6 +303,7 @@ if (x > 0) {
     Console.WriteLine("zero")
 }
 
+var n = 3                   // `var` : réaffectée ci-dessous (impossible avec `let`)
 while (n > 0) {
     n = n - 1
 }

@@ -26,6 +26,11 @@ let b: bool = true
 let d: double = 1.5
 ```
 
+Reassigning a `let` binding (`x = …`, `x += …`) is a compile error —
+`Cannot assign to immutable binding 'x' (declared with 'let')` — declare it
+with `var` instead. Mutating through a `let` binding (`u.Name = …`,
+`xs.Add(…)`) is fine; parameters and `for` binders stay assignable.
+
 Primitive types: `int` (i64), `float` / `double`, `bool`, `string`
 (C `char*`), `void`. Array types use `T[]` (e.g. `string[]`).
 Nullable types use `T?` (e.g. `User?`).
@@ -292,6 +297,7 @@ if (x > 0) {
     Console.WriteLine("zero")
 }
 
+var n = 3                   // `var`: reassigned below (a `let` cannot be)
 while (n > 0) {
     n = n - 1
 }

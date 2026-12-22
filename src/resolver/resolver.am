@@ -654,7 +654,7 @@ public class FullResolver {
     private void DeclareLambdaParam(AstNode p) {
         var t: string = p.Str
         if (String_Length(t) == 0) { t = "?" }
-        this.DeclareCurrent(p.Name, t, true)
+        this.DeclareCurrent(p.Name, t, false)
     }
 
     private bool DeclareCurrent(string name, string typeName, bool isLet) {
@@ -1026,7 +1026,7 @@ public class FullResolver {
         let params = method.Params.Count()
         for i in 0..params {
             let p = method.Params.Get(i)
-            this.DeclareCurrent(p.Name, p.Str, true)
+            this.DeclareCurrent(p.Name, p.Str, false)
         }
 
         // Resolve body
@@ -1099,7 +1099,7 @@ public class FullResolver {
                 if (stmt.Else != null) {
                     this.PushScope("catch")
                     if (String_Length(stmt.Name) > 0) {
-                        this.DeclareCurrent(stmt.Name, "void*", true)
+                        this.DeclareCurrent(stmt.Name, "void*", false)
                     }
                     this.ResolveBlock(stmt.Else)
                     this.PopScope()
@@ -1165,7 +1165,7 @@ public class FullResolver {
             let colType = this.InferExprType(stmt.Left)
             elemType    = this.CollectionElemType(colType)
         }
-        this.DeclareCurrent(stmt.Name, elemType, true)
+        this.DeclareCurrent(stmt.Name, elemType, false)
         this.LoopDepth = this.LoopDepth + 1
         if (stmt.Body != null) { this.ResolveBlock(stmt.Body) }
         this.LoopDepth = this.LoopDepth - 1
@@ -1175,12 +1175,27 @@ public class FullResolver {
     private void ResolveAssign(AstNode stmt) {
         if (stmt.Left  != null) { this.ResolveExpr(stmt.Left) }
         if (stmt.Right != null) { this.ResolveExpr(stmt.Right) }
-        // Immutability check
-        if (stmt.Left != null && stmt.Left.Kind == NodeKind.IDENTIFIER) {
-            let varName = stmt.Left.Name
-            if (this.LookupIsLet(varName)) {
-                this.Error("Cannot assign to immutable binding '" + varName + "'", stmt.Left)
-            }
+        this.CheckAssignTarget(stmt.Left)
+    }
+
+    private bool IsAssignOp(string op) {
+        if (op == "=" || op == "+=" || op == "-=" || op == "*=" || op == "/=" || op == "%=") { return true }
+        if (op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>=") { return true }
+        return false
+    }
+
+    // Immutability check: a local declared with `let` cannot be
+    // reassigned. Only a bare identifier target is checked:
+    // `this.F = v`, `obj.F = v` and `xs[i] = v` mutate through the
+    // binding without rebinding it. Parameters and loop / catch /
+    // lambda binders are declared with isLet = false and stay
+    // assignable.
+    private void CheckAssignTarget(AstNode target) {
+        if (target == null) { return }
+        if (target.Kind != NodeKind.IDENTIFIER) { return }
+        let varName = target.Name
+        if (this.LookupIsLet(varName)) {
+            this.Error("Cannot assign to immutable binding '" + varName + "' (declared with 'let'); declare it with 'var' to allow reassignment", target)
         }
     }
 
@@ -1443,6 +1458,10 @@ public class FullResolver {
         NodeKind.BINARY => {
             if (expr.Left  != null) { this.ResolveExpr(expr.Left) }
             if (expr.Right != null) { this.ResolveExpr(expr.Right) }
+            // The parser lowers `x = e` / `x += e` / ... to a BINARY
+            // node whose Str is the operator (no ASSIGN node is built),
+            // so the immutability check has to live here too.
+            if (this.IsAssignOp(expr.Str)) { this.CheckAssignTarget(expr.Left) }
             return
         }
         NodeKind.UNARY => {
@@ -1499,7 +1518,7 @@ public class FullResolver {
                 let colType = this.InferExprType(expr.Right)
                 elemType    = this.CollectionElemType(colType)
             }
-            this.DeclareCurrent(expr.Str, elemType, true)
+            this.DeclareCurrent(expr.Str, elemType, false)
             if (expr.Left != null) { this.ResolveExpr(expr.Left) }
             if (expr.Cond != null) { this.ResolveExpr(expr.Cond) }
             this.PopScope()

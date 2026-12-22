@@ -1,0 +1,32 @@
+namespace Tests
+
+// Positive counterpart of let_reassign_bad.am (#661): `var` bindings,
+// parameters, loop binders and fields reached through `this` stay
+// assignable; a `let` binding may still be mutated through members.
+
+public class Counter {
+    public Count: int
+    public Counter() {
+        this.Count = 0
+    }
+    public void Bump(int step) {
+        step = step * 2
+        this.Count = this.Count + step
+    }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        var x: int = 1
+        x = 2
+        x += 3
+        var s = ""
+        for i in 0..3 {
+            s = s + "a"
+        }
+        let c = new Counter()
+        c.Bump(1)
+        c.Count = c.Count + 10
+        Console.WriteLine("x=" + String.FromInt(x) + " s=" + s + " count=" + String.FromInt(c.Count))
+    }
+}
