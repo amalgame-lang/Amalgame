@@ -2180,6 +2180,25 @@ public class CGen {
             let field2  = String_Substring(expr, dotIdx + 1, String_Length(expr) - dotIdx - 1)
             let objType = this.LocalTypeGet(objName)
             let bareT   = String_Replace(objType, "*", "")
+            // v0.9.1 (#730): a field typed by a type parameter of a
+            // generic class (`r.Value` on a `Result<int, string>`) holds
+            // a boxed `void*`. Unbox it to the type argument first, as
+            // EmitExprStr does for the same MEMBER, instead of reading
+            // the slot as a `char*` (segfault for a boxed int).
+            if (String_Length(bareT) > 0 && String_IndexOf(field2, ".") == -1) {
+                let gRecv = new AstNode(NodeKind.IDENTIFIER, 0, 0)
+                gRecv.Name = objName
+                let gMem = new AstNode(NodeKind.MEMBER, 0, 0)
+                gMem.Name = field2
+                gMem.Left = gRecv
+                let gAct: string = this.GenMemberActual(gMem)
+                if (String_Length(gAct) > 0) {
+                    let gT: string = this.TypeToC(gAct)
+                    if (gT == "i64" || gT == "double" || gT == "code_bool" || gT == "code_string") {
+                        return this.WrapForInterp(this.GenUnbox(gAct, objName + "->" + field2), gT)
+                    }
+                }
+            }
             if (String_Length(bareT) > 0) {
                 let ft2 = this.FieldTypeGet(bareT, field2)
                 if (ft2 == "i64") { return "String_FromInt(" + objName + "->" + field2 + ")" }

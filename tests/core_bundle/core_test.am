@@ -804,6 +804,16 @@ class Program {
         g_bug11.Add(new CoreCase("bug11: this.field alias List<int>", "[PASS] bug11 — this.field alias keeps List<int>"))
         Program.RunGroup("./tests/samples/bug11_member_chain_types.am", "bug11_member_chain_types", g_bug11)
 
+        // ── bug12_v091 (6 cases): #725 captures, #731 unqualified calls, #730 generic-field interpolation ──
+        let g_bug12: List<CoreCase> = new List<CoreCase>()
+        g_bug12.Add(new CoreCase("bug12: capture call result + lambda", "[PASS] bug12 — capture of a call result and a lambda"))
+        g_bug12.Add(new CoreCase("bug12: capture instance call result", "[PASS] bug12 — capture of an instance call result"))
+        g_bug12.Add(new CoreCase("bug12: unqualified static call", "[PASS] bug12 — unqualified static call"))
+        g_bug12.Add(new CoreCase("bug12: unqualified generic call", "[PASS] bug12 — unqualified static call returning a generic"))
+        g_bug12.Add(new CoreCase("bug12: unqualified instance call", "[PASS] bug12 — unqualified instance call, local wins"))
+        g_bug12.Add(new CoreCase("bug12: interpolated generic fields", "[PASS] bug12 — interpolated generic fields"))
+        Program.RunGroup("./tests/samples/bug12_v091.am", "bug12_v091", g_bug12)
+
         // ── generic_classes (5 cases) ──
         let g_generic_classes: List<CoreCase> = new List<CoreCase>()
         g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))

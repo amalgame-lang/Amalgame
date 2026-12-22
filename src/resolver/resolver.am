@@ -195,6 +195,12 @@ public class FullResolver {
     private CurrentClass:  string
     // Current method return type
     private CurrentReturn: string
+    // v0.9.1: whether the method being resolved is static, and the
+    // LocalNames index where its own scope begins (the class scope
+    // below it holds the pre-registered field and method names).
+    // Used to qualify unqualified calls to the class's own methods.
+    private CurrentMethodStatic: bool
+    private MethodScopeStart:    int
     // Loop nesting depth
     private LoopDepth:     int
     // Capture analysis: when we descend into a lambda body, the lambda
@@ -204,6 +210,15 @@ public class FullResolver {
     // resolved at a lower index lives in an enclosing scope and must
     // be captured.
     private LambdaInProgress: AstNode?
+    // v0.9.1 (#725): per-local type hint used only by capture analysis,
+    // parallel to LocalNames. Set for a `let`/`var` declared without an
+    // annotation whose initializer is a call with a known return type
+    // or a lambda; "" otherwise. Kept apart from LocalTypes so the
+    // typechecker sees the same types as before.
+    private LocalCapHints:    List<string>
+    // Package class → its namespace, to find the mangled global of
+    // `Cls.Method(...)` (and so its return type) for capture hints.
+    private PkgClassNs:       Map<string, string>
     private LambdaBoundary:   int
     // Current file being resolved — used by error formatters to render source snippets.
     private CurrentFile:   string
@@ -229,6 +244,8 @@ public class FullResolver {
         this.LocalNames    = new List<string>()
         this.LocalTypes    = new List<string>()
         this.LocalIsLets   = new List<bool>()
+        this.LocalCapHints = new List<string>()
+        this.PkgClassNs    = new Map<string, string>()
         this.ScopeStarts   = new List<int>()
         this.Members       = new MemberTable()
         this.Errors        = new List<string>()
@@ -236,6 +253,8 @@ public class FullResolver {
         this.Programs      = new List<AstNode>()
         this.CurrentClass  = ""
         this.CurrentReturn = "void"
+        this.CurrentMethodStatic = false
+        this.MethodScopeStart    = 0
         this.LoopDepth     = 0
         this.LambdaInProgress = null
         this.LambdaBoundary   = 0
@@ -276,6 +295,7 @@ public class FullResolver {
                 let pkgCls: string = p.ClassNames.Get(pkgCi)
                 this.DeclareGlobal(pkgCls, "type", false)
                 this.PkgClasses.Add(pkgCls)
+                this.PkgClassNs.Set(pkgCls, p.Ns)
             }
             // Each function as a runtime global. The C symbol is
             // mangled with the full package namespace so two
@@ -621,6 +641,7 @@ public class FullResolver {
             this.LocalNames.RemoveAt(last)
             this.LocalTypes.RemoveAt(last)
             this.LocalIsLets.RemoveAt(last)
+            this.LocalCapHints.RemoveAt(last)
             this.ShadowPrev.RemoveAt(last)
         }
     }
@@ -674,6 +695,7 @@ public class FullResolver {
         this.LocalNames.Add(name)
         this.LocalTypes.Add(typeName)
         this.LocalIsLets.Add(isLet)
+        this.LocalCapHints.Add("")
         this.ShadowPrev.Add(prev)
         this.LocalIndex.Set(name, newIdx)
         return true
@@ -712,6 +734,40 @@ public class FullResolver {
         return -1
     }
 
+    // v0.9.1 (#731): `Twice(4)` inside class Program, where Twice is
+    // one of Program's own methods, is rewritten to `Program.Twice(4)`
+    // (static) or `this.Twice(4)` (instance), so the codegen, type
+    // inference and generic unboxing see the same AST as the qualified
+    // call. Before, the bare name reached the C as an undeclared
+    // function. A local of the same name (a closure, say) wins: only a
+    // name that resolves to the class scope, not to the method's own
+    // scope, is rewritten. Instance calls are left alone in a static
+    // method (no `this`) and inside a lambda body.
+    private void QualifyOwnMethodCall(AstNode call) {
+        let callee = call.Left
+        if (callee == null) { return }
+        if (callee.Kind != NodeKind.IDENTIFIER) { return }
+        if (String_Length(this.CurrentClass) == 0) { return }
+        let name: string = callee.Name
+        let key: string = this.CurrentClass + "." + name
+        if (!this.MethodNodeIndex.Has(key)) { return }
+        let idx: int = this.IndexOfLocal(name)
+        if (idx >= this.MethodScopeStart) { return }
+        let m: AstNode = this.MethodNodeIndex.Get(key)
+        let mem = new AstNode(NodeKind.MEMBER, callee.Line, callee.Column)
+        mem.Name = name
+        if (m.Flag2) {
+            let cls = new AstNode(NodeKind.IDENTIFIER, callee.Line, callee.Column)
+            cls.Name = this.CurrentClass
+            mem.Left = cls
+        } else {
+            if (this.CurrentMethodStatic) { return }
+            if (this.LambdaInProgress != null) { return }
+            mem.Left = new AstNode(NodeKind.THIS_EXPR, callee.Line, callee.Column)
+        }
+        call.Left = mem
+    }
+
     // Record a captured local on the lambda node (in `Args`, deduped).
     // Each capture is stored as an IDENTIFIER node carrying the captured
     // name (Name) and its Amalgame type (Str), which CGen later turns
@@ -740,6 +796,9 @@ public class FullResolver {
         if (idx == -1) { return }
         if (idx >= this.LambdaBoundary) { return }
         var typeName = this.LocalTypes.Get(idx)
+        if (String_Length(typeName) == 0 || typeName == "?") {
+            typeName = this.LocalCapHints.Get(idx)
+        }
         if (String_Length(typeName) == 0 || typeName == "?") {
             typeName = "int"
         }
@@ -1020,6 +1079,10 @@ public class FullResolver {
     private void ResolveMethod(AstNode method) {
         let prevReturn     = this.CurrentReturn
         this.CurrentReturn = method.Str
+        let prevStatic: bool = this.CurrentMethodStatic
+        let prevScopeStart: int = this.MethodScopeStart
+        this.CurrentMethodStatic = method.Flag2
+        this.MethodScopeStart    = this.LocalNames.Count()
         this.PushScope("method:" + method.Name)
 
         // Register params
@@ -1036,6 +1099,8 @@ public class FullResolver {
 
         this.PopScope()
         this.CurrentReturn = prevReturn
+        this.CurrentMethodStatic = prevStatic
+        this.MethodScopeStart    = prevScopeStart
     }
 
     private void ResolveBlock(AstNode block) {
@@ -1064,7 +1129,14 @@ public class FullResolver {
                 if (String_Length(declType) == 0 && stmt.Left != null) {
                     declType = this.InferExprType(stmt.Left)
                 }
-                this.DeclareCurrent(stmt.Name, declType, isLet)
+                if (this.DeclareCurrent(stmt.Name, declType, isLet)) {
+                    if (String_Length(declType) == 0 || declType == "?") {
+                        let hint: string = this.InferCaptureHint(stmt.Left)
+                        if (String_Length(hint) > 0) {
+                            this.LocalCapHints.Set(this.LocalNames.Count() - 1, hint)
+                        }
+                    }
+                }
                 return
             }
             NodeKind.RETURN_STMT => {
@@ -1474,6 +1546,7 @@ public class FullResolver {
             return
         }
         NodeKind.CALL => {
+            this.QualifyOwnMethodCall(expr)
             if (expr.Left != null) { this.ResolveExpr(expr.Left) }
             // v2.5: when the call is a higher-order list method
             // (xs.Map/Filter/...), patch the lambda arg's PARAM types
@@ -1669,6 +1742,73 @@ public class FullResolver {
             }
         }
         return "?"
+    }
+
+    // v0.9.1 (#725): the type a capture of `let x = <expr>` should
+    // carry when the declaration has no annotation. Covers lambdas
+    // (Closure), static and instance calls to user classes (the
+    // method's declared return type) and package functions (their
+    // manifest return type). "" when unknown: the capture keeps the
+    // historical int.
+    private string InferCaptureHint(AstNode e) {
+        if (e == null) { return "" }
+        if (e.Kind == NodeKind.METHOD_DECL && e.Name == "__lambda__") { return "Closure" }
+        if (e.Kind != NodeKind.CALL) { return "" }
+        let callee = e.Left
+        if (callee == null || callee.Kind != NodeKind.MEMBER || callee.Left == null) { return "" }
+        let mname: string = callee.Name
+        var recvType: string = ""
+        if (callee.Left.Kind == NodeKind.IDENTIFIER) {
+            let rname: string = callee.Left.Name
+            if (this.IndexOfLocal(rname) == -1) {
+                // `Cls.Method(...)`: a package class first, then a user class.
+                if (this.PkgClassNs.Has(rname)) {
+                    let ns: string = this.PkgClassNs.Get(rname)
+                    var g: string = PackageRegistry.ManglePackageSymbol(ns, rname + "_" + mname)
+                    if (!this.GlobalIndex.Has(g)) { g = PackageRegistry.ManglePackageSymbol(ns, mname) }
+                    if (this.GlobalIndex.Has(g)) {
+                        return this.CaptureTypeFromPkg(this.GlobalTypes.Get(this.GlobalIndex.Get(g)))
+                    }
+                    return ""
+                }
+                recvType = rname
+            } else {
+                recvType = this.LookupType(rname)
+                // The receiver may itself be an unannotated local whose
+                // type is only known as a capture hint (`let b = Make(7)`
+                // then `let t = b.Twin()`).
+                if (String_Length(recvType) == 0 || recvType == "?") {
+                    recvType = this.LocalCapHints.Get(this.IndexOfLocal(rname))
+                }
+            }
+        } else if (callee.Left.Kind == NodeKind.THIS_EXPR) {
+            recvType = this.CurrentClass
+        } else {
+            return ""
+        }
+        if (String_Length(recvType) == 0 || recvType == "?") { return "" }
+        // Generic receivers (`Box<int>`) would need the type argument
+        // substituted into a `T` return: left to the historical path.
+        if (String_Contains(recvType, "<")) { return "" }
+        if (!this.Members.Has(recvType, mname)) { return "" }
+        let rt: string = this.Members.Get(recvType, mname)
+        if (String_Length(rt) == 0 || rt == "void" || rt == "?") { return "" }
+        // A bare type parameter (`T`) of a generic class: unknown here.
+        if (String_Length(rt) == 1) { return "" }
+        return rt
+    }
+
+    // Package manifest return types are C types run through
+    // AmalgameTypeFromC (`AmalgameAsyncChannel*` → `AmalgameAsyncChannel`).
+    // Scalars map back to their Amalgame names; `void` / `void*` stay
+    // unknown.
+    private string CaptureTypeFromPkg(string t) {
+        if (t == "code_string") { return "string" }
+        if (t == "i64" || t == "int64_t" || t == "int") { return "int" }
+        if (t == "code_bool" || t == "bool") { return "bool" }
+        if (t == "double" || t == "float") { return "float" }
+        if (String_Length(t) == 0 || t == "void" || t == "?") { return "" }
+        return t
     }
 
     private string CollectionElemType(string typeKey) {
