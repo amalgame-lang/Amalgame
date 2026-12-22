@@ -1,0 +1,103 @@
+namespace Bug12
+
+// v0.9.1 regressions:
+//  #725 — a lambda capturing an unannotated local bound to a call or a
+//         lambda got the capture typed int (gcc 14: int-conversion).
+//  #730 — "{r.Value}" on a generic field read the boxed slot as a string.
+//  #731 — a bare call to a method of the enclosing class was emitted as
+//         an undeclared C function.
+
+// A local generic class: the core harness links without the stdlib
+// archive, so Amalgame.Result is not available here.
+public class Res<T, E> {
+    public Ok:    bool
+    public Value: T
+    public Error: E
+    public Res(ok: bool, value: T, error: E) {
+        this.Ok = ok
+        this.Value = value
+        this.Error = error
+    }
+}
+
+public class Box {
+    public V: int
+    public Box(v: int) { this.V = v }
+    public Box Twin() { return new Box(this.V * 2) }
+}
+
+public class Counter {
+    public N: int
+    public Counter() { this.N = 0 }
+    public void Bump() { this.N = this.N + 1 }
+    public int BumpTwice() {
+        Bump()
+        Bump()
+        return this.N
+    }
+    public int Shadowed() {
+        // A local closure named like a method wins over the method.
+        let Bump = (x: int) => { return x + 100 }
+        return Bump(1)
+    }
+}
+
+public class Program {
+    public static Box Make(v: int) { return new Box(v) }
+    public static int Twice(n: int) { return n * 2 }
+    public static Res<int, string> Half(n: int) {
+        if (n % 2 == 1) { return new Res<int, string>(false, 0, "odd") }
+        return new Res<int, string>(true, n / 2, "")
+    }
+
+    public static void Main(string[] args) {
+        // ── #725 captures ──
+        let b = Program.Make(7)
+        let inner = (x: int) => { return x + 1 }
+        let f = (x: int) => { return b.V + inner(x) }
+        if (f(1) == 9) {
+            Console.WriteLine("[PASS] bug12 — capture of a call result and a lambda")
+        } else {
+            Console.WriteLine("[FAIL] bug12 — capture got " + String_FromInt(f(1)))
+        }
+        let t = b.Twin()
+        let g = (x: int) => { return t.V + x }
+        if (g(1) == 15) {
+            Console.WriteLine("[PASS] bug12 — capture of an instance call result")
+        } else {
+            Console.WriteLine("[FAIL] bug12 — instance capture got " + String_FromInt(g(1)))
+        }
+
+        // ── #731 unqualified calls ──
+        if (Twice(4) == 8) {
+            Console.WriteLine("[PASS] bug12 — unqualified static call")
+        } else {
+            Console.WriteLine("[FAIL] bug12 — unqualified static call")
+        }
+        let h = Half(8)
+        if (h.Ok && h.Value == 4) {
+            Console.WriteLine("[PASS] bug12 — unqualified static call returning a generic")
+        } else {
+            Console.WriteLine("[FAIL] bug12 — unqualified generic call")
+        }
+        let c = new Counter()
+        if (c.BumpTwice() == 2 && c.Shadowed() == 101) {
+            Console.WriteLine("[PASS] bug12 — unqualified instance call, local wins")
+        } else {
+            Console.WriteLine("[FAIL] bug12 — unqualified instance call")
+        }
+
+        // ── #730 interpolation of generic fields ──
+        let r: Res<int, string> = new Res<int, string>(true, 42, "")
+        let s: Res<string, string> = new Res<string, string>(true, "hi", "")
+        let e = Half(3)
+        let bo: Res<bool, string> = new Res<bool, string>(true, true, "")
+        let fl: Res<float, string> = new Res<float, string>(true, 1.5, "")
+        let line: string = "{r.Value}|{s.Value}|{e.Error}|{bo.Value}|{fl.Value}"
+        if (line == "42|hi|odd|true|1.5") {
+            Console.WriteLine("[PASS] bug12 — interpolated generic fields")
+        } else {
+            Console.WriteLine("[FAIL] bug12 — interpolated generic fields: " + line)
+        }
+    }
+}
