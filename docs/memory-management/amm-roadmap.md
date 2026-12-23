@@ -35,9 +35,9 @@ régime établi) : allocations GC par requête, part (objets et octets)
 **morte à la fin de la requête**, sites qui survivent et pourquoi, part
 du CPU dans le GC.
 
-- [ ] Outil `tools/amm-measure/` (LD_PRELOAD sur bdwgc, liens
+- [x] Outil `tools/amm-measure/` (LD_PRELOAD sur bdwgc, liens
       disparaissants, collecte forcée en fin de requête)
-- [ ] Résultats dans `amm-measure.md`
+- [x] Résultats dans `amm-measure.md` (et remesure après les correctifs v0.9.2)
 
 **Critère de passage :** plus de 90 % des objets morts en fin de
 requête. Sinon, traiter d'abord les sites qui s'échappent (caches,
@@ -47,22 +47,45 @@ pools) et remesurer.
 
 ## Phase 1 — Runtime des régions (hébergé)
 
-Nouveau header `runtime/amc_region.h`, inclus par `_runtime.h` (ajout).
+Nouveau header `runtime/amc_region.h`. Il n'est **inclus par rien**
+pour l'instant : `_runtime.h`, les autres headers et le compilateur sont
+inchangés (C généré identique, §1 bis). La phase 4 l'inclura pour le
+code `@amm`. API et cohabitation avec le GC : `amm-runtime.md`.
 
-- [ ] `AmcRegion` : liste de blocs de 64 KiB, allocation *bump*
-- [ ] Blocs en `GC_MALLOC_UNCOLLECTABLE` (parcourus par Boehm),
-      remis à zéro à la libération
-- [ ] Pool de régions par worker ; aucun appel système en régime établi
-- [ ] « Région courante » par thread, sauvegardée / restaurée au
-      changement de fibre (amalgame-async)
-- [ ] `amc_region_acquire / enter / leave / release`
-- [ ] Macro `AMC_ALLOC(n)` (et variante atomique) : région courante si
-      active, sinon `GC_MALLOC`
+- [x] `AmcRegion` : liste de blocs de 64 KiB, allocation *bump*
+      (alignement 16 octets, bloc dédié au-delà de 16 KiB)
+- [x] Blocs en `GC_MALLOC_UNCOLLECTABLE` (parcourus par Boehm),
+      remis à zéro à la libération ; blocs en trop rendus au GC
+      (politique de plus haut niveau, fenêtre de 1 024 libérations)
+- [x] Pool de régions par thread (donc par worker) ; aucun appel
+      système en régime établi
+- [x] « Région courante » par thread ; `amc_region_current_get/set`
+      pour la sauvegarder / restaurer au changement de fibre.
+      Le branchement dans amalgame-async est décrit dans
+      `amm-runtime.md` et fait en phase 2
+- [x] `amc_region_acquire / enter / leave / release` (+ `reset` pour
+      `.loop`, `persist_begin / end` pour `persist(...)`)
+- [x] Macro `AMC_ALLOC(n)` (et `AMC_ALLOC_ATOMIC`) : région courante si
+      active, sinon `GC_MALLOC` / `GC_MALLOC_ATOMIC`
+- [x] Mode debug `-DAMC_REGION_DEBUG` (poison 0xDD, contrôles, stats) ;
+      empoisonnement ASan de la mémoire libérée
+- [x] Tests `tests/region/run.sh` : normal, debug + UBSan, ASan + UBSan
 - [ ] Le mode mémoire entre dans la clé du cache des `.o` précompilés
+      (côté compilateur : phase 4)
 
 **Critère :** micro-benchmark allocation + libération d'une région au
 moins 10× plus rapide que les mêmes allocations GC ; tests sous
 ASan/UBSan (allocations hors GC).
+
+**Résultat (2026-12-23, `amm-runtime.md`) :** tests verts dans les
+quatre builds (normal, debug + UBSan, ASan + UBSan avec et sans debug).
+Allocation seule : 1,2 à 3 ns, 14 à 35× moins que `GC_MALLOC`.
+Allocation + libération : **21 à 25×** pour une région de la taille
+d'une requête avec un tas GC vivant, 8,6 à 11,5× avec un tas GC vide,
+**6 à 9× seulement pour un lot de 1 Mo** (la remise à zéro domine).
+Critère atteint pour la région de requête, pas pour les gros lots.
+golden-c et `run_all_tests.sh` identiques à develop (757 PASS, 0 FAIL,
+8 SKIP des deux côtés).
 
 ---
 
