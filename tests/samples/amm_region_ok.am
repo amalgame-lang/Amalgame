@@ -1,0 +1,60 @@
+namespace AmmOk
+
+import Amalgame.Collections
+
+// AMM phase 3 (docs/memory-management/amm-escape.md): programs the hosted
+// escape check accepts. Inside `region { }` values stay in the region,
+// leave it through persist(...) / .copy(), or only level-0 data leaves.
+
+public class Row {
+    public Name: string
+    public Amount: int
+
+    public Row(string name, int amount) {
+        this.Name = name
+        this.Amount = amount
+    }
+}
+
+public class Holder {
+    public Last: string
+    public Holder() { this.Last = "" }
+}
+
+public class Program {
+    // A static helper that only reads its parameter: analyzable, borrow.
+    public static int Weight(Row r) {
+        if (r.Name == "skip") { return 0 }
+        return r.Amount * 2
+    }
+
+    public static Row Parse(string line, int i) {
+        return new Row(line + "-" + String_FromInt(i), i)
+    }
+
+    public static void Main(string[] args) {
+        var total: int = 0
+        let kept = new List<string>()
+        let holder = new Holder()
+        for i in 0..5 {
+            region {
+                let row = Program.Parse("line", i)
+                let tmp = new List<Row>()
+                tmp.Add(row)
+                tmp.Add(new Row("x", 1))
+                total = total + row.Amount + Program.Weight(row)
+                let label = "row " + row.Name
+                Console.WriteLine(label)
+                if (i == 2) {
+                    kept.Add(persist("kept-" + String_FromInt(i)))
+                    holder.Last = persist(new Row("c-" + String_FromInt(i), 3)).Name
+                }
+                let n = tmp.Filter(r => r.Amount > 0).Count()
+                total = total + n
+            }
+        }
+        if (total == 39) { Console.WriteLine("[PASS] region totals") } else { Console.WriteLine("[FAIL] region totals: " + String_FromInt(total)) }
+        if (kept.Count() == 1) { Console.WriteLine("[PASS] persist leaves the region") } else { Console.WriteLine("[FAIL] persist leaves the region") }
+        if (holder.Last == "c-2") { Console.WriteLine("[PASS] persist into an outer object") } else { Console.WriteLine("[FAIL] persist into an outer object") }
+    }
+}

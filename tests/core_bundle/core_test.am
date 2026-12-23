@@ -1131,6 +1131,13 @@ class Program {
         g_try_locals.Add(new CoreCase("try locals: list filled before rethrow", "[PASS] list filled before rethrow"))
         Program.RunGroup("./tests/samples/try_locals.am", "try_locals", g_try_locals)
 
+        // ── amm_region_ok (3 cases): AMM phase 3 escape check accepts ──
+        let g_amm_ok: List<CoreCase> = new List<CoreCase>()
+        g_amm_ok.Add(new CoreCase("amm: region totals", "[PASS] region totals"))
+        g_amm_ok.Add(new CoreCase("amm: persist leaves the region", "[PASS] persist leaves the region"))
+        g_amm_ok.Add(new CoreCase("amm: persist into an outer object", "[PASS] persist into an outer object"))
+        Program.RunGroup("./tests/samples/amm_region_ok.am", "amm_region_ok", g_amm_ok)
+
         // ── if_expr (4 cases) ──
         let g_if_expr: List<CoreCase> = new List<CoreCase>()
         g_if_expr.Add(new CoreCase("if-expr basic", "label: big"))
@@ -1280,6 +1287,18 @@ class Program {
         Program.RunCheckFail("untyped lambda param rejected",
             "./tests/samples/bug13_lambda_param_bad.am",
             "cannot infer the type of lambda parameter `c` (used as `c.Name`); annotate it as `(c: T) =>`")
+        // AMM phase 3: hosted escape check on region { } (amm-escape.md).
+        let ammBad: string = "./tests/samples/amm_escape_bad.am"
+        Program.RunCheckFail("amm: return out of region", ammBad, "AMM004: 'n' is allocated in the region {} opened at line 30 but escapes into the caller")
+        Program.RunCheckFail("amm: store into static field", ammBad, "AMM003: 'a' is allocated in the region {} opened at line 40 but escapes into a field of 'Store'")
+        Program.RunCheckFail("amm: add to static collection", ammBad, "escapes into the collection of 'Store.All'")
+        Program.RunCheckFail("amm: add to outer list", ammBad, "escapes into the collection of 'list'")
+        Program.RunCheckFail("amm: assign outer local", ammBad, "AMM004: 'a' is allocated in the region {} opened at line 40 but escapes into the variable 'outer' declared outside the region")
+        Program.RunCheckFail("amm: field of outer object", ammBad, "escapes into a field of 'outer'")
+        Program.RunCheckFail("amm: callee stores param", ammBad, "escapes into a call to 'Store.Keep', which may keep it beyond the region")
+        Program.RunCheckFail("amm: lambda to fiber", ammBad, "AMM011: 'f' is allocated in the region {} opened at line 40 but is sent to another thread or fiber by 'Fiber.Spawn'")
+        Program.RunCheckFail("amm: persist of region value", ammBad, "AMM003: persist(...) only moves the allocations made inside it, but 'a' already lives in")
+        Program.RunCheckFail("amm: region inside a lambda", ammBad, "escapes into the collection of 'sink'")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

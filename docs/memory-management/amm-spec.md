@@ -214,7 +214,7 @@ Une valeur qui doit survivre à sa région est allouée hors région :
 ```amalgame
 public static HttpResponse Login(HttpRequest req) {
     let user = Auth.Check(req)                  // région de la requête
-    Sessions.Put(token, persist(user.Profile))  // tas GC : survit
+    Sessions.Put(token, user.Profile.copy())    // copie au GC : survit
     return HttpResponse.Ok()
 }
 ```
@@ -323,6 +323,16 @@ Destinations « longues » contrôlées : champ statique, champ d'un objet
 GC, collection GC, capture par une lambda qui survit à la région,
 envoi vers un autre thread / canal, `return` hors de la région de bloc.
 
+### 6.1 État d'implémentation (phase 3, en cours)
+
+Implémenté pour les blocs `region { }` explicites sur cible hébergée
+(`typechecker.am`, méthodes `Amm*`) : niveaux de région, destinations,
+règles d'appel et décisions phase 3 dans `amm-escape.md`. Dans une région
+explicite, le doute donne une erreur (la valeur ne peut pas être
+redirigée vers le GC sans que le développeur le dise). Codes émis :
+AMM003, AMM004, AMM010, AMM011. Pas encore : `@lifetime(...)`, région de
+requête implicite des fichiers `@amm`, mode rapport.
+
 ---
 
 ## 7. Runtime
@@ -387,11 +397,23 @@ Réservés à la phase *ownership* (§11), non utilisés en v0.5 :
 `AMM001` (move), `AMM002` (shared), `AMM005` / `AMM006` (weak).
 Supprimés : `AMM007` / `AMM008` (lifetime lambda).
 
+Émis depuis la phase 3 (blocs `region { }` hébergés) : AMM003 (aussi pour
+`persist(x)` sur une valeur déjà en région : utiliser `.copy()`), AMM004
+(`return`, variable externe, `throw` d'une valeur de région), AMM010,
+AMM011. Format : `AMMxxx: <valeur> is allocated in the region {} opened
+at line N but escapes into <destination>; ... Fix: ...`
+(`amm-escape.md` §3).
+
 ---
 
 ## 10. Garanties (v0.5)
 
-- ✅ Aucun accès à une valeur de région libérée **quand le contrôle
+- ✅ (phase 3, `region { }` hébergé) aucune valeur allouée dans un
+  `region { }` n'est rangée dans un état qui lui survit, si le code hors
+  programme respecte la liste « lecture seule » et hors `@c` / FFI
+  (`amm-escape.md` §4). Pas encore : allocation réelle en région
+  (phase 4), `@lifetime` (phases 5-6), région de requête implicite.
+- 🎯 Objectif v0.5 : aucun accès à une valeur de région libérée **quand le contrôle
   d'échappement accepte le programme** (hors `@unsafe` et FFI).
 - ✅ Aucun changement de comportement pour le code `@gc`.
 - ✅ Libération déterministe des régions, y compris sur exception.

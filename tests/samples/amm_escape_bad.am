@@ -1,0 +1,64 @@
+namespace AmmBad
+
+import Amalgame.Collections
+
+// AMM phase 3: every store below lets a region value outlive its
+// `region { }`; the hosted escape check must reject each one.
+
+public class Note {
+    public Title: string
+    public Next: Note?
+
+    public Note(string title) {
+        this.Title = title
+        this.Next = null
+    }
+}
+
+public class Store {
+    public static Last: Note? = null
+    public static All: List<Note> = new List<Note>()
+    public static void Keep(Note n) { Store.All.Add(n) }
+}
+
+public class Fiber {
+    public static void Spawn(Closure f) { }
+}
+
+public class Program {
+    public static Note Leak() {
+        region {
+            let n = new Note("r")
+            return n
+        }
+        return new Note("never")
+    }
+
+    public static void Main(string[] args) {
+        var outer: Note = new Note("outer")
+        let list = new List<Note>()
+        region {
+            let a = new Note("a")
+            Store.Last = a
+            Store.All.Add(a)
+            list.Add(a)
+            outer = a
+            outer.Next = a
+            Store.Keep(a)
+            let f = x => a.Title
+            Fiber.Spawn(f)
+            let b = persist(a)
+        }
+        Console.WriteLine(outer.Title)
+    }
+
+    public static void InLambda(List<Note> sink) {
+        let g = (x: int) => {
+            region {
+                sink.Add(new Note("in lambda"))
+            }
+            return x
+        }
+        Console.WriteLine(String_FromInt(g(1)))
+    }
+}

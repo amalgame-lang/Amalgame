@@ -129,11 +129,16 @@ n'est pas tenu : passage en phase 3 à décider par le mainteneur.
 Généraliser le contrôle *arena ↛ persistent* de l'embarqué
 (`typechecker.am`) : origine connue × destination connue.
 
-- [ ] Origine : région (et laquelle), GC, inconnue
-- [ ] Destinations longues : statique, champ d'objet GC, collection GC,
-      lambda stockée, autre thread, `return` hors d'un `region {}`
-- [ ] Erreurs AMM003, AMM004, AMM010, AMM011
+- [~] Origine : région (et laquelle), GC, inconnue — fait pour
+      `region { }` (niveaux, `amm-escape.md` §2) ; `@lifetime` et région
+      de requête implicite à faire
+- [~] Destinations longues : statique, champ d'objet GC, collection GC,
+      lambda stockée, autre thread, `return` hors d'un `region {}` — toutes
+      contrôlées pour `region { }`
+- [x] Erreurs AMM003, AMM004, AMM010, AMM011 (blocs `region { }`)
 - [ ] Zéro faux positif sur la suite de tests et les paquets officiels
+      (suite : aucun nouveau diagnostic ; paquets : mode rapport à écrire,
+      voir `amm-phase3-reprise.md`)
 
 ---
 
