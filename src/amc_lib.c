@@ -8529,7 +8529,7 @@ code_string Amalgame_Compiler_PackageRegistry_AmalgameTypeFromC(code_string cTyp
 
 code_string Amalgame_Compiler_PackageRegistry_AmcVersion() {
     #line 685 "./src/package_registry.am"
-    return "0.9.2";
+    return "0.9.3";
 }
 
 i64 Amalgame_Compiler_PackageRegistry_SupportedManifestSchema() {
@@ -20124,197 +20124,204 @@ static code_string Amalgame_Compiler_Formatter_EmitBlockAsExpr(Amalgame_Compiler
 
 static code_string Amalgame_Compiler_Formatter_EmitNew(Amalgame_Compiler_Formatter* self, Amalgame_Compiler_AstNode* n) {
     #line 890 "./src/formatter/formatter.am"
-    code_string s = code_string_concat((code_string_concat("new ", n->Name)), "(");
-    #line 891 "./src/formatter/formatter.am"
+    code_string s = code_string_concat("new ", n->Name);
+    #line 894 "./src/formatter/formatter.am"
+    if (String_Length(n->Str2) > 0LL) {
+        #line 895 "./src/formatter/formatter.am"
+        s = (code_string_concat((code_string_concat((code_string_concat(s, "<")), String_Replace(n->Str2, ",", ", "))), ">"));
+    }
+    #line 897 "./src/formatter/formatter.am"
+    s = (code_string_concat(s, "("));
+    #line 898 "./src/formatter/formatter.am"
     i64 c = AmalgameList_count(n->Args);
-    #line 892 "./src/formatter/formatter.am"
+    #line 899 "./src/formatter/formatter.am"
     for (i64 i = 0LL; i < c; i++) {
-        #line 893 "./src/formatter/formatter.am"
+        #line 900 "./src/formatter/formatter.am"
         if (i > 0LL) {
             s = (code_string_concat(s, ", "));
         }
-        #line 894 "./src/formatter/formatter.am"
+        #line 901 "./src/formatter/formatter.am"
         Amalgame_Compiler_AstNode* a = (Amalgame_Compiler_AstNode*)AmalgameList_get(n->Args, i);
-        #line 895 "./src/formatter/formatter.am"
+        #line 902 "./src/formatter/formatter.am"
         if (String_Length(a->Str2) > 0LL) {
-            #line 896 "./src/formatter/formatter.am"
+            #line 903 "./src/formatter/formatter.am"
             s = (code_string_concat((code_string_concat((code_string_concat(s, a->Str2)), ": ")), Amalgame_Compiler_Formatter_EmitExpr(self, a)));
         } else {
-            #line 898 "./src/formatter/formatter.am"
+            #line 905 "./src/formatter/formatter.am"
             s = (code_string_concat(s, Amalgame_Compiler_Formatter_EmitExpr(self, a)));
         }
     }
-    #line 901 "./src/formatter/formatter.am"
+    #line 908 "./src/formatter/formatter.am"
     return code_string_concat(s, ")");
 }
 
 static code_string Amalgame_Compiler_Formatter_QuoteString(Amalgame_Compiler_Formatter* self, code_string content) {
-    #line 912 "./src/formatter/formatter.am"
+    #line 919 "./src/formatter/formatter.am"
     i64 len = String_Length(content);
-    #line 913 "./src/formatter/formatter.am"
+    #line 920 "./src/formatter/formatter.am"
     code_string out = "\"";
-    #line 914 "./src/formatter/formatter.am"
+    #line 921 "./src/formatter/formatter.am"
     i64 i = 0LL;
-    #line 915 "./src/formatter/formatter.am"
+    #line 922 "./src/formatter/formatter.am"
     while (i < len) {
-        #line 916 "./src/formatter/formatter.am"
+        #line 923 "./src/formatter/formatter.am"
         code_string ch = String_Substring(content, i, 1LL);
-        #line 917 "./src/formatter/formatter.am"
+        #line 924 "./src/formatter/formatter.am"
         if (code_string_equals(ch, "\\")) {
             out = (code_string_concat(out, "\\\\"));
         } else if (code_string_equals(ch, "\"")) {
-            #line 918 "./src/formatter/formatter.am"
+            #line 925 "./src/formatter/formatter.am"
             out = (code_string_concat(out, "\\\""));
         } else if (code_string_equals(ch, "\n")) {
-            #line 919 "./src/formatter/formatter.am"
+            #line 926 "./src/formatter/formatter.am"
             out = (code_string_concat(out, "\\n"));
         } else if (code_string_equals(ch, String_FromByte(13LL))) {
-            #line 920 "./src/formatter/formatter.am"
+            #line 927 "./src/formatter/formatter.am"
             out = (code_string_concat(out, "\\r"));
         } else if (code_string_equals(ch, "\t")) {
-            #line 921 "./src/formatter/formatter.am"
+            #line 928 "./src/formatter/formatter.am"
             out = (code_string_concat(out, "\\t"));
         } else {
-            #line 922 "./src/formatter/formatter.am"
+            #line 929 "./src/formatter/formatter.am"
             out = (code_string_concat(out, ch));
         }
-        #line 923 "./src/formatter/formatter.am"
+        #line 930 "./src/formatter/formatter.am"
         i = (i + 1LL);
     }
-    #line 925 "./src/formatter/formatter.am"
+    #line 932 "./src/formatter/formatter.am"
     return code_string_concat(out, "\"");
 }
 
 static code_string Amalgame_Compiler_Formatter_KindName(Amalgame_Compiler_Formatter* self, Amalgame_Compiler_NodeKind k) {
-    #line 930 "./src/formatter/formatter.am"
+    #line 937 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_PROGRAM) {
         return "PROGRAM";
     }
-    #line 931 "./src/formatter/formatter.am"
+    #line 938 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_CLASS_DECL) {
         return "CLASS_DECL";
     }
-    #line 932 "./src/formatter/formatter.am"
+    #line 939 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_METHOD_DECL) {
         return "METHOD_DECL";
     }
-    #line 933 "./src/formatter/formatter.am"
+    #line 940 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_FIELD_DECL) {
         return "FIELD_DECL";
     }
-    #line 934 "./src/formatter/formatter.am"
+    #line 941 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_PARAM) {
         return "PARAM";
     }
-    #line 935 "./src/formatter/formatter.am"
+    #line 942 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_ENUM_DECL) {
         return "ENUM_DECL";
     }
-    #line 936 "./src/formatter/formatter.am"
+    #line 943 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_BLOCK) {
         return "BLOCK";
     }
-    #line 937 "./src/formatter/formatter.am"
+    #line 944 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_VAR_DECL) {
         return "VAR_DECL";
     }
-    #line 938 "./src/formatter/formatter.am"
+    #line 945 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_ASSIGN) {
         return "ASSIGN";
     }
-    #line 939 "./src/formatter/formatter.am"
+    #line 946 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_RETURN_STMT) {
         return "RETURN_STMT";
     }
-    #line 940 "./src/formatter/formatter.am"
+    #line 947 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_IF_STMT) {
         return "IF_STMT";
     }
-    #line 941 "./src/formatter/formatter.am"
+    #line 948 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_WHILE_STMT) {
         return "WHILE_STMT";
     }
-    #line 942 "./src/formatter/formatter.am"
+    #line 949 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_FOR_IN_STMT) {
         return "FOR_IN_STMT";
     }
-    #line 943 "./src/formatter/formatter.am"
+    #line 950 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_BREAK_STMT) {
         return "BREAK_STMT";
     }
-    #line 944 "./src/formatter/formatter.am"
+    #line 951 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_CONTINUE_STMT) {
         return "CONTINUE_STMT";
     }
-    #line 945 "./src/formatter/formatter.am"
+    #line 952 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_TRY_STMT) {
         return "TRY_STMT";
     }
-    #line 946 "./src/formatter/formatter.am"
+    #line 953 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_THROW_STMT) {
         return "THROW_STMT";
     }
-    #line 947 "./src/formatter/formatter.am"
+    #line 954 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_BINARY) {
         return "BINARY";
     }
-    #line 948 "./src/formatter/formatter.am"
+    #line 955 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_UNARY) {
         return "UNARY";
     }
-    #line 949 "./src/formatter/formatter.am"
+    #line 956 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_CALL) {
         return "CALL";
     }
-    #line 950 "./src/formatter/formatter.am"
+    #line 957 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_MEMBER) {
         return "MEMBER";
     }
-    #line 951 "./src/formatter/formatter.am"
+    #line 958 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_IDENTIFIER) {
         return "IDENTIFIER";
     }
-    #line 952 "./src/formatter/formatter.am"
+    #line 959 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_LITERAL_INT) {
         return "LITERAL_INT";
     }
-    #line 953 "./src/formatter/formatter.am"
+    #line 960 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_LITERAL_FLOAT) {
         return "LITERAL_FLOAT";
     }
-    #line 954 "./src/formatter/formatter.am"
+    #line 961 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_LITERAL_STRING) {
         return "LITERAL_STRING";
     }
-    #line 955 "./src/formatter/formatter.am"
+    #line 962 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_LITERAL_BOOL) {
         return "LITERAL_BOOL";
     }
-    #line 956 "./src/formatter/formatter.am"
+    #line 963 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_LITERAL_NULL) {
         return "LITERAL_NULL";
     }
-    #line 957 "./src/formatter/formatter.am"
+    #line 964 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_NEW_EXPR) {
         return "NEW_EXPR";
     }
-    #line 958 "./src/formatter/formatter.am"
+    #line 965 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_THIS_EXPR) {
         return "THIS_EXPR";
     }
-    #line 959 "./src/formatter/formatter.am"
+    #line 966 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_INDEX_EXPR) {
         return "INDEX_EXPR";
     }
-    #line 960 "./src/formatter/formatter.am"
+    #line 967 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_LIST_COMP) {
         return "LIST_COMP";
     }
-    #line 961 "./src/formatter/formatter.am"
+    #line 968 "./src/formatter/formatter.am"
     if (k == Amalgame_Compiler_NodeKind_LIST_LITERAL) {
         return "LIST_LITERAL";
     }
-    #line 962 "./src/formatter/formatter.am"
+    #line 969 "./src/formatter/formatter.am"
     return "?";
 }
 
@@ -29601,12 +29608,12 @@ Amalgame_Compiler_BuildInfo* Amalgame_Compiler_BuildInfo_new() {
 
 code_string Amalgame_Compiler_BuildInfo_GitRev() {
     #line 26 "./src/stdlib/amc_buildinfo.am"
-    return "";
+    return "eaa2d3b4";
 }
 
 code_string Amalgame_Compiler_BuildInfo_BuildDate() {
     #line 30 "./src/stdlib/amc_buildinfo.am"
-    return "2026-12-23T13:16:07Z";
+    return "2026-12-23T22:58:52Z";
 }
 
 struct _Amalgame_Compiler_LspServer {
