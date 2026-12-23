@@ -113,6 +113,7 @@ public class TypeChecker {
     private AmmDyn:      int
     private AmmAllocOv:  int
     private AmmRetMax:   int
+    private AmmRetScalar: bool
     private AmmLoopLv:   List<int>
     private AmmLevel:  int
     private AmmLeakCtor: bool
@@ -152,6 +153,7 @@ public class TypeChecker {
         this.AmmDyn        = 0
         this.AmmAllocOv    = -1
         this.AmmRetMax     = 0
+        this.AmmRetScalar  = false
         this.AmmLoopLv     = new List<int>()
         this.AmmLevel      = 0
         this.AmmLeakCtor   = false
@@ -904,6 +906,8 @@ public class TypeChecker {
         this.AmmDyn      = 0
         this.AmmAllocOv  = -1
         this.AmmRetMax   = 0
+        // a method returning a scalar (int, bool...) cannot return a region pointer
+        this.AmmRetScalar = this.AmmIsScalarType(method.Str)
         this.AmmLoopLv   = new List<int>()
         this.AmmRt       = new List<int>()
         if (this.AmmImplicit) {
@@ -1147,7 +1151,7 @@ public class TypeChecker {
         if (k == NodeKind.RETURN_STMT) {
             if (s.Left != null) {
                 let hi = this.AmmEval(s.Left)
-                if (hi > this.AmmRetMax) {
+                if (hi > this.AmmRetMax && !this.AmmRetScalar) {
                     this.AmmEscape("AMM004", s.Left, hi, "the caller ('return' leaves the region)", s)
                 }
             }

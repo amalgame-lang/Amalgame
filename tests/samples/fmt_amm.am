@@ -1,0 +1,37 @@
+@amm
+namespace FmtAmm
+
+import Amalgame.Collections
+
+// amc fmt must keep the AMM syntax: the file mode, block regions
+// (nested too), @lifetime(...) and persist(...).
+public class Item {
+    public Name: string
+    public Item(string name) { this.Name = name }
+}
+
+public class Program {
+    public static int Count(List<string> out) {
+        @lifetime(.call) let scratch = new List<Item>()
+        scratch.Add(new Item("a"))
+        out.Add(persist("n=" + String_FromInt(scratch.Count())))
+        return scratch.Count()
+    }
+
+    public static void Main() {
+        var total: int = 0
+        let kept = new List<string>()
+        for i in 0..3 {
+            region {
+                let it = new Item("item-" + String_FromInt(i))
+                region {
+                    let inner = it.Name + "!"
+                    total = total + String_Length(inner)
+                }
+                kept.Add(persist("k" + String_FromInt(i)))
+            }
+        }
+        total = total + Program.Count(kept)
+        Console.WriteLine("total=" + String_FromInt(total) + " kept=" + String_FromInt(kept.Count()))
+    }
+}

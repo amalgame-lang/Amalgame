@@ -124,6 +124,30 @@ class Program {
         return new RunResult(rr.Exit == 0, rr.Stdout)
     }
 
+    // Every `|`-separated needle must appear in the `amc fmt` output.
+    public static void CheckKeeps(string name, string sample, string needles) {
+        let label = name + " — keeps AMM syntax"
+        let out1 = Program.Tmp(name, "keeps.am")
+        if (!Program.RunFmt(sample, out1)) {
+            Console.WriteLine("[FAIL] " + label + " (fmt failed)")
+            return
+        }
+        let text = File.ReadAll(out1)
+        let parts: List<string> = String_Split(needles, "|")
+        var missing = ""
+        let pn = parts.Count()
+        for i in 0..pn {
+            let nd: string = parts.Get(i)
+            if (!String_Contains(text, nd)) { missing = missing + " '" + nd + "'" }
+        }
+        if (String_Length(missing) == 0) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label + " (missing" + missing + ")")
+        }
+        File.Delete(out1)
+    }
+
     // Idempotence: fmt twice, compare byte-exact.
     public static void CheckIdempotent(FmtCase c) {
         let label = c.Name + " — idempotent"
@@ -195,6 +219,7 @@ class Program {
         cases.Add(new FmtCase("fmt_imports.am",  "./tests/samples/fmt_imports.am"))
         cases.Add(new FmtCase("try_catch.am",    "./tests/samples/try_catch.am"))
         cases.Add(new FmtCase("fmt_generics.am", "./tests/samples/fmt_generics.am"))
+        cases.Add(new FmtCase("fmt_amm.am",      "./tests/samples/fmt_amm.am"))
 
         let n = cases.Count()
         for i in 0..n {
@@ -202,5 +227,8 @@ class Program {
             Program.CheckIdempotent(c)
             Program.CheckSemantic(c)
         }
+        // AMM syntax survives formatting (region / setup are desugared by
+        // the parser, so idempotence alone would not notice a loss).
+        Program.CheckKeeps("fmt_amm.am", "./tests/samples/fmt_amm.am", "@amm|region {|@lifetime(.call)|persist(")
     }
 }

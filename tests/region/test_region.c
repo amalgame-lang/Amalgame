@@ -370,8 +370,10 @@ static void test_threads(void) {
     amc_region_release(mine);
     CHECK(res[0].ok && res[1].ok);
     CHECK(res[0].tls != res[1].tls && res[0].tls != (uintptr_t) &amc_region_tls);
-    /* a 1000-allocation region fits in 2 blocks: each pool stays small */
-    CHECK(res[0].blocks <= 3 && res[1].blocks <= 3);
+    /* a 1000-allocation region (about 80 KB) fits in a few blocks and the
+     * pool is reused across rounds: each pool stays small */
+    size_t need = (size_t) 1000 * 144 / AMC_REGION_BLOCK_DATA_SIZE + 2;
+    CHECK(res[0].blocks <= need && res[1].blocks <= need);
     printf("  threads: pool blocks from GC: %zu and %zu\n", res[0].blocks, res[1].blocks);
 }
 

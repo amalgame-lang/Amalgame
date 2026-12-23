@@ -153,6 +153,11 @@ public class Formatter {
         // Namespace / imports — namespace is in prog.Str; imports are
         // stored by the parser on prog.Args as IDENTIFIER nodes (Name
         // = qualified path, Line = source line of the `import` token).
+        // AMM file mode (`@amm` / `@gc`, parser: ParseMemoryMode).
+        if (String_Length(prog.Str4) > 0) {
+            this.Sync(1)
+            this.Line("@" + prog.Str4)
+        }
         if (String_Length(prog.Str) > 0) {
             this.Sync(1)
             this.Line("namespace " + prog.Str)
@@ -436,6 +441,8 @@ public class Formatter {
             this.EmitDefer(n)
         } else if (k == NodeKind.BLOCK && n.Str3 == "__using__") {
             this.EmitUsing(n)
+        } else if (k == NodeKind.BLOCK && (n.Str3 == "__region__" || n.Str3 == "__setup__")) {
+            this.EmitMarkedBlock(n)
         } else if (k == NodeKind.TRY_STMT) {
             this.EmitTry(n)
         } else if (k == NodeKind.THROW_STMT) {
@@ -535,6 +542,26 @@ public class Formatter {
             this.Line(lines.Get(i))
         }
         this.Line("}")
+    }
+
+    // `region { B }` / `setup { B }` are desugared by the parser into a
+    // block framed by two INLINE_C markers (ParseRegion / ParseSetup);
+    // print the source form back without the markers.
+    private void EmitMarkedBlock(AstNode n) {
+        var kw = "region"
+        if (n.Str3 == "__setup__") { kw = "setup" }
+        this.Line(kw + " {")
+        this.In_()
+        let inner = new AstNode(NodeKind.BLOCK, n.Line, n.Column)
+        let count = n.Children.Count()
+        for i in 0..count {
+            let c: AstNode = n.Children.Get(i)
+            if ((i == 0 || i == count - 1) && c.Kind == NodeKind.INLINE_C) { continue }
+            inner.Children.Add(c)
+        }
+        this.EmitBlockStmts(inner)
+        this.De_()
+        this.Close("}")
     }
 
     private void EmitBlock(AstNode n) {

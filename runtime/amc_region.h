@@ -7,7 +7,9 @@
  * amm-roadmap.md wires it in for `@amm` files. API and GC cohabitation:
  * docs/memory-management/amm-runtime.md.
  *
- * A region is a chain of blocks with bump allocation (16-byte aligned).
+ * A region is a chain of blocks (16 KiB by default: amm-measure.md §7
+ * measured less RSS than 64 KiB at the same throughput) with bump
+ * allocation (16-byte aligned).
  * Releasing a region zeroes the bytes it used and returns its blocks to
  * a per-thread pool, so steady state makes no system call and no GC
  * allocation. The pool keeps only what recent peaks needed; extra blocks
@@ -33,7 +35,7 @@
  * Build options:
  *   -DAMC_REGION_DEBUG          poison released memory with 0xDD, check
  *                               enter/leave pairing, count allocations
- *   -DAMC_REGION_BLOCK_SIZE=n   standard block size (default 64 KiB)
+ *   -DAMC_REGION_BLOCK_SIZE=n   standard block size (default 16 KiB)
  *   AddressSanitizer builds     poison unused and released region bytes
  *                               (detected through __SANITIZE_ADDRESS__ or
  *                               __has_feature(address_sanitizer))
@@ -59,7 +61,7 @@ extern "C" {
 /* ─── Configuration ───────────────────────────────── */
 
 #ifndef AMC_REGION_BLOCK_SIZE
-#define AMC_REGION_BLOCK_SIZE ((size_t) 64 * 1024)   /* bytes, header included */
+#define AMC_REGION_BLOCK_SIZE ((size_t) 16 * 1024)   /* bytes, header included */
 #endif
 #define AMC_REGION_ALIGN ((size_t) 16)
 /* Allocations above this size get a dedicated block, freed on release. */

@@ -72,12 +72,14 @@ public class Parser {
             prog.Str2 = firstTok.Filename
         }
         this.SkipNewlines()
+        this.ParseMemoryMode(prog)
 
         if (this.CheckKw("namespace")) {
             this.Advance()
             prog.Str = this.ParseQualifiedName()
                 this.SkipNewlines()
         }
+        this.ParseMemoryMode(prog)
 
         while (this.CheckKw("import")) {
             let importTok = this.Advance()
@@ -135,6 +137,26 @@ public class Parser {
             this.SkipNewlines()
         }
         return prog
+    }
+
+    // AMM file mode (amm-spec.md §2): `@amm` or `@gc` alone on a line at
+    // the head of the file, before or right after `namespace`. Stored on
+    // the Program node (Str4 = "amm" / "gc"); a file without it keeps the
+    // project default (`[memory] mode` in amalgame.toml, else gc).
+    private void ParseMemoryMode(AstNode prog) {
+        if (!this.CheckType(TokenType.AT)) { return }
+        let kw = this.Peek(1)
+        if (kw.Type != TokenType.IDENTIFIER) { return }
+        if (kw.Value != "amm" && kw.Value != "gc") { return }
+        let after = this.Peek(2)
+        if (after.Type != TokenType.NEWLINE && after.Type != TokenType.EOF && after.Line == kw.Line) { return }
+        this.Advance()                // '@'
+        this.Advance()                // 'amm' / 'gc'
+        if (String_Length(prog.Str4) > 0 && prog.Str4 != kw.Value) {
+            this.Errors.Add("Conflicting memory modes @" + prog.Str4 + " and @" + kw.Value + " at line " + String_FromInt(kw.Line))
+        }
+        prog.Str4 = kw.Value
+        this.SkipNewlines()
     }
 
     // Parse `@c_include "<header.h>"` or `@c_link "libname"` at file scope.
@@ -1000,6 +1022,9 @@ public class Parser {
         let n = body.Children.Count()
         for ci in 0..n { nb.Children.Add(body.Children.Get(ci)) }
         nb.Children.Add(Ast.InlineC("amc_arena_pop_mark();", tok.Line, tok.Column))
+        // Source form for `amc fmt` and the hosted @amm codegen; the
+        // embedded path is driven by the markers above.
+        nb.Str3 = "__region__"
         return nb
     }
 
@@ -1013,6 +1038,7 @@ public class Parser {
         let n = body.Children.Count()
         for ci in 0..n { nb.Children.Add(body.Children.Get(ci)) }
         nb.Children.Add(Ast.InlineC("amc_persist_end();", tok.Line, tok.Column))
+        nb.Str3 = "__setup__"
         return nb
     }
 

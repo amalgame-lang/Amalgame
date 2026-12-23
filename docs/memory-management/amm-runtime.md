@@ -11,14 +11,15 @@ Tests and micro-benchmark: `tests/region/run.sh [--bench]`.
 
 ## Model
 
-A **region** is a chain of 64 KiB blocks with a bump pointer. Allocating
+A **region** is a chain of 16 KiB blocks (64 KiB until phase 4; 16 KiB
+measured better in phase 2, `amm-measure.md` §7) with a bump pointer. Allocating
 moves the pointer forward (16-byte alignment). Releasing the region zeroes
 the bytes it used and gives its blocks back to the thread's **pool**, ready
 for the next region. Steady state makes no system call and no GC
 allocation: a request takes a descriptor and a block from the pool and
 puts them back.
 
-Allocations above 16 KiB (a quarter of a block) get a dedicated block,
+Allocations above 4 KiB (a quarter of a block) get a dedicated block,
 freed at release, so a large object does not waste the rest of the
 current block.
 
