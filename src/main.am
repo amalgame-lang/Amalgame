@@ -601,6 +601,8 @@ public class AmalgameCompiler {
         let tc     = new TypeChecker(resolver, firstPath)
         tc.Sources = this.Diag.Sources
         tc.Embedded = this.IsEmbedded()   // MCU: enables @isr allocation-free check
+        // AMM phase 3 (amm-escape.md §6): report-only escape check, off by default.
+        tc.AmmReport = String_Length(Env_Get("AMC_AMM_CHECK_REPORT")) > 0
         for ti in 0..progCount {
             tc.Check(progs.Get(ti))
         }
@@ -609,6 +611,9 @@ public class AmalgameCompiler {
         // emission in pass 2.
         for ti2 in 0..extCount {
             tc.Check(externalProgs.Get(ti2))
+        }
+        if (tc.AmmReport) {
+            Console.WriteError("amm-report: " + String_FromInt(tc.AmmReportCount) + " would-be diagnostic(s)")
         }
         if (tc.HasErrors()) {
             Console.WriteError(tc.FormatErrors())

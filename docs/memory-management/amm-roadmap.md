@@ -136,9 +136,12 @@ Généraliser le contrôle *arena ↛ persistent* de l'embarqué
       lambda stockée, autre thread, `return` hors d'un `region {}` — toutes
       contrôlées pour `region { }`
 - [x] Erreurs AMM003, AMM004, AMM010, AMM011 (blocs `region { }`)
-- [ ] Zéro faux positif sur la suite de tests et les paquets officiels
-      (suite : aucun nouveau diagnostic ; paquets : mode rapport à écrire,
-      voir `amm-phase3-reprise.md`)
+- [x] Zéro faux positif sur la suite de tests et les paquets officiels (dans
+      le modèle de la phase 3, `amm-escape.md` §4)
+      : **0 `[error]`** en mode rapport (`AMC_AMM_CHECK_REPORT=1`) sur les
+      125 exemples de la suite et les 40 sources `.am` des paquets
+      officiels (`amm-escape.md` §6) ; 5 des 6 échappements de la phase 2
+      sont en C, hors de portée du contrôle (`amm-escape.md` §5)
 
 ---
 

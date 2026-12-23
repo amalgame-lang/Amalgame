@@ -330,8 +330,10 @@ Implémenté pour les blocs `region { }` explicites sur cible hébergée
 règles d'appel et décisions phase 3 dans `amm-escape.md`. Dans une région
 explicite, le doute donne une erreur (la valeur ne peut pas être
 redirigée vers le GC sans que le développeur le dise). Codes émis :
-AMM003, AMM004, AMM010, AMM011. Pas encore : `@lifetime(...)`, région de
-requête implicite des fichiers `@amm`, mode rapport.
+AMM003, AMM004, AMM010, AMM011. Mode rapport `AMC_AMM_CHECK_REPORT=1`
+(analyse de tout le code comme s'il était `@amm`, sans échec du build,
+`amm-escape.md` §6). Pas encore : `@lifetime(...)`, région de
+requête implicite des fichiers `@amm` (au-delà du modèle du mode rapport).
 
 ---
 

@@ -137,26 +137,81 @@ Pas encore garanti / pas encore fait :
   parseur hébergé (phase 5, 6). Le niveau `.request` (région implicite
   d'un handler) n'est pas encore modélisé : c'est lui qui couvre les six
   échappements de la phase 2 (§5).
-- Mode rapport (`--amm-check-report`) : à faire (§6).
+- Le mode rapport (§6) suppose que les paramètres et `this` sont plus
+  anciens que les allocations de la méthode. Dans un vrai handler `@amm`,
+  un paramètre peut lui-même être dans la région de requête et `this`
+  peut être plus ancien que lui (connexion gardée entre requêtes,
+  échappement n° 3) : ce cas demande les durées de vie d'objets
+  (`@lifetime(objet)`, phase 6) ou `@stores` (phase 7).
 - `await` / fibres à l'intérieur d'un `region { }` : non traité (une
   région de bloc ne doit pas traverser un changement de fibre ; à
   refuser ou à rattacher à la fibre en phase 4).
 
 ## 5. Les six échappements de la phase 2 (`amm-measure.md` §7.3)
 
-| # | Site | Traitement prévu | État |
+Constat de la phase 3 : **cinq des six sites sont dans du C** (runtime
+amc, en-têtes `runtime/*.h` des paquets postgresql, threading, async et
+la partie C de net-http). Un contrôle à la compilation du code Amalgame
+ne les voit pas, quel que soit son niveau de détail. Ils relèvent de la
+règle de la spec §1 bis.4 / §7.1 : le C existant et le code `@gc`
+allouent par `GC_MALLOC`, jamais en région ; ces sites ne sont exposés
+que par le prototype de la phase 2, qui redirigeait *tout* `GC_MALLOC`
+vers la région. Le traitement est donc « allocation GC » côté C, et
+l'analyse sert le jour où ces paquets sont réécrits en Amalgame `@amm`.
+
+| # | Site | Où | Traitement |
 |---|---|---|---|
-| 1 | `__amc_char_table` rempli au premier usage dans une requête | runtime C : hors contrôle ; allocation GC forcée (déjà faite dans le prototype), à intégrer au runtime en phase 4 (`persist` dans le C) | à faire (runtime) |
-| 2 | connexion PostgreSQL ouverte paresseusement dans `Acquire`, gardée par le pool | en `@amm` : `pool.idle.Add(conn)` avec `pool` de niveau inférieur → AMM003 ; correction `persist(Open(...))` | règle en place pour `region {}` ; modèle `.request` à faire |
-| 3 | `AmalgameH1Conn` pointe vers les chaînes de la requête jusqu'à `ResetForReuse` | AMM003 « champ d'un objet qui peut survivre » ; la correction (fin de région après `ResetForReuse`) suppose `@lifetime(conn)` (phase 6) | à faire (phase 5/6) |
-| 4 | finaliseur enregistré sur un objet de requête (`MutexNew`) | décision proposée : un appel qui enregistre un finaliseur reçoit un argument « gardé » (AMM003) ; l'objet finalisable va au GC | à faire |
-| 5 | `last_error` de PostgreSQL rangé dans la connexion persistante | AMM003 (champ d'un objet plus ancien) | règle en place pour `region {}` |
-| 6 | `FiberSpawn` depuis un handler | AMM011 (le nom `FiberSpawn` est reconnu) | règle en place pour `region {}` |
+| 1 | `__amc_char_table` rempli au premier usage dans une requête | runtime C d'amc | hors contrôle (C) ; en phase 4 le runtime n'alloue pas en région (`GC_MALLOC` inchangé) : rien à faire tant que seul le code `@amm` utilise `AMC_ALLOC` |
+| 2 | connexion PostgreSQL ouverte dans `Acquire`, gardée par le pool | C (`Amalgame_Database_PostgreSQL.h`) | idem (C → GC) ; l'équivalent Amalgame (`pool.Add(conn)` avec une connexion allouée dans la région) est refusé : AMM003 « the collection of 'pool' » (test `amm: add to outer list`) |
+| 3 | `AmalgameH1Conn` pointe vers les chaînes de la requête | net-http (C) | hors contrôle ; l'équivalent Amalgame (`conn.Path = req.Path` avec `conn` plus ancien) est refusé : AMM003 « a field of 'conn' » (test `amm: field of outer object`). Pour le cas « paramètre dans la région, `this` plus ancien », voir §4 (phase 6/7) |
+| 4 | finaliseur enregistré sur un objet de requête (`MutexNew`) | threading (C) | hors contrôle ; décision phase 3 : un appel inconnu qui reçoit une valeur de région est refusé (AMM003), ce qui couvre un enregistrement de finaliseur écrit en Amalgame ; un objet finalisable doit aller au GC (`persist`) |
+| 5 | `last_error` rangé dans la connexion persistante | postgresql (C) | hors contrôle ; équivalent Amalgame refusé : AMM003 (champ d'un objet plus ancien) |
+| 6 | `FiberSpawn` depuis un handler | async (C) / appel Amalgame | **contrôlé** : AMM011 sur tout appel `Spawn` / `FiberSpawn` / `Send` / `Post` / `Start` / `Go` recevant une valeur de région (test `amm: lambda to fiber`) |
 
-## 6. Faux positifs
+## 6. Mode rapport et faux positifs
 
-Mesuré : suite de tests complète (aucun programme existant n'utilise
-`region { }` en hébergé, donc 0 diagnostic nouveau ; voir la note de
-reprise pour les chiffres du dernier run). La mesure sur les paquets
-officiels demande le mode rapport, pas encore écrit : voir
-`amm-phase3-reprise.md`.
+`AMC_AMM_CHECK_REPORT=1 amc ...` analyse **toutes** les méthodes
+hébergées comme si leur corps s'exécutait dans une région de requête
+(`@amm`, région implicite de niveau 1 : allocations de la méthode au
+niveau 1, paramètres, `this` et statiques au niveau 0, `return` permis).
+Chaque diagnostic potentiel est écrit sur stderr
+(`amm-report: <fichier>:<ligne>: [routed|error] AMMxxx: ...`), suivi d'un
+total ; rien n'est ajouté aux erreurs, le build n'échoue pas. Sans la
+variable, rien de nouveau ne s'exécute ni ne s'affiche.
+
+- `[routed]` : la valeur vient d'allocations faites dans la méthode et ne
+  lit aucune valeur de région non redirigeable ; en `@amm` (phase 4)
+  l'inférence l'enverra au GC (§5 de la spec) : **pas une erreur**, un
+  gain perdu.
+- `[error]` : la valeur ne peut pas être redirigée ; ce serait une erreur
+  en `@amm`. C'est le compte de faux positifs potentiels.
+
+Résultats (2026-12-23, amc de la branche, `amc --check` fichier par
+fichier ; les façades stdlib et des paquets importés sont analysées
+avec) :
+
+| Corpus | Fichiers | `[error]` | `[routed]` |
+|---|---|---|---|
+| `tests/samples/*.am` (suite) | 125 | **0** | 294 (212 sites distincts : les façades stdlib, json en tête, sont comptées une fois par exemple qui les importe) |
+| paquets officiels (sources `.am`, hors tests / exemples) : web v0.43.1, net-http v0.34.2, tls v0.3.7, datetime v0.2.2, crypto v0.9.0, logging v0.3.0, random v0.1.0 | 40 | **0** | 549 (548 sites distincts) |
+
+Les autres paquets (postgresql, sqlite, async, threading, redis,
+compress) n'ont pas de source Amalgame hors tests : leur code est en C.
+
+Lecture : **zéro faux positif** au sens « programme correct refusé »
+(aucun `[error]`) dans le modèle de la phase 3. Les `[routed]` mesurent
+la précision : ce sont des allocations qu'une région de requête ne
+pourra pas garder (stockées dans un objet plus ancien, ou passées à un
+appel que le contrôle ne sait pas analyser : méthodes d'instance,
+méthodes statiques qui passent leur paramètre plus loin). Les plus
+fréquents viennent d'appels de méthodes d'instance et de fonctions
+utilitaires statiques ; les résumés inter-procéduraux et
+`@borrow` / `@stores` (phase 7) les réduiront.
+
+Dans un vrai `region { }` (pas en mode rapport), un `[routed]` devient
+une erreur : le développeur a demandé la région, le compilateur ne
+redirige pas en silence (décision phase 3 n° 4).
+
+Répartition des 843 `[routed]` (suite + paquets) par destination : appel
+non analysable ou qui garde l'argument 620 (74 %), champ d'un objet plus
+ancien 146, collection plus ancienne 76, constructeur inconnu 1.
