@@ -961,6 +961,7 @@ AmalgameList* Amalgame_Compiler_JsonValue_AsArray(Amalgame_Compiler_JsonValue* s
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonValue_Get(Amalgame_Compiler_JsonValue* self, code_string key);
 code_bool Amalgame_Compiler_JsonValue_Has(Amalgame_Compiler_JsonValue* self, code_string key);
 AmalgameList* Amalgame_Compiler_JsonValue_Keys(Amalgame_Compiler_JsonValue* self);
+AmalgameList* Amalgame_Compiler_JsonValue_Values(Amalgame_Compiler_JsonValue* self);
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonValue_At(Amalgame_Compiler_JsonValue* self, i64 i);
 i64 Amalgame_Compiler_JsonValue_Length(Amalgame_Compiler_JsonValue* self);
 void Amalgame_Compiler_JsonValue_SetNull(Amalgame_Compiler_JsonValue* self);
@@ -972,6 +973,7 @@ void Amalgame_Compiler_JsonValue_SetArray(Amalgame_Compiler_JsonValue* self, Ama
 void Amalgame_Compiler_JsonValue_SetObject(Amalgame_Compiler_JsonValue* self, AmalgameList* keys, AmalgameList* vals);
 void Amalgame_Compiler_JsonValue_AppendItem(Amalgame_Compiler_JsonValue* self, Amalgame_Compiler_JsonValue* v);
 void Amalgame_Compiler_JsonValue_AppendEntry(Amalgame_Compiler_JsonValue* self, code_string key, Amalgame_Compiler_JsonValue* v);
+i64 Amalgame_Compiler_JsonParser_MaxDepth();
 code_bool Amalgame_Compiler_JsonParser_HasFailed(Amalgame_Compiler_JsonParser* self);
 code_string Amalgame_Compiler_JsonParser_ErrorMsg(Amalgame_Compiler_JsonParser* self);
 i64 Amalgame_Compiler_JsonParser_ErrorLine(Amalgame_Compiler_JsonParser* self);
@@ -8384,7 +8386,7 @@ code_string Amalgame_Compiler_PackageRegistry_AmalgameTypeFromC(code_string cTyp
 
 code_string Amalgame_Compiler_PackageRegistry_AmcVersion() {
     #line 620 "./src/package_registry.am"
-    return "0.9.1";
+    return "0.9.2";
 }
 
 i64 Amalgame_Compiler_PackageRegistry_SupportedManifestSchema() {
@@ -26653,6 +26655,7 @@ AmalgameList* Amalgame_Compiler_JsonValue_AsArray(Amalgame_Compiler_JsonValue* s
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonValue_Get(Amalgame_Compiler_JsonValue* self, code_string key);
 code_bool Amalgame_Compiler_JsonValue_Has(Amalgame_Compiler_JsonValue* self, code_string key);
 AmalgameList* Amalgame_Compiler_JsonValue_Keys(Amalgame_Compiler_JsonValue* self);
+AmalgameList* Amalgame_Compiler_JsonValue_Values(Amalgame_Compiler_JsonValue* self);
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonValue_At(Amalgame_Compiler_JsonValue* self, i64 i);
 i64 Amalgame_Compiler_JsonValue_Length(Amalgame_Compiler_JsonValue* self);
 void Amalgame_Compiler_JsonValue_SetNull(Amalgame_Compiler_JsonValue* self);
@@ -26809,98 +26812,103 @@ AmalgameList* Amalgame_Compiler_JsonValue_Keys(Amalgame_Compiler_JsonValue* self
     return self->ObjKeys;
 }
 
+AmalgameList* Amalgame_Compiler_JsonValue_Values(Amalgame_Compiler_JsonValue* self) {
+    #line 128 "./src/stdlib/json.am"
+    return self->ObjVals;
+}
+
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonValue_At(Amalgame_Compiler_JsonValue* self, i64 i) {
-    #line 130 "./src/stdlib/json.am"
+    #line 135 "./src/stdlib/json.am"
     if (self->Kind != Amalgame_Compiler_JsonKind_Array) {
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 131 "./src/stdlib/json.am"
+    #line 136 "./src/stdlib/json.am"
     if (i < 0LL) {
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 132 "./src/stdlib/json.am"
+    #line 137 "./src/stdlib/json.am"
     if (i >= AmalgameList_count(self->Items)) {
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 133 "./src/stdlib/json.am"
+    #line 138 "./src/stdlib/json.am"
     return (Amalgame_Compiler_JsonValue*)AmalgameList_get(self->Items, i);
 }
 
 i64 Amalgame_Compiler_JsonValue_Length(Amalgame_Compiler_JsonValue* self) {
-    #line 137 "./src/stdlib/json.am"
+    #line 142 "./src/stdlib/json.am"
     if (self->Kind == Amalgame_Compiler_JsonKind_Array) {
         return AmalgameList_count(self->Items);
     }
-    #line 138 "./src/stdlib/json.am"
+    #line 143 "./src/stdlib/json.am"
     if (self->Kind == Amalgame_Compiler_JsonKind_Object) {
         return AmalgameList_count(self->ObjKeys);
     }
-    #line 139 "./src/stdlib/json.am"
+    #line 144 "./src/stdlib/json.am"
     if (self->Kind == Amalgame_Compiler_JsonKind_String) {
         return String_Length(self->S);
     }
-    #line 140 "./src/stdlib/json.am"
+    #line 145 "./src/stdlib/json.am"
     return 0LL;
 }
 
 void Amalgame_Compiler_JsonValue_SetNull(Amalgame_Compiler_JsonValue* self) {
-    #line 149 "./src/stdlib/json.am"
+    #line 154 "./src/stdlib/json.am"
     self->Kind = Amalgame_Compiler_JsonKind_Null;
 }
 
 void Amalgame_Compiler_JsonValue_SetBool(Amalgame_Compiler_JsonValue* self, code_bool b) {
-    #line 153 "./src/stdlib/json.am"
+    #line 158 "./src/stdlib/json.am"
     self->Kind = Amalgame_Compiler_JsonKind_Bool;
-    #line 154 "./src/stdlib/json.am"
+    #line 159 "./src/stdlib/json.am"
     self->B = b;
 }
 
 void Amalgame_Compiler_JsonValue_SetInt(Amalgame_Compiler_JsonValue* self, i64 n) {
-    #line 158 "./src/stdlib/json.am"
+    #line 163 "./src/stdlib/json.am"
     self->Kind = Amalgame_Compiler_JsonKind_Int;
-    #line 159 "./src/stdlib/json.am"
+    #line 164 "./src/stdlib/json.am"
     self->I = n;
 }
 
 void Amalgame_Compiler_JsonValue_SetFloat(Amalgame_Compiler_JsonValue* self, double f) {
-    #line 163 "./src/stdlib/json.am"
+    #line 168 "./src/stdlib/json.am"
     self->Kind = Amalgame_Compiler_JsonKind_Float;
-    #line 164 "./src/stdlib/json.am"
+    #line 169 "./src/stdlib/json.am"
     self->F = f;
 }
 
 void Amalgame_Compiler_JsonValue_SetString(Amalgame_Compiler_JsonValue* self, code_string s) {
-    #line 168 "./src/stdlib/json.am"
+    #line 173 "./src/stdlib/json.am"
     self->Kind = Amalgame_Compiler_JsonKind_String;
-    #line 169 "./src/stdlib/json.am"
+    #line 174 "./src/stdlib/json.am"
     self->S = s;
 }
 
 void Amalgame_Compiler_JsonValue_SetArray(Amalgame_Compiler_JsonValue* self, AmalgameList* xs) {
-    #line 173 "./src/stdlib/json.am"
+    #line 178 "./src/stdlib/json.am"
     self->Kind = Amalgame_Compiler_JsonKind_Array;
-    #line 174 "./src/stdlib/json.am"
+    #line 179 "./src/stdlib/json.am"
     self->Items = xs;
 }
 
 void Amalgame_Compiler_JsonValue_SetObject(Amalgame_Compiler_JsonValue* self, AmalgameList* keys, AmalgameList* vals) {
-    #line 178 "./src/stdlib/json.am"
+    #line 183 "./src/stdlib/json.am"
     self->Kind = Amalgame_Compiler_JsonKind_Object;
-    #line 179 "./src/stdlib/json.am"
+    #line 184 "./src/stdlib/json.am"
     self->ObjKeys = keys;
-    #line 180 "./src/stdlib/json.am"
+    #line 185 "./src/stdlib/json.am"
     self->ObjVals = vals;
 }
 
 void Amalgame_Compiler_JsonValue_AppendItem(Amalgame_Compiler_JsonValue* self, Amalgame_Compiler_JsonValue* v) {
-    #line 184 "./src/stdlib/json.am"
+    #line 189 "./src/stdlib/json.am"
     AmalgameList_add(self->Items, AMALGAME_BOX(v));
 }
 
 void Amalgame_Compiler_JsonValue_AppendEntry(Amalgame_Compiler_JsonValue* self, code_string key, Amalgame_Compiler_JsonValue* v) {
-    #line 188 "./src/stdlib/json.am"
+    #line 193 "./src/stdlib/json.am"
     AmalgameList_add(self->ObjKeys, AMALGAME_BOX(key));
-    #line 189 "./src/stdlib/json.am"
+    #line 194 "./src/stdlib/json.am"
     AmalgameList_add(self->ObjVals, AMALGAME_BOX(v));
 }
 
@@ -26913,11 +26921,11 @@ struct _Amalgame_Compiler_JsonError {
 
 Amalgame_Compiler_JsonError* Amalgame_Compiler_JsonError_new(code_string msg, i64 line, i64 col) {
     Amalgame_Compiler_JsonError* self = (Amalgame_Compiler_JsonError*) GC_MALLOC(sizeof(Amalgame_Compiler_JsonError));
-    #line 201 "./src/stdlib/json.am"
+    #line 206 "./src/stdlib/json.am"
     self->Message = msg;
-    #line 202 "./src/stdlib/json.am"
+    #line 207 "./src/stdlib/json.am"
     self->Line = line;
-    #line 203 "./src/stdlib/json.am"
+    #line 208 "./src/stdlib/json.am"
     self->Column = col;
     return self;
 }
@@ -26931,11 +26939,11 @@ struct _Amalgame_Compiler_JsonResult {
 
 Amalgame_Compiler_JsonResult* Amalgame_Compiler_JsonResult_new() {
     Amalgame_Compiler_JsonResult* self = (Amalgame_Compiler_JsonResult*) GC_MALLOC(sizeof(Amalgame_Compiler_JsonResult));
-    #line 215 "./src/stdlib/json.am"
+    #line 220 "./src/stdlib/json.am"
     self->Ok = 1;
-    #line 216 "./src/stdlib/json.am"
+    #line 221 "./src/stdlib/json.am"
     self->Value = Amalgame_Compiler_JsonValue_new();
-    #line 217 "./src/stdlib/json.am"
+    #line 222 "./src/stdlib/json.am"
     self->Error = Amalgame_Compiler_JsonError_new("", 0LL, 0LL);
     return self;
 }
@@ -26950,8 +26958,10 @@ struct _Amalgame_Compiler_JsonParser {
     code_string ErrMsg;
     i64 ErrLine;
     i64 ErrCol;
+    i64 Depth;
 };
 
+i64 Amalgame_Compiler_JsonParser_MaxDepth();
 code_bool Amalgame_Compiler_JsonParser_HasFailed(Amalgame_Compiler_JsonParser* self);
 code_string Amalgame_Compiler_JsonParser_ErrorMsg(Amalgame_Compiler_JsonParser* self);
 i64 Amalgame_Compiler_JsonParser_ErrorLine(Amalgame_Compiler_JsonParser* self);
@@ -26979,705 +26989,728 @@ static Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonParser_ParseNull(Amalg
 
 Amalgame_Compiler_JsonParser* Amalgame_Compiler_JsonParser_new(code_string source) {
     Amalgame_Compiler_JsonParser* self = (Amalgame_Compiler_JsonParser*) GC_MALLOC(sizeof(Amalgame_Compiler_JsonParser));
-    #line 245 "./src/stdlib/json.am"
+    #line 254 "./src/stdlib/json.am"
     self->Source = source;
-    #line 246 "./src/stdlib/json.am"
+    #line 255 "./src/stdlib/json.am"
     self->SourceLen = String_Length(source);
-    #line 247 "./src/stdlib/json.am"
+    #line 256 "./src/stdlib/json.am"
     self->Pos = 0LL;
-    #line 248 "./src/stdlib/json.am"
+    #line 257 "./src/stdlib/json.am"
     self->Line = 1LL;
-    #line 249 "./src/stdlib/json.am"
+    #line 258 "./src/stdlib/json.am"
     self->Column = 1LL;
-    #line 250 "./src/stdlib/json.am"
+    #line 259 "./src/stdlib/json.am"
     self->Failed = 0;
-    #line 251 "./src/stdlib/json.am"
+    #line 260 "./src/stdlib/json.am"
     self->ErrMsg = "";
-    #line 252 "./src/stdlib/json.am"
+    #line 261 "./src/stdlib/json.am"
     self->ErrLine = 0LL;
-    #line 253 "./src/stdlib/json.am"
+    #line 262 "./src/stdlib/json.am"
     self->ErrCol = 0LL;
+    #line 263 "./src/stdlib/json.am"
+    self->Depth = 0LL;
     return self;
 }
 
+i64 Amalgame_Compiler_JsonParser_MaxDepth() {
+    #line 267 "./src/stdlib/json.am"
+    return 512LL;
+}
+
 code_bool Amalgame_Compiler_JsonParser_HasFailed(Amalgame_Compiler_JsonParser* self) {
-    #line 256 "./src/stdlib/json.am"
+    #line 269 "./src/stdlib/json.am"
     return self->Failed;
 }
 
 code_string Amalgame_Compiler_JsonParser_ErrorMsg(Amalgame_Compiler_JsonParser* self) {
-    #line 257 "./src/stdlib/json.am"
+    #line 270 "./src/stdlib/json.am"
     return self->ErrMsg;
 }
 
 i64 Amalgame_Compiler_JsonParser_ErrorLine(Amalgame_Compiler_JsonParser* self) {
-    #line 258 "./src/stdlib/json.am"
+    #line 271 "./src/stdlib/json.am"
     return self->ErrLine;
 }
 
 i64 Amalgame_Compiler_JsonParser_ErrorCol(Amalgame_Compiler_JsonParser* self) {
-    #line 259 "./src/stdlib/json.am"
+    #line 272 "./src/stdlib/json.am"
     return self->ErrCol;
 }
 
 static void Amalgame_Compiler_JsonParser_Fail(Amalgame_Compiler_JsonParser* self, code_string msg) {
-    #line 262 "./src/stdlib/json.am"
+    #line 275 "./src/stdlib/json.am"
     if (self->Failed) {
         return;
     }
-    #line 263 "./src/stdlib/json.am"
+    #line 276 "./src/stdlib/json.am"
     self->Failed = 1;
-    #line 264 "./src/stdlib/json.am"
+    #line 277 "./src/stdlib/json.am"
     self->ErrMsg = msg;
-    #line 265 "./src/stdlib/json.am"
+    #line 278 "./src/stdlib/json.am"
     self->ErrLine = self->Line;
-    #line 266 "./src/stdlib/json.am"
+    #line 279 "./src/stdlib/json.am"
     self->ErrCol = self->Column;
 }
 
 static code_bool Amalgame_Compiler_JsonParser_AtEnd(Amalgame_Compiler_JsonParser* self) {
-    #line 270 "./src/stdlib/json.am"
+    #line 283 "./src/stdlib/json.am"
     return self->Pos >= self->SourceLen;
 }
 
 static code_string Amalgame_Compiler_JsonParser_Peek(Amalgame_Compiler_JsonParser* self) {
-    #line 274 "./src/stdlib/json.am"
+    #line 287 "./src/stdlib/json.am"
     if (Amalgame_Compiler_JsonParser_AtEnd(self)) {
         return "";
     }
-    #line 275 "./src/stdlib/json.am"
+    #line 288 "./src/stdlib/json.am"
     return String_CharAtUnchecked(self->Source, self->Pos);
 }
 
 static code_string Amalgame_Compiler_JsonParser_PeekAt(Amalgame_Compiler_JsonParser* self, i64 offset) {
-    #line 279 "./src/stdlib/json.am"
+    #line 292 "./src/stdlib/json.am"
     i64 idx = self->Pos + offset;
-    #line 280 "./src/stdlib/json.am"
+    #line 293 "./src/stdlib/json.am"
     if (idx < 0LL) {
         return "";
     }
-    #line 281 "./src/stdlib/json.am"
+    #line 294 "./src/stdlib/json.am"
     if (idx >= self->SourceLen) {
         return "";
     }
-    #line 282 "./src/stdlib/json.am"
+    #line 295 "./src/stdlib/json.am"
     return String_CharAtUnchecked(self->Source, idx);
 }
 
 static code_string Amalgame_Compiler_JsonParser_Advance(Amalgame_Compiler_JsonParser* self) {
-    #line 286 "./src/stdlib/json.am"
+    #line 299 "./src/stdlib/json.am"
     if (Amalgame_Compiler_JsonParser_AtEnd(self)) {
         return "";
     }
-    #line 287 "./src/stdlib/json.am"
+    #line 300 "./src/stdlib/json.am"
     code_string ch = String_CharAtUnchecked(self->Source, self->Pos);
-    #line 288 "./src/stdlib/json.am"
+    #line 301 "./src/stdlib/json.am"
     self->Pos = (self->Pos + 1LL);
-    #line 289 "./src/stdlib/json.am"
+    #line 302 "./src/stdlib/json.am"
     if (code_string_equals(ch, "\n")) {
-        #line 290 "./src/stdlib/json.am"
+        #line 303 "./src/stdlib/json.am"
         self->Line = (self->Line + 1LL);
-        #line 291 "./src/stdlib/json.am"
+        #line 304 "./src/stdlib/json.am"
         self->Column = 1LL;
     } else {
-        #line 293 "./src/stdlib/json.am"
+        #line 306 "./src/stdlib/json.am"
         self->Column = (self->Column + 1LL);
     }
-    #line 295 "./src/stdlib/json.am"
+    #line 308 "./src/stdlib/json.am"
     return ch;
 }
 
 static void Amalgame_Compiler_JsonParser_SkipWs(Amalgame_Compiler_JsonParser* self) {
-    #line 299 "./src/stdlib/json.am"
+    #line 312 "./src/stdlib/json.am"
     while (!Amalgame_Compiler_JsonParser_AtEnd(self)) {
-        #line 300 "./src/stdlib/json.am"
+        #line 313 "./src/stdlib/json.am"
         code_string c = Amalgame_Compiler_JsonParser_Peek(self);
-        #line 301 "./src/stdlib/json.am"
+        #line 314 "./src/stdlib/json.am"
         if ((((code_string_equals(c, " ")) || (code_string_equals(c, "\t"))) || (code_string_equals(c, "\n"))) || (code_string_equals(c, "\r"))) {
-            #line 302 "./src/stdlib/json.am"
+            #line 315 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Advance(self);
         } else {
-            #line 303 "./src/stdlib/json.am"
+            #line 316 "./src/stdlib/json.am"
             return;
         }
     }
 }
 
 static code_bool Amalgame_Compiler_JsonParser_MatchLit(Amalgame_Compiler_JsonParser* self, code_string lit) {
-    #line 309 "./src/stdlib/json.am"
+    #line 322 "./src/stdlib/json.am"
     i64 n = String_Length(lit);
-    #line 310 "./src/stdlib/json.am"
+    #line 323 "./src/stdlib/json.am"
     if ((self->Pos + n) > self->SourceLen) {
         return 0;
     }
-    #line 311 "./src/stdlib/json.am"
+    #line 324 "./src/stdlib/json.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 312 "./src/stdlib/json.am"
+        #line 325 "./src/stdlib/json.am"
         code_string want = String_CharAt1(lit, i);
-        #line 313 "./src/stdlib/json.am"
+        #line 326 "./src/stdlib/json.am"
         code_string got = String_CharAtUnchecked(self->Source, self->Pos + i);
-        #line 314 "./src/stdlib/json.am"
+        #line 327 "./src/stdlib/json.am"
         if (!code_string_equals(want, got)) {
             return 0;
         }
     }
-    #line 316 "./src/stdlib/json.am"
+    #line 329 "./src/stdlib/json.am"
     for (i64 j = 0LL; j < n; j++) {
-        #line 317 "./src/stdlib/json.am"
+        #line 330 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_Advance(self);
     }
-    #line 319 "./src/stdlib/json.am"
+    #line 332 "./src/stdlib/json.am"
     return 1;
 }
 
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonParser_ParseTopLevel(Amalgame_Compiler_JsonParser* self) {
-    #line 327 "./src/stdlib/json.am"
+    #line 340 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_SkipWs(self);
-    #line 328 "./src/stdlib/json.am"
+    #line 341 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonParser_ParseValue(self);
-    #line 329 "./src/stdlib/json.am"
+    #line 342 "./src/stdlib/json.am"
     if (self->Failed) {
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 330 "./src/stdlib/json.am"
+    #line 343 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_SkipWs(self);
-    #line 331 "./src/stdlib/json.am"
+    #line 344 "./src/stdlib/json.am"
     if (!Amalgame_Compiler_JsonParser_AtEnd(self)) {
-        #line 332 "./src/stdlib/json.am"
+        #line 345 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_Fail(self, "trailing characters after JSON value");
-        #line 333 "./src/stdlib/json.am"
+        #line 346 "./src/stdlib/json.am"
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 335 "./src/stdlib/json.am"
+    #line 348 "./src/stdlib/json.am"
     return v;
 }
 
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonParser_ParseValue(Amalgame_Compiler_JsonParser* self) {
-    #line 339 "./src/stdlib/json.am"
+    #line 352 "./src/stdlib/json.am"
     if (self->Failed) {
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 340 "./src/stdlib/json.am"
+    #line 353 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_SkipWs(self);
-    #line 341 "./src/stdlib/json.am"
+    #line 354 "./src/stdlib/json.am"
     if (Amalgame_Compiler_JsonParser_AtEnd(self)) {
-        #line 342 "./src/stdlib/json.am"
+        #line 355 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_Fail(self, "unexpected end of input");
-        #line 343 "./src/stdlib/json.am"
+        #line 356 "./src/stdlib/json.am"
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 345 "./src/stdlib/json.am"
+    #line 358 "./src/stdlib/json.am"
     code_string c = Amalgame_Compiler_JsonParser_Peek(self);
-    #line 346 "./src/stdlib/json.am"
-    if (code_string_equals(c, "{")) {
-        return Amalgame_Compiler_JsonParser_ParseObject(self);
+    #line 359 "./src/stdlib/json.am"
+    if ((code_string_equals(c, "{")) || (code_string_equals(c, "["))) {
+        #line 360 "./src/stdlib/json.am"
+        if (self->Depth >= Amalgame_Compiler_JsonParser_MaxDepth()) {
+            #line 361 "./src/stdlib/json.am"
+            Amalgame_Compiler_JsonParser_Fail(self, code_string_concat((code_string_concat("nesting deeper than ", String_FromInt(Amalgame_Compiler_JsonParser_MaxDepth()))), " levels"));
+            #line 362 "./src/stdlib/json.am"
+            return Amalgame_Compiler_JsonValue_new();
+        }
+        #line 364 "./src/stdlib/json.am"
+        self->Depth = (self->Depth + 1LL);
+        #line 365 "./src/stdlib/json.am"
+        Amalgame_Compiler_JsonValue* nested = Amalgame_Compiler_JsonValue_new();
+        #line 366 "./src/stdlib/json.am"
+        if (code_string_equals(c, "{")) {
+            nested = Amalgame_Compiler_JsonParser_ParseObject(self);
+        } else {
+            nested = Amalgame_Compiler_JsonParser_ParseArray(self);
+        }
+        #line 367 "./src/stdlib/json.am"
+        self->Depth = (self->Depth - 1LL);
+        #line 368 "./src/stdlib/json.am"
+        return nested;
     }
-    #line 347 "./src/stdlib/json.am"
-    if (code_string_equals(c, "[")) {
-        return Amalgame_Compiler_JsonParser_ParseArray(self);
-    }
-    #line 348 "./src/stdlib/json.am"
+    #line 370 "./src/stdlib/json.am"
     if (code_string_equals(c, "\"")) {
         return Amalgame_Compiler_JsonParser_ParseString(self);
     }
-    #line 349 "./src/stdlib/json.am"
+    #line 371 "./src/stdlib/json.am"
     if ((code_string_equals(c, "t")) || (code_string_equals(c, "f"))) {
         return Amalgame_Compiler_JsonParser_ParseBool(self);
     }
-    #line 350 "./src/stdlib/json.am"
+    #line 372 "./src/stdlib/json.am"
     if (code_string_equals(c, "n")) {
         return Amalgame_Compiler_JsonParser_ParseNull(self);
     }
-    #line 351 "./src/stdlib/json.am"
+    #line 373 "./src/stdlib/json.am"
     if ((code_string_equals(c, "-")) || Amalgame_Compiler_JsonParser_IsDigit(c)) {
         return Amalgame_Compiler_JsonParser_ParseNumber(self);
     }
-    #line 352 "./src/stdlib/json.am"
+    #line 374 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_Fail(self, code_string_concat((code_string_concat("unexpected character '", c)), "'"));
-    #line 353 "./src/stdlib/json.am"
+    #line 375 "./src/stdlib/json.am"
     return Amalgame_Compiler_JsonValue_new();
 }
 
 static code_bool Amalgame_Compiler_JsonParser_IsDigit(code_string c) {
-    #line 362 "./src/stdlib/json.am"
+    #line 384 "./src/stdlib/json.am"
     if (String_Length(c) == 0LL) {
         return 0;
     }
-    #line 363 "./src/stdlib/json.am"
+    #line 385 "./src/stdlib/json.am"
     return String_IndexOf("0123456789", c) >= 0LL;
 }
 
 static Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonParser_ParseObject(Amalgame_Compiler_JsonParser* self) {
-    #line 367 "./src/stdlib/json.am"
+    #line 389 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_Advance(self);
-    #line 368 "./src/stdlib/json.am"
+    #line 390 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* out = Amalgame_Compiler_JsonValue_new();
-    #line 369 "./src/stdlib/json.am"
+    #line 391 "./src/stdlib/json.am"
     AmalgameList* keys = AmalgameList_new();
-    #line 370 "./src/stdlib/json.am"
+    #line 392 "./src/stdlib/json.am"
     AmalgameList* vals = AmalgameList_new();
-    #line 371 "./src/stdlib/json.am"
+    #line 393 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue_SetObject(out, keys, vals);
-    #line 372 "./src/stdlib/json.am"
+    #line 394 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_SkipWs(self);
-    #line 373 "./src/stdlib/json.am"
+    #line 395 "./src/stdlib/json.am"
     if (code_string_equals(Amalgame_Compiler_JsonParser_Peek(self), "}")) {
         Amalgame_Compiler_JsonParser_Advance(self);
         return out;
     }
-    #line 374 "./src/stdlib/json.am"
+    #line 396 "./src/stdlib/json.am"
     while (1) {
-        #line 375 "./src/stdlib/json.am"
+        #line 397 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_SkipWs(self);
-        #line 376 "./src/stdlib/json.am"
+        #line 398 "./src/stdlib/json.am"
         if (!code_string_equals(Amalgame_Compiler_JsonParser_Peek(self), "\"")) {
-            #line 377 "./src/stdlib/json.am"
+            #line 399 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Fail(self, "expected string key in object");
-            #line 378 "./src/stdlib/json.am"
+            #line 400 "./src/stdlib/json.am"
             return Amalgame_Compiler_JsonValue_new();
         }
-        #line 380 "./src/stdlib/json.am"
+        #line 402 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue* keyVal = Amalgame_Compiler_JsonParser_ParseString(self);
-        #line 381 "./src/stdlib/json.am"
+        #line 403 "./src/stdlib/json.am"
         if (self->Failed) {
             return Amalgame_Compiler_JsonValue_new();
         }
-        #line 382 "./src/stdlib/json.am"
+        #line 404 "./src/stdlib/json.am"
         code_string key = Amalgame_Compiler_JsonValue_AsString(keyVal);
-        #line 383 "./src/stdlib/json.am"
+        #line 405 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_SkipWs(self);
-        #line 384 "./src/stdlib/json.am"
+        #line 406 "./src/stdlib/json.am"
         if (!code_string_equals(Amalgame_Compiler_JsonParser_Peek(self), ":")) {
-            #line 385 "./src/stdlib/json.am"
+            #line 407 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Fail(self, "expected ':' after object key");
-            #line 386 "./src/stdlib/json.am"
+            #line 408 "./src/stdlib/json.am"
             return Amalgame_Compiler_JsonValue_new();
         }
-        #line 388 "./src/stdlib/json.am"
+        #line 410 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_Advance(self);
-        #line 389 "./src/stdlib/json.am"
+        #line 411 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonParser_ParseValue(self);
-        #line 390 "./src/stdlib/json.am"
+        #line 412 "./src/stdlib/json.am"
         if (self->Failed) {
             return Amalgame_Compiler_JsonValue_new();
         }
-        #line 391 "./src/stdlib/json.am"
+        #line 413 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue_AppendEntry(out, key, v);
-        #line 392 "./src/stdlib/json.am"
+        #line 414 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_SkipWs(self);
-        #line 393 "./src/stdlib/json.am"
+        #line 415 "./src/stdlib/json.am"
         code_string nx = Amalgame_Compiler_JsonParser_Peek(self);
-        #line 394 "./src/stdlib/json.am"
+        #line 416 "./src/stdlib/json.am"
         if (code_string_equals(nx, ",")) {
             Amalgame_Compiler_JsonParser_Advance(self);
             continue;
         }
-        #line 395 "./src/stdlib/json.am"
+        #line 417 "./src/stdlib/json.am"
         if (code_string_equals(nx, "}")) {
             Amalgame_Compiler_JsonParser_Advance(self);
             return out;
         }
-        #line 396 "./src/stdlib/json.am"
+        #line 418 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_Fail(self, "expected ',' or '}' in object");
-        #line 397 "./src/stdlib/json.am"
+        #line 419 "./src/stdlib/json.am"
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 399 "./src/stdlib/json.am"
+    #line 421 "./src/stdlib/json.am"
     return out;
 }
 
 static Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonParser_ParseArray(Amalgame_Compiler_JsonParser* self) {
-    #line 403 "./src/stdlib/json.am"
+    #line 425 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_Advance(self);
-    #line 404 "./src/stdlib/json.am"
+    #line 426 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* out = Amalgame_Compiler_JsonValue_new();
-    #line 405 "./src/stdlib/json.am"
+    #line 427 "./src/stdlib/json.am"
     AmalgameList* xs = AmalgameList_new();
-    #line 406 "./src/stdlib/json.am"
+    #line 428 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue_SetArray(out, xs);
-    #line 407 "./src/stdlib/json.am"
+    #line 429 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_SkipWs(self);
-    #line 408 "./src/stdlib/json.am"
+    #line 430 "./src/stdlib/json.am"
     if (code_string_equals(Amalgame_Compiler_JsonParser_Peek(self), "]")) {
         Amalgame_Compiler_JsonParser_Advance(self);
         return out;
     }
-    #line 409 "./src/stdlib/json.am"
+    #line 431 "./src/stdlib/json.am"
     while (1) {
-        #line 410 "./src/stdlib/json.am"
+        #line 432 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonParser_ParseValue(self);
-        #line 411 "./src/stdlib/json.am"
+        #line 433 "./src/stdlib/json.am"
         if (self->Failed) {
             return Amalgame_Compiler_JsonValue_new();
         }
-        #line 412 "./src/stdlib/json.am"
+        #line 434 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue_AppendItem(out, v);
-        #line 413 "./src/stdlib/json.am"
+        #line 435 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_SkipWs(self);
-        #line 414 "./src/stdlib/json.am"
+        #line 436 "./src/stdlib/json.am"
         code_string nx = Amalgame_Compiler_JsonParser_Peek(self);
-        #line 415 "./src/stdlib/json.am"
+        #line 437 "./src/stdlib/json.am"
         if (code_string_equals(nx, ",")) {
             Amalgame_Compiler_JsonParser_Advance(self);
             continue;
         }
-        #line 416 "./src/stdlib/json.am"
+        #line 438 "./src/stdlib/json.am"
         if (code_string_equals(nx, "]")) {
             Amalgame_Compiler_JsonParser_Advance(self);
             return out;
         }
-        #line 417 "./src/stdlib/json.am"
+        #line 439 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_Fail(self, "expected ',' or ']' in array");
-        #line 418 "./src/stdlib/json.am"
+        #line 440 "./src/stdlib/json.am"
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 420 "./src/stdlib/json.am"
+    #line 442 "./src/stdlib/json.am"
     return out;
 }
 
 static Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonParser_ParseString(Amalgame_Compiler_JsonParser* self) {
-    #line 424 "./src/stdlib/json.am"
+    #line 446 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_Advance(self);
-    #line 425 "./src/stdlib/json.am"
-    code_string out = "";
-    #line 426 "./src/stdlib/json.am"
+    #line 450 "./src/stdlib/json.am"
+    AmalgameList* out = AmalgameList_new();
+    #line 451 "./src/stdlib/json.am"
     while (!Amalgame_Compiler_JsonParser_AtEnd(self)) {
-        #line 427 "./src/stdlib/json.am"
+        #line 452 "./src/stdlib/json.am"
         code_string c = Amalgame_Compiler_JsonParser_Peek(self);
-        #line 428 "./src/stdlib/json.am"
+        #line 453 "./src/stdlib/json.am"
         if (code_string_equals(c, "\"")) {
-            #line 429 "./src/stdlib/json.am"
+            #line 454 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Advance(self);
-            #line 430 "./src/stdlib/json.am"
+            #line 455 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonValue_new();
-            #line 431 "./src/stdlib/json.am"
-            Amalgame_Compiler_JsonValue_SetString(v, out);
-            #line 432 "./src/stdlib/json.am"
+            #line 456 "./src/stdlib/json.am"
+            Amalgame_Compiler_JsonValue_SetString(v, String_Join(out, ""));
+            #line 457 "./src/stdlib/json.am"
             return v;
         }
-        #line 434 "./src/stdlib/json.am"
+        #line 459 "./src/stdlib/json.am"
         if (code_string_equals(c, "\\")) {
-            #line 435 "./src/stdlib/json.am"
+            #line 460 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Advance(self);
-            #line 436 "./src/stdlib/json.am"
+            #line 461 "./src/stdlib/json.am"
             if (Amalgame_Compiler_JsonParser_AtEnd(self)) {
-                #line 437 "./src/stdlib/json.am"
+                #line 462 "./src/stdlib/json.am"
                 Amalgame_Compiler_JsonParser_Fail(self, "unterminated escape in string");
-                #line 438 "./src/stdlib/json.am"
+                #line 463 "./src/stdlib/json.am"
                 return Amalgame_Compiler_JsonValue_new();
             }
-            #line 440 "./src/stdlib/json.am"
+            #line 465 "./src/stdlib/json.am"
             code_string esc = Amalgame_Compiler_JsonParser_Advance(self);
-            #line 441 "./src/stdlib/json.am"
+            #line 466 "./src/stdlib/json.am"
             if (code_string_equals(esc, "\"")) {
-                out = (code_string_concat(out, "\""));
+                AmalgameList_add(out, AMALGAME_BOX("\""));
             } else if (code_string_equals(esc, "\\")) {
-                #line 442 "./src/stdlib/json.am"
-                out = (code_string_concat(out, "\\"));
+                #line 467 "./src/stdlib/json.am"
+                AmalgameList_add(out, AMALGAME_BOX("\\"));
             } else if (code_string_equals(esc, "/")) {
-                #line 443 "./src/stdlib/json.am"
-                out = (code_string_concat(out, "/"));
+                #line 468 "./src/stdlib/json.am"
+                AmalgameList_add(out, AMALGAME_BOX("/"));
             } else if (code_string_equals(esc, "b")) {
-                #line 444 "./src/stdlib/json.am"
-                out = (code_string_concat(out, Amalgame_Compiler_JsonParser_Bs()));
+                #line 469 "./src/stdlib/json.am"
+                AmalgameList_add(out, AMALGAME_BOX(Amalgame_Compiler_JsonParser_Bs()));
             } else if (code_string_equals(esc, "f")) {
-                #line 445 "./src/stdlib/json.am"
-                out = (code_string_concat(out, Amalgame_Compiler_JsonParser_Ff()));
+                #line 470 "./src/stdlib/json.am"
+                AmalgameList_add(out, AMALGAME_BOX(Amalgame_Compiler_JsonParser_Ff()));
             } else if (code_string_equals(esc, "n")) {
-                #line 446 "./src/stdlib/json.am"
-                out = (code_string_concat(out, "\n"));
+                #line 471 "./src/stdlib/json.am"
+                AmalgameList_add(out, AMALGAME_BOX("\n"));
             } else if (code_string_equals(esc, "r")) {
-                #line 447 "./src/stdlib/json.am"
-                out = (code_string_concat(out, "\r"));
+                #line 472 "./src/stdlib/json.am"
+                AmalgameList_add(out, AMALGAME_BOX("\r"));
             } else if (code_string_equals(esc, "t")) {
-                #line 448 "./src/stdlib/json.am"
-                out = (code_string_concat(out, "\t"));
+                #line 473 "./src/stdlib/json.am"
+                AmalgameList_add(out, AMALGAME_BOX("\t"));
             } else if (code_string_equals(esc, "u")) {
-                #line 450 "./src/stdlib/json.am"
+                #line 475 "./src/stdlib/json.am"
                 i64 cp = Amalgame_Compiler_JsonParser_ParseHex4(self);
-                #line 451 "./src/stdlib/json.am"
+                #line 476 "./src/stdlib/json.am"
                 if (self->Failed) {
                     return Amalgame_Compiler_JsonValue_new();
                 }
-                #line 456 "./src/stdlib/json.am"
+                #line 481 "./src/stdlib/json.am"
                 if ((cp >= 55296LL) && (cp <= 56319LL)) {
-                    #line 457 "./src/stdlib/json.am"
+                    #line 482 "./src/stdlib/json.am"
                     if ((code_string_equals(Amalgame_Compiler_JsonParser_Peek(self), "\\")) && (code_string_equals(Amalgame_Compiler_JsonParser_PeekAt(self, 1LL), "u"))) {
-                        #line 458 "./src/stdlib/json.am"
+                        #line 483 "./src/stdlib/json.am"
                         Amalgame_Compiler_JsonParser_Advance(self);
-                        #line 459 "./src/stdlib/json.am"
+                        #line 484 "./src/stdlib/json.am"
                         Amalgame_Compiler_JsonParser_Advance(self);
-                        #line 460 "./src/stdlib/json.am"
+                        #line 485 "./src/stdlib/json.am"
                         i64 lo = Amalgame_Compiler_JsonParser_ParseHex4(self);
-                        #line 461 "./src/stdlib/json.am"
+                        #line 486 "./src/stdlib/json.am"
                         if (self->Failed) {
                             return Amalgame_Compiler_JsonValue_new();
                         }
-                        #line 462 "./src/stdlib/json.am"
+                        #line 487 "./src/stdlib/json.am"
                         if ((lo >= 56320LL) && (lo <= 57343LL)) {
-                            #line 463 "./src/stdlib/json.am"
+                            #line 488 "./src/stdlib/json.am"
                             i64 combined = (65536LL + ((cp - 55296LL) * 1024LL)) + (lo - 56320LL);
-                            #line 464 "./src/stdlib/json.am"
-                            out = (code_string_concat(out, String_FromCodepoint(combined)));
+                            #line 489 "./src/stdlib/json.am"
+                            AmalgameList_add(out, AMALGAME_BOX(String_FromCodepoint(combined)));
                         } else {
-                            #line 470 "./src/stdlib/json.am"
-                            out = (code_string_concat(out, String_FromCodepoint(cp)));
-                            #line 471 "./src/stdlib/json.am"
-                            out = (code_string_concat(out, String_FromCodepoint(lo)));
+                            #line 495 "./src/stdlib/json.am"
+                            AmalgameList_add(out, AMALGAME_BOX(String_FromCodepoint(cp)));
+                            #line 496 "./src/stdlib/json.am"
+                            AmalgameList_add(out, AMALGAME_BOX(String_FromCodepoint(lo)));
                         }
                     } else {
-                        #line 474 "./src/stdlib/json.am"
-                        out = (code_string_concat(out, String_FromCodepoint(cp)));
+                        #line 499 "./src/stdlib/json.am"
+                        AmalgameList_add(out, AMALGAME_BOX(String_FromCodepoint(cp)));
                     }
                 } else {
-                    #line 477 "./src/stdlib/json.am"
-                    out = (code_string_concat(out, String_FromCodepoint(cp)));
+                    #line 502 "./src/stdlib/json.am"
+                    AmalgameList_add(out, AMALGAME_BOX(String_FromCodepoint(cp)));
                 }
             } else {
-                #line 481 "./src/stdlib/json.am"
+                #line 506 "./src/stdlib/json.am"
                 Amalgame_Compiler_JsonParser_Fail(self, code_string_concat((code_string_concat("invalid escape '\\", esc)), "'"));
-                #line 482 "./src/stdlib/json.am"
+                #line 507 "./src/stdlib/json.am"
                 return Amalgame_Compiler_JsonValue_new();
             }
         } else if (code_string_equals(c, "\n")) {
-            #line 485 "./src/stdlib/json.am"
+            #line 510 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Fail(self, "unescaped newline in string");
-            #line 486 "./src/stdlib/json.am"
+            #line 511 "./src/stdlib/json.am"
             return Amalgame_Compiler_JsonValue_new();
         } else {
-            #line 488 "./src/stdlib/json.am"
-            out = (code_string_concat(out, Amalgame_Compiler_JsonParser_Advance(self)));
+            #line 513 "./src/stdlib/json.am"
+            AmalgameList_add(out, AMALGAME_BOX(Amalgame_Compiler_JsonParser_Advance(self)));
         }
     }
-    #line 491 "./src/stdlib/json.am"
+    #line 516 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_Fail(self, "unterminated string");
-    #line 492 "./src/stdlib/json.am"
+    #line 517 "./src/stdlib/json.am"
     return Amalgame_Compiler_JsonValue_new();
 }
 
 static i64 Amalgame_Compiler_JsonParser_ParseHex4(Amalgame_Compiler_JsonParser* self) {
-    #line 496 "./src/stdlib/json.am"
+    #line 521 "./src/stdlib/json.am"
     i64 n = 0LL;
-    #line 497 "./src/stdlib/json.am"
+    #line 522 "./src/stdlib/json.am"
     for (i64 i = 0LL; i < 4LL; i++) {
-        #line 498 "./src/stdlib/json.am"
+        #line 523 "./src/stdlib/json.am"
         if (Amalgame_Compiler_JsonParser_AtEnd(self)) {
-            #line 499 "./src/stdlib/json.am"
+            #line 524 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Fail(self, "incomplete \\u escape");
-            #line 500 "./src/stdlib/json.am"
+            #line 525 "./src/stdlib/json.am"
             return 0LL;
         }
-        #line 502 "./src/stdlib/json.am"
+        #line 527 "./src/stdlib/json.am"
         code_string ch = Amalgame_Compiler_JsonParser_Advance(self);
-        #line 503 "./src/stdlib/json.am"
+        #line 528 "./src/stdlib/json.am"
         i64 d = Amalgame_Compiler_JsonParser_HexDigit(ch);
-        #line 504 "./src/stdlib/json.am"
+        #line 529 "./src/stdlib/json.am"
         if (d < 0LL) {
-            #line 505 "./src/stdlib/json.am"
+            #line 530 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Fail(self, code_string_concat((code_string_concat("invalid hex digit '", ch)), "' in \\u escape"));
-            #line 506 "./src/stdlib/json.am"
+            #line 531 "./src/stdlib/json.am"
             return 0LL;
         }
-        #line 508 "./src/stdlib/json.am"
+        #line 533 "./src/stdlib/json.am"
         n = ((n * 16LL) + d);
     }
-    #line 510 "./src/stdlib/json.am"
+    #line 535 "./src/stdlib/json.am"
     return n;
 }
 
 static i64 Amalgame_Compiler_JsonParser_HexDigit(code_string c) {
-    #line 514 "./src/stdlib/json.am"
+    #line 539 "./src/stdlib/json.am"
     if (Amalgame_Compiler_JsonParser_IsDigit(c)) {
         return String_ToInt(c);
     }
-    #line 515 "./src/stdlib/json.am"
+    #line 540 "./src/stdlib/json.am"
     if ((code_string_equals(c, "a")) || (code_string_equals(c, "A"))) {
         return 10LL;
     }
-    #line 516 "./src/stdlib/json.am"
+    #line 541 "./src/stdlib/json.am"
     if ((code_string_equals(c, "b")) || (code_string_equals(c, "B"))) {
         return 11LL;
     }
-    #line 517 "./src/stdlib/json.am"
+    #line 542 "./src/stdlib/json.am"
     if ((code_string_equals(c, "c")) || (code_string_equals(c, "C"))) {
         return 12LL;
     }
-    #line 518 "./src/stdlib/json.am"
+    #line 543 "./src/stdlib/json.am"
     if ((code_string_equals(c, "d")) || (code_string_equals(c, "D"))) {
         return 13LL;
     }
-    #line 519 "./src/stdlib/json.am"
+    #line 544 "./src/stdlib/json.am"
     if ((code_string_equals(c, "e")) || (code_string_equals(c, "E"))) {
         return 14LL;
     }
-    #line 520 "./src/stdlib/json.am"
+    #line 545 "./src/stdlib/json.am"
     if ((code_string_equals(c, "f")) || (code_string_equals(c, "F"))) {
         return 15LL;
     }
-    #line 521 "./src/stdlib/json.am"
+    #line 546 "./src/stdlib/json.am"
     return -1LL;
 }
 
 static code_string Amalgame_Compiler_JsonParser_Bs() {
-    #line 527 "./src/stdlib/json.am"
+    #line 552 "./src/stdlib/json.am"
     return String_FromCodepoint(8LL);
 }
 
 static code_string Amalgame_Compiler_JsonParser_Ff() {
-    #line 528 "./src/stdlib/json.am"
+    #line 553 "./src/stdlib/json.am"
     return String_FromCodepoint(12LL);
 }
 
 static Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonParser_ParseNumber(Amalgame_Compiler_JsonParser* self) {
-    #line 531 "./src/stdlib/json.am"
+    #line 556 "./src/stdlib/json.am"
     i64 start = self->Pos;
-    #line 532 "./src/stdlib/json.am"
+    #line 557 "./src/stdlib/json.am"
     code_bool isFloat = 0;
-    #line 533 "./src/stdlib/json.am"
+    #line 558 "./src/stdlib/json.am"
     if (code_string_equals(Amalgame_Compiler_JsonParser_Peek(self), "-")) {
         Amalgame_Compiler_JsonParser_Advance(self);
     }
-    #line 535 "./src/stdlib/json.am"
+    #line 560 "./src/stdlib/json.am"
     if (code_string_equals(Amalgame_Compiler_JsonParser_Peek(self), "0")) {
-        #line 536 "./src/stdlib/json.am"
+        #line 561 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_Advance(self);
     } else {
-        #line 538 "./src/stdlib/json.am"
+        #line 563 "./src/stdlib/json.am"
         code_string c = Amalgame_Compiler_JsonParser_Peek(self);
-        #line 539 "./src/stdlib/json.am"
+        #line 564 "./src/stdlib/json.am"
         if (!Amalgame_Compiler_JsonParser_IsDigit(c) || (code_string_equals(c, "0"))) {
-            #line 542 "./src/stdlib/json.am"
+            #line 567 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Fail(self, "expected digit in number");
-            #line 543 "./src/stdlib/json.am"
+            #line 568 "./src/stdlib/json.am"
             return Amalgame_Compiler_JsonValue_new();
         }
-        #line 545 "./src/stdlib/json.am"
-        while (1) {
-            #line 546 "./src/stdlib/json.am"
-            code_string d = Amalgame_Compiler_JsonParser_Peek(self);
-            #line 547 "./src/stdlib/json.am"
-            if (Amalgame_Compiler_JsonParser_IsDigit(d)) {
-                Amalgame_Compiler_JsonParser_Advance(self);
-            } else {
-                #line 548 "./src/stdlib/json.am"
-                break;
-            }
-        }
-    }
-    #line 552 "./src/stdlib/json.am"
-    if (code_string_equals(Amalgame_Compiler_JsonParser_Peek(self), ".")) {
-        #line 553 "./src/stdlib/json.am"
-        isFloat = 1;
-        #line 554 "./src/stdlib/json.am"
-        Amalgame_Compiler_JsonParser_Advance(self);
-        #line 555 "./src/stdlib/json.am"
-        code_string c = Amalgame_Compiler_JsonParser_Peek(self);
-        #line 556 "./src/stdlib/json.am"
-        if (!Amalgame_Compiler_JsonParser_IsDigit(c)) {
-            #line 557 "./src/stdlib/json.am"
-            Amalgame_Compiler_JsonParser_Fail(self, "expected digit after '.'");
-            #line 558 "./src/stdlib/json.am"
-            return Amalgame_Compiler_JsonValue_new();
-        }
-        #line 560 "./src/stdlib/json.am"
-        while (1) {
-            #line 561 "./src/stdlib/json.am"
-            code_string d = Amalgame_Compiler_JsonParser_Peek(self);
-            #line 562 "./src/stdlib/json.am"
-            if (Amalgame_Compiler_JsonParser_IsDigit(d)) {
-                Amalgame_Compiler_JsonParser_Advance(self);
-            } else {
-                #line 563 "./src/stdlib/json.am"
-                break;
-            }
-        }
-    }
-    #line 567 "./src/stdlib/json.am"
-    code_string e = Amalgame_Compiler_JsonParser_Peek(self);
-    #line 568 "./src/stdlib/json.am"
-    if ((code_string_equals(e, "e")) || (code_string_equals(e, "E"))) {
-        #line 569 "./src/stdlib/json.am"
-        isFloat = 1;
         #line 570 "./src/stdlib/json.am"
+        while (1) {
+            #line 571 "./src/stdlib/json.am"
+            code_string d = Amalgame_Compiler_JsonParser_Peek(self);
+            #line 572 "./src/stdlib/json.am"
+            if (Amalgame_Compiler_JsonParser_IsDigit(d)) {
+                Amalgame_Compiler_JsonParser_Advance(self);
+            } else {
+                #line 573 "./src/stdlib/json.am"
+                break;
+            }
+        }
+    }
+    #line 577 "./src/stdlib/json.am"
+    if (code_string_equals(Amalgame_Compiler_JsonParser_Peek(self), ".")) {
+        #line 578 "./src/stdlib/json.am"
+        isFloat = 1;
+        #line 579 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonParser_Advance(self);
-        #line 571 "./src/stdlib/json.am"
+        #line 580 "./src/stdlib/json.am"
+        code_string c = Amalgame_Compiler_JsonParser_Peek(self);
+        #line 581 "./src/stdlib/json.am"
+        if (!Amalgame_Compiler_JsonParser_IsDigit(c)) {
+            #line 582 "./src/stdlib/json.am"
+            Amalgame_Compiler_JsonParser_Fail(self, "expected digit after '.'");
+            #line 583 "./src/stdlib/json.am"
+            return Amalgame_Compiler_JsonValue_new();
+        }
+        #line 585 "./src/stdlib/json.am"
+        while (1) {
+            #line 586 "./src/stdlib/json.am"
+            code_string d = Amalgame_Compiler_JsonParser_Peek(self);
+            #line 587 "./src/stdlib/json.am"
+            if (Amalgame_Compiler_JsonParser_IsDigit(d)) {
+                Amalgame_Compiler_JsonParser_Advance(self);
+            } else {
+                #line 588 "./src/stdlib/json.am"
+                break;
+            }
+        }
+    }
+    #line 592 "./src/stdlib/json.am"
+    code_string e = Amalgame_Compiler_JsonParser_Peek(self);
+    #line 593 "./src/stdlib/json.am"
+    if ((code_string_equals(e, "e")) || (code_string_equals(e, "E"))) {
+        #line 594 "./src/stdlib/json.am"
+        isFloat = 1;
+        #line 595 "./src/stdlib/json.am"
+        Amalgame_Compiler_JsonParser_Advance(self);
+        #line 596 "./src/stdlib/json.am"
         code_string s = Amalgame_Compiler_JsonParser_Peek(self);
-        #line 572 "./src/stdlib/json.am"
+        #line 597 "./src/stdlib/json.am"
         if ((code_string_equals(s, "+")) || (code_string_equals(s, "-"))) {
             Amalgame_Compiler_JsonParser_Advance(self);
         }
-        #line 573 "./src/stdlib/json.am"
+        #line 598 "./src/stdlib/json.am"
         code_string c2 = Amalgame_Compiler_JsonParser_Peek(self);
-        #line 574 "./src/stdlib/json.am"
+        #line 599 "./src/stdlib/json.am"
         if (!Amalgame_Compiler_JsonParser_IsDigit(c2)) {
-            #line 575 "./src/stdlib/json.am"
+            #line 600 "./src/stdlib/json.am"
             Amalgame_Compiler_JsonParser_Fail(self, "expected digit in exponent");
-            #line 576 "./src/stdlib/json.am"
+            #line 601 "./src/stdlib/json.am"
             return Amalgame_Compiler_JsonValue_new();
         }
-        #line 578 "./src/stdlib/json.am"
+        #line 603 "./src/stdlib/json.am"
         while (1) {
-            #line 579 "./src/stdlib/json.am"
+            #line 604 "./src/stdlib/json.am"
             code_string d = Amalgame_Compiler_JsonParser_Peek(self);
-            #line 580 "./src/stdlib/json.am"
+            #line 605 "./src/stdlib/json.am"
             if (Amalgame_Compiler_JsonParser_IsDigit(d)) {
                 Amalgame_Compiler_JsonParser_Advance(self);
             } else {
-                #line 581 "./src/stdlib/json.am"
+                #line 606 "./src/stdlib/json.am"
                 break;
             }
         }
     }
-    #line 584 "./src/stdlib/json.am"
+    #line 609 "./src/stdlib/json.am"
     code_string raw = String_Substring(self->Source, start, self->Pos - start);
-    #line 585 "./src/stdlib/json.am"
+    #line 610 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* out = Amalgame_Compiler_JsonValue_new();
-    #line 586 "./src/stdlib/json.am"
+    #line 611 "./src/stdlib/json.am"
     if (isFloat) {
-        #line 587 "./src/stdlib/json.am"
+        #line 612 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue_SetFloat(out, String_ToFloat(raw));
     } else {
-        #line 589 "./src/stdlib/json.am"
+        #line 614 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue_SetInt(out, String_ToInt(raw));
     }
-    #line 591 "./src/stdlib/json.am"
+    #line 616 "./src/stdlib/json.am"
     return out;
 }
 
 static Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonParser_ParseBool(Amalgame_Compiler_JsonParser* self) {
-    #line 595 "./src/stdlib/json.am"
+    #line 620 "./src/stdlib/json.am"
     if (Amalgame_Compiler_JsonParser_MatchLit(self, "true")) {
-        #line 596 "./src/stdlib/json.am"
+        #line 621 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonValue_new();
-        #line 597 "./src/stdlib/json.am"
+        #line 622 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue_SetBool(v, 1);
-        #line 598 "./src/stdlib/json.am"
+        #line 623 "./src/stdlib/json.am"
         return v;
     }
-    #line 600 "./src/stdlib/json.am"
+    #line 625 "./src/stdlib/json.am"
     if (Amalgame_Compiler_JsonParser_MatchLit(self, "false")) {
-        #line 601 "./src/stdlib/json.am"
+        #line 626 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonValue_new();
-        #line 602 "./src/stdlib/json.am"
+        #line 627 "./src/stdlib/json.am"
         Amalgame_Compiler_JsonValue_SetBool(v, 0);
-        #line 603 "./src/stdlib/json.am"
+        #line 628 "./src/stdlib/json.am"
         return v;
     }
-    #line 605 "./src/stdlib/json.am"
+    #line 630 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_Fail(self, "invalid literal (expected true / false)");
-    #line 606 "./src/stdlib/json.am"
+    #line 631 "./src/stdlib/json.am"
     return Amalgame_Compiler_JsonValue_new();
 }
 
 static Amalgame_Compiler_JsonValue* Amalgame_Compiler_JsonParser_ParseNull(Amalgame_Compiler_JsonParser* self) {
-    #line 610 "./src/stdlib/json.am"
+    #line 635 "./src/stdlib/json.am"
     if (Amalgame_Compiler_JsonParser_MatchLit(self, "null")) {
-        #line 611 "./src/stdlib/json.am"
+        #line 636 "./src/stdlib/json.am"
         return Amalgame_Compiler_JsonValue_new();
     }
-    #line 613 "./src/stdlib/json.am"
+    #line 638 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser_Fail(self, "invalid literal (expected null)");
-    #line 614 "./src/stdlib/json.am"
+    #line 639 "./src/stdlib/json.am"
     return Amalgame_Compiler_JsonValue_new();
 }
 
@@ -27703,226 +27736,213 @@ Amalgame_Compiler_Json* Amalgame_Compiler_Json_new() {
 }
 
 Amalgame_Compiler_JsonResult* Amalgame_Compiler_Json_Parse(code_string source) {
-    #line 626 "./src/stdlib/json.am"
+    #line 651 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonResult* res = Amalgame_Compiler_JsonResult_new();
-    #line 627 "./src/stdlib/json.am"
+    #line 652 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonParser* p = Amalgame_Compiler_JsonParser_new(source);
-    #line 628 "./src/stdlib/json.am"
+    #line 653 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonParser_ParseTopLevel(p);
-    #line 629 "./src/stdlib/json.am"
+    #line 654 "./src/stdlib/json.am"
     if (Amalgame_Compiler_JsonParser_HasFailed(p)) {
-        #line 630 "./src/stdlib/json.am"
+        #line 655 "./src/stdlib/json.am"
         res->Ok = 0;
-        #line 631 "./src/stdlib/json.am"
+        #line 656 "./src/stdlib/json.am"
         res->Value = Amalgame_Compiler_JsonValue_new();
-        #line 632 "./src/stdlib/json.am"
+        #line 657 "./src/stdlib/json.am"
         res->Error = Amalgame_Compiler_JsonError_new(Amalgame_Compiler_JsonParser_ErrorMsg(p), Amalgame_Compiler_JsonParser_ErrorLine(p), Amalgame_Compiler_JsonParser_ErrorCol(p));
-        #line 633 "./src/stdlib/json.am"
+        #line 658 "./src/stdlib/json.am"
         return res;
     }
-    #line 635 "./src/stdlib/json.am"
+    #line 660 "./src/stdlib/json.am"
     res->Ok = 1;
-    #line 636 "./src/stdlib/json.am"
+    #line 661 "./src/stdlib/json.am"
     res->Value = v;
-    #line 637 "./src/stdlib/json.am"
+    #line 662 "./src/stdlib/json.am"
     return res;
 }
 
 code_string Amalgame_Compiler_Json_Encode(Amalgame_Compiler_JsonValue* v) {
-    #line 645 "./src/stdlib/json.am"
+    #line 670 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonKind k = v->Kind;
-    #line 646 "./src/stdlib/json.am"
+    #line 671 "./src/stdlib/json.am"
     if (k == Amalgame_Compiler_JsonKind_Null) {
         return "null";
     }
-    #line 647 "./src/stdlib/json.am"
+    #line 672 "./src/stdlib/json.am"
     if (k == Amalgame_Compiler_JsonKind_Bool) {
-        #line 648 "./src/stdlib/json.am"
+        #line 673 "./src/stdlib/json.am"
         if (Amalgame_Compiler_JsonValue_AsBool(v)) {
             return "true";
         }
-        #line 649 "./src/stdlib/json.am"
+        #line 674 "./src/stdlib/json.am"
         return "false";
     }
-    #line 651 "./src/stdlib/json.am"
+    #line 676 "./src/stdlib/json.am"
     if (k == Amalgame_Compiler_JsonKind_Int) {
         return String_FromInt(Amalgame_Compiler_JsonValue_AsInt(v));
     }
-    #line 652 "./src/stdlib/json.am"
+    #line 677 "./src/stdlib/json.am"
     if (k == Amalgame_Compiler_JsonKind_Float) {
         return Amalgame_Compiler_Json_EncodeFloat(Amalgame_Compiler_JsonValue_AsFloat(v));
     }
-    #line 653 "./src/stdlib/json.am"
+    #line 678 "./src/stdlib/json.am"
     if (k == Amalgame_Compiler_JsonKind_String) {
         return code_string_concat((code_string_concat("\"", Amalgame_Compiler_Json_EscapeString(Amalgame_Compiler_JsonValue_AsString(v)))), "\"");
     }
-    #line 654 "./src/stdlib/json.am"
+    #line 679 "./src/stdlib/json.am"
     if (k == Amalgame_Compiler_JsonKind_Array) {
         return Amalgame_Compiler_Json_EncodeArray(v);
     }
-    #line 655 "./src/stdlib/json.am"
+    #line 680 "./src/stdlib/json.am"
     if (k == Amalgame_Compiler_JsonKind_Object) {
         return Amalgame_Compiler_Json_EncodeObject(v);
     }
-    #line 656 "./src/stdlib/json.am"
+    #line 681 "./src/stdlib/json.am"
     return "null";
 }
 
 code_string Amalgame_Compiler_Json_EncodeFloat(double x) {
-    #line 665 "./src/stdlib/json.am"
+    #line 695 "./src/stdlib/json.am"
     code_string s = "";
-    #line 666 "./src/stdlib/json.am"
+    #line 696 "./src/stdlib/json.am"
     { /* inline-C */
         
                     char* b = (char*) GC_MALLOC_ATOMIC(40);
-                    if (x != x) { snprintf(b, 40, "%g", x); }
+                    if (x != x || x - x != 0) { snprintf(b, 40, "null"); }
+                    else if (x == 0 && 1 / x < 0) { snprintf(b, 40, "-0.0"); }
                     else { for (int p = 15; p <= 17; p++) { snprintf(b, 40, "%.*g", p, x); if (strtod(b, NULL) == x) break; } }
                     s = (code_string) b;
                 
     }
-    #line 672 "./src/stdlib/json.am"
+    #line 703 "./src/stdlib/json.am"
     return s;
 }
 
 static code_string Amalgame_Compiler_Json_EncodeArray(Amalgame_Compiler_JsonValue* v) {
-    #line 676 "./src/stdlib/json.am"
+    #line 709 "./src/stdlib/json.am"
     AmalgameList* xs = Amalgame_Compiler_JsonValue_AsArray(v);
-    #line 677 "./src/stdlib/json.am"
+    #line 710 "./src/stdlib/json.am"
     i64 n = AmalgameList_count(xs);
-    #line 678 "./src/stdlib/json.am"
-    code_string out = "[";
-    #line 679 "./src/stdlib/json.am"
+    #line 711 "./src/stdlib/json.am"
+    AmalgameList* parts = AmalgameList_new();
+    #line 712 "./src/stdlib/json.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 680 "./src/stdlib/json.am"
-        if (i > 0LL) {
-            out = (code_string_concat(out, ","));
-        }
-        #line 681 "./src/stdlib/json.am"
-        out = (code_string_concat(out, Amalgame_Compiler_Json_Encode((Amalgame_Compiler_JsonValue*)AmalgameList_get(xs, i))));
+        #line 713 "./src/stdlib/json.am"
+        AmalgameList_add(parts, AMALGAME_BOX(Amalgame_Compiler_Json_Encode((Amalgame_Compiler_JsonValue*)AmalgameList_get(xs, i))));
     }
-    #line 683 "./src/stdlib/json.am"
-    out = (code_string_concat(out, "]"));
-    #line 684 "./src/stdlib/json.am"
-    return out;
+    #line 715 "./src/stdlib/json.am"
+    return code_string_concat((code_string_concat("[", String_Join(parts, ","))), "]");
 }
 
 static code_string Amalgame_Compiler_Json_EncodeObject(Amalgame_Compiler_JsonValue* v) {
-    #line 688 "./src/stdlib/json.am"
+    #line 721 "./src/stdlib/json.am"
     AmalgameList* keys = Amalgame_Compiler_JsonValue_Keys(v);
-    #line 689 "./src/stdlib/json.am"
+    #line 722 "./src/stdlib/json.am"
+    AmalgameList* vals = Amalgame_Compiler_JsonValue_Values(v);
+    #line 723 "./src/stdlib/json.am"
     i64 n = AmalgameList_count(keys);
-    #line 690 "./src/stdlib/json.am"
-    code_string out = "{";
-    #line 691 "./src/stdlib/json.am"
+    #line 724 "./src/stdlib/json.am"
+    AmalgameList* parts = AmalgameList_new();
+    #line 725 "./src/stdlib/json.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 692 "./src/stdlib/json.am"
-        if (i > 0LL) {
-            out = (code_string_concat(out, ","));
-        }
-        #line 693 "./src/stdlib/json.am"
-        code_string key = (code_string)AmalgameList_get(keys, i);
-        #line 694 "./src/stdlib/json.am"
-        out = (code_string_concat((code_string_concat((code_string_concat(out, "\"")), Amalgame_Compiler_Json_EscapeString(key))), "\":"));
-        #line 695 "./src/stdlib/json.am"
-        out = (code_string_concat(out, Amalgame_Compiler_Json_Encode(Amalgame_Compiler_JsonValue_Get(v, key))));
+        #line 726 "./src/stdlib/json.am"
+        AmalgameList_add(parts, AMALGAME_BOX(code_string_concat((code_string_concat((code_string_concat("\"", Amalgame_Compiler_Json_EscapeString((code_string)AmalgameList_get(keys, i)))), "\":")), Amalgame_Compiler_Json_Encode((Amalgame_Compiler_JsonValue*)AmalgameList_get(vals, i)))));
     }
-    #line 697 "./src/stdlib/json.am"
-    out = (code_string_concat(out, "}"));
-    #line 698 "./src/stdlib/json.am"
-    return out;
+    #line 728 "./src/stdlib/json.am"
+    return code_string_concat((code_string_concat("{", String_Join(parts, ","))), "}");
 }
 
 code_string Amalgame_Compiler_Json_EscapeString(code_string s) {
-    #line 708 "./src/stdlib/json.am"
+    #line 738 "./src/stdlib/json.am"
     if ((((((!String_Contains(s, "\"") && !String_Contains(s, "\\")) && !String_Contains(s, "\n")) && !String_Contains(s, "\t")) && !String_Contains(s, String_FromByte(13LL))) && !String_Contains(s, String_FromCodepoint(8LL))) && !String_Contains(s, String_FromCodepoint(12LL))) {
-        #line 713 "./src/stdlib/json.am"
+        #line 743 "./src/stdlib/json.am"
         return s;
     }
-    #line 715 "./src/stdlib/json.am"
+    #line 745 "./src/stdlib/json.am"
     i64 n = String_Length(s);
-    #line 716 "./src/stdlib/json.am"
-    code_string out = "";
-    #line 717 "./src/stdlib/json.am"
+    #line 746 "./src/stdlib/json.am"
+    AmalgameList* out = AmalgameList_new();
+    #line 747 "./src/stdlib/json.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 718 "./src/stdlib/json.am"
-        code_string c = String_CharAt1(s, i);
-        #line 719 "./src/stdlib/json.am"
+        #line 748 "./src/stdlib/json.am"
+        code_string c = String_CharAtUnchecked(s, i);
+        #line 749 "./src/stdlib/json.am"
         if (code_string_equals(c, "\"")) {
-            out = (code_string_concat(out, "\\\""));
+            AmalgameList_add(out, AMALGAME_BOX("\\\""));
         } else if (code_string_equals(c, "\\")) {
-            #line 720 "./src/stdlib/json.am"
-            out = (code_string_concat(out, "\\\\"));
+            #line 750 "./src/stdlib/json.am"
+            AmalgameList_add(out, AMALGAME_BOX("\\\\"));
         } else if (code_string_equals(c, "\n")) {
-            #line 721 "./src/stdlib/json.am"
-            out = (code_string_concat(out, "\\n"));
+            #line 751 "./src/stdlib/json.am"
+            AmalgameList_add(out, AMALGAME_BOX("\\n"));
         } else if (code_string_equals(c, String_FromByte(13LL))) {
-            #line 722 "./src/stdlib/json.am"
-            out = (code_string_concat(out, "\\r"));
+            #line 752 "./src/stdlib/json.am"
+            AmalgameList_add(out, AMALGAME_BOX("\\r"));
         } else if (code_string_equals(c, "\t")) {
-            #line 723 "./src/stdlib/json.am"
-            out = (code_string_concat(out, "\\t"));
+            #line 753 "./src/stdlib/json.am"
+            AmalgameList_add(out, AMALGAME_BOX("\\t"));
         } else if (code_string_equals(c, String_FromCodepoint(8LL))) {
-            #line 724 "./src/stdlib/json.am"
-            out = (code_string_concat(out, "\\b"));
+            #line 754 "./src/stdlib/json.am"
+            AmalgameList_add(out, AMALGAME_BOX("\\b"));
         } else if (code_string_equals(c, String_FromCodepoint(12LL))) {
-            #line 725 "./src/stdlib/json.am"
-            out = (code_string_concat(out, "\\f"));
+            #line 755 "./src/stdlib/json.am"
+            AmalgameList_add(out, AMALGAME_BOX("\\f"));
         } else {
-            #line 726 "./src/stdlib/json.am"
-            out = (code_string_concat(out, c));
+            #line 756 "./src/stdlib/json.am"
+            AmalgameList_add(out, AMALGAME_BOX(c));
         }
     }
-    #line 728 "./src/stdlib/json.am"
-    return out;
+    #line 758 "./src/stdlib/json.am"
+    return String_Join(out, "");
 }
 
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_Json_NullValue() {
-    #line 733 "./src/stdlib/json.am"
+    #line 763 "./src/stdlib/json.am"
     return Amalgame_Compiler_JsonValue_new();
 }
 
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_Json_OfBool(code_bool b) {
-    #line 737 "./src/stdlib/json.am"
+    #line 767 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonValue_new();
-    #line 738 "./src/stdlib/json.am"
+    #line 768 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue_SetBool(v, b);
-    #line 739 "./src/stdlib/json.am"
+    #line 769 "./src/stdlib/json.am"
     return v;
 }
 
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_Json_OfInt(i64 n) {
-    #line 743 "./src/stdlib/json.am"
+    #line 773 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonValue_new();
-    #line 744 "./src/stdlib/json.am"
+    #line 774 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue_SetInt(v, n);
-    #line 745 "./src/stdlib/json.am"
+    #line 775 "./src/stdlib/json.am"
     return v;
 }
 
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_Json_OfFloat(double f) {
-    #line 749 "./src/stdlib/json.am"
+    #line 779 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonValue_new();
-    #line 750 "./src/stdlib/json.am"
+    #line 780 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue_SetFloat(v, f);
-    #line 751 "./src/stdlib/json.am"
+    #line 781 "./src/stdlib/json.am"
     return v;
 }
 
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_Json_OfString(code_string s) {
-    #line 755 "./src/stdlib/json.am"
+    #line 785 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonValue_new();
-    #line 756 "./src/stdlib/json.am"
+    #line 786 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue_SetString(v, s);
-    #line 757 "./src/stdlib/json.am"
+    #line 787 "./src/stdlib/json.am"
     return v;
 }
 
 Amalgame_Compiler_JsonValue* Amalgame_Compiler_Json_OfArray(AmalgameList* xs) {
-    #line 761 "./src/stdlib/json.am"
+    #line 791 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue* v = Amalgame_Compiler_JsonValue_new();
-    #line 762 "./src/stdlib/json.am"
+    #line 792 "./src/stdlib/json.am"
     Amalgame_Compiler_JsonValue_SetArray(v, xs);
-    #line 763 "./src/stdlib/json.am"
+    #line 793 "./src/stdlib/json.am"
     return v;
 }
 
@@ -28547,7 +28567,7 @@ code_string Amalgame_Compiler_BuildInfo_GitRev() {
 
 code_string Amalgame_Compiler_BuildInfo_BuildDate() {
     #line 30 "./src/stdlib/amc_buildinfo.am"
-    return "2026-12-22T20:56:27Z";
+    return "2026-12-23T05:57:10Z";
 }
 
 struct _Amalgame_Compiler_LspServer {
