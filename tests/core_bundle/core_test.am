@@ -1121,6 +1121,15 @@ class Program {
         g_using_defer.Add(new CoreCase("cleanup: defer on return", "[PASS] defer on return"))
         g_using_defer.Add(new CoreCase("cleanup: contextual keywords", "[PASS] contextual keywords"))
         Program.RunGroup("./tests/samples/using_defer.am", "using_defer", g_using_defer)
+        // ── try_locals (6 cases): locals and lists across a throw (#724) ──
+        let g_try_locals: List<CoreCase> = new List<CoreCase>()
+        g_try_locals.Add(new CoreCase("try locals: int set in try", "[PASS] int set in try"))
+        g_try_locals.Add(new CoreCase("try locals: string in try and finally", "[PASS] string set in try and finally"))
+        g_try_locals.Add(new CoreCase("try locals: compound assign in loop", "[PASS] compound assign in loop"))
+        g_try_locals.Add(new CoreCase("try locals: local in another method", "[PASS] local in another method"))
+        g_try_locals.Add(new CoreCase("try locals: float set in try", "[PASS] float set in try"))
+        g_try_locals.Add(new CoreCase("try locals: list filled before rethrow", "[PASS] list filled before rethrow"))
+        Program.RunGroup("./tests/samples/try_locals.am", "try_locals", g_try_locals)
 
         // ── if_expr (4 cases) ──
         let g_if_expr: List<CoreCase> = new List<CoreCase>()
