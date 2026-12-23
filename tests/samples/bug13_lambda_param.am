@@ -1,0 +1,103 @@
+namespace Bug13
+
+// #736: an untyped parameter of a lambda bound to a local
+// (`let handler = conn => ...`) was typed int, so passing it on to a
+// method expecting an object reached the C as an i64 (gcc 14 rejects
+// the int-to-pointer conversion). It is now typed from its uses in the
+// body or from the local's later use as a typed-closure argument; an
+// int use keeps the int.
+//
+// Local classes only: the core harness links without the stdlib archive.
+
+public class Conn {
+    public Name: string
+    public Conn(name: string) { this.Name = name }
+    public static string Recv(c: Conn) { return "recv:" + c.Name }
+}
+
+public class Registry {
+    public Seen: int
+    public Registry() { this.Seen = 0 }
+    public int Add(c: Conn) {
+        this.Seen = this.Seen + 1
+        return String_Length(c.Name)
+    }
+}
+
+public class Wrapper {
+    public Inner: Conn
+    public Wrapper(c: Conn) { this.Inner = c }
+}
+
+public class Server {
+    // Untyped `Closure`: the lambda's parameter type cannot come from here.
+    public static int Serve(name: string, handler: Closure) {
+        let c = new Conn(name)
+        let r: int = handler(c)
+        return r
+    }
+    public static int ServeTyped(name: string, handler: Closure<Conn, int>) {
+        let c = new Conn(name)
+        return handler(c)
+    }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        // Typed from a static method argument.
+        let handler = conn => {
+            let msg: string = Conn.Recv(conn)
+            return String_Length(msg)
+        }
+        let got: int = Server.Serve("a", handler)
+        if (got == 6) {
+            Console.WriteLine("[PASS] bug13 — param typed from a static method argument")
+        } else {
+            Console.WriteLine("[FAIL] bug13 — static method argument: " + String_FromInt(got))
+        }
+
+        // Typed from an instance method argument and a constructor argument.
+        let reg = new Registry()
+        let onConn = c => {
+            let w = new Wrapper(c)
+            return reg.Add(w.Inner) + reg.Add(c)
+        }
+        let n: int = Server.Serve("abc", onConn)
+        if (n == 6 && reg.Seen == 2) {
+            Console.WriteLine("[PASS] bug13 — param typed from instance method and constructor arguments")
+        } else {
+            Console.WriteLine("[FAIL] bug13 — instance/ctor arguments: " + String_FromInt(n))
+        }
+
+        // Typed from the local's later use as a Closure<Conn, int> argument.
+        let typed = c => {
+            return String_Length(c.Name) * 10
+        }
+        let m: int = Server.ServeTyped("abcd", typed)
+        if (m == 40) {
+            Console.WriteLine("[PASS] bug13 — param typed from a later typed-closure argument")
+        } else {
+            Console.WriteLine("[FAIL] bug13 — typed-closure argument: " + String_FromInt(m))
+        }
+
+        // Typed from an annotated local it is bound to.
+        let viaLocal = c => {
+            let k: Conn = c
+            return String_Length(k.Name)
+        }
+        if (Server.Serve("xy", viaLocal) == 2) {
+            Console.WriteLine("[PASS] bug13 — param typed from an annotated local")
+        } else {
+            Console.WriteLine("[FAIL] bug13 — annotated local")
+        }
+
+        // An int parameter stays an int.
+        let twice = x => x * 2
+        let digits = x => String_Length(x.ToString())
+        if (twice(21) == 42 && digits(123) == 3) {
+            Console.WriteLine("[PASS] bug13 — int parameters unchanged")
+        } else {
+            Console.WriteLine("[FAIL] bug13 — int parameters")
+        }
+    }
+}
