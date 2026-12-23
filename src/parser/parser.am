@@ -880,6 +880,14 @@ public class Parser {
         // lexer; dispatch by type since the value carries the raw body.
         if (tok.Type == TokenType.INLINE_C) { return this.ParseInlineC() }
 
+        // AMM (amm-spec.md §3): `@lifetime(.call|.loop|.request|.app|obj)`
+        // before `let` / `var`. Was a parse error before; the level is
+        // kept on the VAR_DECL (Str4) for the escape check only — codegen
+        // ignores it (hosted: GC allocation, unchanged).
+        if (v == "@" && this.Peek(1).Value == "lifetime" && this.Peek(2).Value == "(") {
+            return this.ParseLifetimeDecl()
+        }
+
         match v {
             "let" => { return this.ParseVarDecl() }
             "var" => { return this.ParseVarDecl() }
@@ -927,6 +935,34 @@ public class Parser {
             _ => { }
         }
         return this.ParseExpr()
+    }
+
+    private AstNode ParseLifetimeDecl() {
+        this.Advance()                // '@'
+        this.Advance()                // 'lifetime'
+        this.Expect("(")
+        var lt = ""
+        if (this.CheckValue(".")) {
+            this.Advance()
+            let lvTok = this.ExpectIdent()
+            lt = "." + lvTok.Value
+        } else {
+            let ownTok = this.ExpectIdent()
+            lt = ownTok.Value
+        }
+        this.Expect(")")
+        this.SkipNewlines()
+        if (!this.CheckValue("let") && !this.CheckValue("var")) {
+            let bad = this.Current()
+            this.Errors.Add("Expected 'let' or 'var' after @lifetime(" + lt + ") at line " + String_FromInt(bad.Line))
+            return this.ParseExpr()
+        }
+        let decl = this.ParseVarDecl()
+        if (lt != ".call" && lt != ".loop" && lt != ".request" && lt != ".app" && String_StartsWith(lt, ".")) {
+            this.Errors.Add("Unknown lifetime '" + lt + "' at line " + String_FromInt(decl.Line) + " (expected .call, .loop, .request, .app or an owner object)")
+        }
+        decl.Str4 = lt
+        return decl
     }
 
     // ── MCU execution model (§6) — desugar to existing nodes ──────

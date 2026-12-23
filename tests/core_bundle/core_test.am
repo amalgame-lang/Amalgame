@@ -1131,11 +1131,12 @@ class Program {
         g_try_locals.Add(new CoreCase("try locals: list filled before rethrow", "[PASS] list filled before rethrow"))
         Program.RunGroup("./tests/samples/try_locals.am", "try_locals", g_try_locals)
 
-        // ── amm_region_ok (3 cases): AMM phase 3 escape check accepts ──
+        // ── amm_region_ok (4 cases): AMM phase 3 escape check accepts ──
         let g_amm_ok: List<CoreCase> = new List<CoreCase>()
         g_amm_ok.Add(new CoreCase("amm: region totals", "[PASS] region totals"))
         g_amm_ok.Add(new CoreCase("amm: persist leaves the region", "[PASS] persist leaves the region"))
         g_amm_ok.Add(new CoreCase("amm: persist into an outer object", "[PASS] persist into an outer object"))
+        g_amm_ok.Add(new CoreCase("amm: lifetime levels", "[PASS] lifetime levels"))
         Program.RunGroup("./tests/samples/amm_region_ok.am", "amm_region_ok", g_amm_ok)
 
         // ── if_expr (4 cases) ──
@@ -1299,6 +1300,12 @@ class Program {
         Program.RunCheckFail("amm: lambda to fiber", ammBad, "AMM011: 'f' is allocated in the region {} opened at line 40 but is sent to another thread or fiber by 'Fiber.Spawn'")
         Program.RunCheckFail("amm: persist of region value", ammBad, "AMM003: persist(...) only moves the allocations made inside it, but 'a' already lives in")
         Program.RunCheckFail("amm: region inside a lambda", ammBad, "escapes into the collection of 'sink'")
+        Program.RunCheckFail("amm: .call value into a param collection", ammBad, "AMM003: 'tmp' is allocated in the region of @lifetime(.call) (freed when the method returns) but escapes into the collection of 'sink'")
+        Program.RunCheckFail("amm: .call value returned", ammBad, "AMM004: 'tmp' is allocated in the region of @lifetime(.call) (freed when the method returns) but escapes into the caller")
+        Program.RunCheckFail("amm: .loop value into outer local", ammBad, "AMM004: 'row' is allocated in the @lifetime(.loop) region of the loop at line 78 (reset at every iteration) but escapes into the variable 'last'")
+        Program.RunCheckFail("amm: .loop field into collection", ammBad, "AMM003: 'row.Title' is allocated in the @lifetime(.loop) region of the loop at line 78")
+        Program.RunCheckFail("amm: object owner not yet", ammBad, "@lifetime(ws) on 'h': an object owner is not implemented yet (AMM phase 6)")
+        Program.RunCheckFail("amm: .loop outside a loop", ammBad, "@lifetime(.loop) on 'x' must be declared in the body of a loop")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

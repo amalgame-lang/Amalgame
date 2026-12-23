@@ -32,6 +32,23 @@ public class Program {
         return new Row(line + "-" + String_FromInt(i), i)
     }
 
+    // @lifetime levels (amm-spec.md §3.1): .call values stay in the method,
+    // .request values may be returned, .loop values stay in the iteration,
+    // .app values may go anywhere.
+    public static Row Lifetimes(List<string> out) {
+        @lifetime(.call) let scratch = new List<Row>()
+        var sum: int = 0
+        for i in 0..3 {
+            @lifetime(.loop) let row = new Row("loop", i)
+            scratch.Add(new Row("s", row.Amount))
+            sum = sum + row.Amount
+        }
+        @lifetime(.app) let label = "sum=" + String_FromInt(sum)
+        out.Add(label)
+        @lifetime(.request) let result = new Row("req", sum + scratch.Count())
+        return result
+    }
+
     public static void Main(string[] args) {
         var total: int = 0
         let kept = new List<string>()
@@ -53,6 +70,9 @@ public class Program {
                 total = total + n
             }
         }
+        let outs = new List<string>()
+        let lr = Program.Lifetimes(outs)
+        if (lr.Amount == 6 && outs.Count() == 1) { Console.WriteLine("[PASS] lifetime levels") } else { Console.WriteLine("[FAIL] lifetime levels") }
         if (total == 39) { Console.WriteLine("[PASS] region totals") } else { Console.WriteLine("[FAIL] region totals: " + String_FromInt(total)) }
         if (kept.Count() == 1) { Console.WriteLine("[PASS] persist leaves the region") } else { Console.WriteLine("[FAIL] persist leaves the region") }
         if (holder.Last == "c-2") { Console.WriteLine("[PASS] persist into an outer object") } else { Console.WriteLine("[FAIL] persist into an outer object") }

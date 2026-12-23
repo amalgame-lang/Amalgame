@@ -61,4 +61,31 @@ public class Program {
         }
         Console.WriteLine(String_FromInt(g(1)))
     }
+
+    public static Note CallLeak(List<Note> sink) {
+        @lifetime(.call) let tmp = new Note("call")
+        sink.Add(tmp)
+        return tmp
+    }
+
+    public static Note RequestOk(string t) {
+        @lifetime(.request) let r = new Note(t)
+        return r
+    }
+
+    public static void LoopLeak(List<string> names) {
+        var last: Note = new Note("none")
+        for i in 0..3 {
+            @lifetime(.loop) let row = new Note("row")
+            last = row
+            names.Add(row.Title)
+        }
+        Console.WriteLine(last.Title)
+    }
+
+    public static void Owner(Note ws) {
+        @lifetime(ws) let h = new List<string>()
+        @lifetime(.loop) let x = new Note("x")
+        Console.WriteLine(String_FromInt(h.Count()) + x.Title)
+    }
 }

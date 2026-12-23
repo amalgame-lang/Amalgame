@@ -109,7 +109,11 @@ public class TypeChecker {
     private AmmHi:     List<int>
     private AmmLo:     List<int>
     private AmmLam:    List<int>
-    private AmmRegLines: List<int>
+    private AmmRegNames: List<string>
+    private AmmDyn:      int
+    private AmmAllocOv:  int
+    private AmmRetMax:   int
+    private AmmLoopLv:   List<int>
     private AmmLevel:  int
     private AmmLeakCtor: bool
     private AmmPending:  List<AstNode>
@@ -144,7 +148,11 @@ public class TypeChecker {
         this.AmmHi         = new List<int>()
         this.AmmLo         = new List<int>()
         this.AmmLam        = new List<int>()
-        this.AmmRegLines   = new List<int>()
+        this.AmmRegNames   = new List<string>()
+        this.AmmDyn        = 0
+        this.AmmAllocOv    = -1
+        this.AmmRetMax     = 0
+        this.AmmLoopLv     = new List<int>()
         this.AmmLevel      = 0
         this.AmmLeakCtor   = false
         this.AmmPending    = new List<AstNode>()
@@ -872,6 +880,7 @@ public class TypeChecker {
     private bool AmmHasRegion(AstNode node) {
         if (node == null) { return false }
         if (this.AmmIsMark(node, "amc_arena_push_mark")) { return true }
+        if (node.Kind == NodeKind.VAR_DECL && String_Length(node.Str4) > 0) { return true }
         if (this.AmmHasRegion(node.Left))  { return true }
         if (this.AmmHasRegion(node.Right)) { return true }
         if (this.AmmHasRegion(node.Cond))  { return true }
@@ -890,17 +899,35 @@ public class TypeChecker {
         this.AmmHi       = new List<int>()
         this.AmmLo       = new List<int>()
         this.AmmLam      = new List<int>()
-        this.AmmRegLines = new List<int>()
+        this.AmmRegNames = new List<string>()
         this.AmmLevel    = 0
+        this.AmmDyn      = 0
+        this.AmmAllocOv  = -1
+        this.AmmRetMax   = 0
+        this.AmmLoopLv   = new List<int>()
         this.AmmRt       = new List<int>()
         if (this.AmmImplicit) {
-            this.AmmLevel = 1
-            this.AmmRegLines.Add(method.Line)
+            // report mode: the method runs in the caller's request region
+            this.AmmLevel  = 1
+            this.AmmDyn    = 1
+            this.AmmRetMax = 1
+            this.AmmRegNames.Add("the implicit request region of this method (report mode, as if @amm)")
+        } else if (method.Body != null && this.AmmHasLifetime(method.Body)) {
+            // @lifetime levels (amm-spec.md §3.2): level 1 = the request
+            // region (outlives the method, may be returned), level 2 = the
+            // method region of @lifetime(.call) (dies at every exit, like
+            // the method's locals, which are declared at level 2). Params,
+            // `this` and statics stay level 0 (they may outlive the request).
+            this.AmmLevel  = 2
+            this.AmmDyn    = 0
+            this.AmmRetMax = 1
+            this.AmmRegNames.Add("the request region (@lifetime(.request))")
+            this.AmmRegNames.Add("the region of @lifetime(.call) (freed when the method returns)")
         }
         let np = method.Params.Count()
         for i in 0..np {
             let p = method.Params.Get(i)
-            this.AmmDeclare(p.Name, 0, 0, 0, 0)
+            this.AmmDeclare(p.Name, this.AmmLevel, 0, 0, 0)
         }
         if (method.Body != null) { this.AmmBlock(method.Body) }
     }
@@ -942,9 +969,57 @@ public class TypeChecker {
 
     private string AmmRegionName(int level) {
         if (level <= 0) { return "a region" }
-        if (this.AmmImplicit && level == 1) { return "the implicit request region of this method (report mode, as if @amm)" }
-        let ln = this.AmmRegLines.Get(level - 1)
-        return "the region {} opened at line " + String_FromInt(ln)
+        if (level > this.AmmRegNames.Count()) { return "a region" }
+        return this.AmmRegNames.Get(level - 1)
+    }
+
+    // Allocation level of a fresh value: the @lifetime initializer being
+    // evaluated, else the innermost region {} (dynamic current region).
+    private int AmmFresh() {
+        if (this.AmmAllocOv >= 0) { return this.AmmAllocOv }
+        return this.AmmDyn
+    }
+
+    private bool AmmHasLifetime(AstNode node) {
+        if (node == null) { return false }
+        if (node.Kind == NodeKind.VAR_DECL && String_Length(node.Str4) > 0) { return true }
+        if (node.Kind == NodeKind.METHOD_DECL) { return false }
+        if (this.AmmHasLifetime(node.Left))  { return true }
+        if (this.AmmHasLifetime(node.Right)) { return true }
+        if (this.AmmHasLifetime(node.Cond))  { return true }
+        if (this.AmmHasLifetime(node.Body))  { return true }
+        if (this.AmmHasLifetime(node.Else))  { return true }
+        let nc = node.Children.Count()
+        for i in 0..nc { if (this.AmmHasLifetime(node.Children.Get(i))) { return true } }
+        return false
+    }
+
+    // A loop body that declares a @lifetime(.loop) local directly (not in
+    // a nested loop) is a region reset at every iteration.
+    private bool AmmBodyHasLoopLt(AstNode node) {
+        if (node == null) { return false }
+        if (node.Kind == NodeKind.VAR_DECL && node.Str4 == ".loop") { return true }
+        if (node.Kind == NodeKind.WHILE_STMT || node.Kind == NodeKind.FOR_IN_STMT || node.Kind == NodeKind.METHOD_DECL) { return false }
+        if (this.AmmBodyHasLoopLt(node.Body)) { return true }
+        if (this.AmmBodyHasLoopLt(node.Else)) { return true }
+        let nc = node.Children.Count()
+        for i in 0..nc { if (this.AmmBodyHasLoopLt(node.Children.Get(i))) { return true } }
+        return false
+    }
+
+    // Walk a loop body; open the .loop region around it when needed.
+    private void AmmLoopBody(AstNode body, AstNode loop) {
+        if (!this.AmmBodyHasLoopLt(body)) {
+            this.AmmBranch(body)
+            return
+        }
+        this.AmmLevel = this.AmmLevel + 1
+        this.AmmRegNames.Add("the @lifetime(.loop) region of the loop at line " + String_FromInt(loop.Line) + " (reset at every iteration)")
+        this.AmmLoopLv.Add(this.AmmLevel)
+        this.AmmBranch(body)
+        this.AmmLoopLv.RemoveAt(this.AmmLoopLv.Count() - 1)
+        this.AmmRegNames.RemoveAt(this.AmmRegNames.Count() - 1)
+        this.AmmLevel = this.AmmLevel - 1
     }
 
     private string AmmDescribe(AstNode e) {
@@ -1018,16 +1093,19 @@ public class TypeChecker {
         if (block == null) { return }
         let mark = this.AmmNames.Count()
         let isRegion = this.AmmIsRegionBlock(block)
+        let savedDyn = this.AmmDyn
         if (isRegion) {
             this.AmmLevel = this.AmmLevel + 1
+            this.AmmDyn   = this.AmmLevel
             let mk: AstNode = block.Children.Get(0)
-            this.AmmRegLines.Add(mk.Line)
+            this.AmmRegNames.Add("the region {} opened at line " + String_FromInt(mk.Line))
         }
         let n = block.Children.Count()
         for i in 0..n { this.AmmStmt(block.Children.Get(i)) }
         if (isRegion) {
-            this.AmmRegLines.RemoveAt(this.AmmRegLines.Count() - 1)
+            this.AmmRegNames.RemoveAt(this.AmmRegNames.Count() - 1)
             this.AmmLevel = this.AmmLevel - 1
+            this.AmmDyn   = savedDyn
         }
         this.AmmTruncate(mark)
     }
@@ -1048,6 +1126,11 @@ public class TypeChecker {
             var hi = 0
             var lo = 0
             var lam = 0
+            let lt = s.Str4
+            if (String_Length(lt) > 0) {
+                this.AmmLifetimeDecl(s)
+                return
+            }
             if (s.Left != null) {
                 hi = this.AmmEval(s.Left)
                 if (this.AmmIsScalarType(s.Str) || this.AmmIsScalarType(this.GetType(s.Left))) { hi = 0 }
@@ -1064,7 +1147,7 @@ public class TypeChecker {
         if (k == NodeKind.RETURN_STMT) {
             if (s.Left != null) {
                 let hi = this.AmmEval(s.Left)
-                if (hi > 0 && !(this.AmmImplicit && hi <= 1)) {
+                if (hi > this.AmmRetMax) {
                     this.AmmEscape("AMM004", s.Left, hi, "the caller ('return' leaves the region)", s)
                 }
             }
@@ -1075,7 +1158,7 @@ public class TypeChecker {
                 let hi = this.AmmEval(s.Left)
                 // Décision phase 3: an exception allocated in the throw
                 // expression itself is routed to the GC (cold path).
-                if (hi > 0 && !this.AmmRoutable(s.Left) && !(this.AmmImplicit && hi <= 1)) {
+                if (hi > this.AmmRetMax && !this.AmmRoutable(s.Left)) {
                     this.AmmEscape("AMM004", s.Left, hi, "an exception thrown out of the region", s)
                 }
             }
@@ -1089,7 +1172,7 @@ public class TypeChecker {
         }
         if (k == NodeKind.WHILE_STMT) {
             if (s.Cond != null) { this.AmmEval(s.Cond) }
-            this.AmmBranch(s.Body)
+            this.AmmLoopBody(s.Body, s)
             return
         }
         if (k == NodeKind.FOR_IN_STMT) {
@@ -1098,7 +1181,7 @@ public class TypeChecker {
             if (s.Left != null) { hi = this.AmmEval(s.Left) }
             this.AmmDeclare(s.Name, this.AmmLevel, hi, 0, 0)
             if (s.Left != null && !this.AmmRoutable(s.Left)) { this.AmmRt.Set(this.AmmRt.Count() - 1, 0) }
-            this.AmmBranch(s.Body)
+            this.AmmLoopBody(s.Body, s)
             this.AmmTruncate(mark)
             return
         }
@@ -1107,7 +1190,7 @@ public class TypeChecker {
             if (s.Else != null) {
                 let mark = this.AmmNames.Count()
                 if (String_Length(s.Name) > 0) {
-                    this.AmmDeclare(s.Name, this.AmmLevel, this.AmmLevel, 0, 0)
+                    this.AmmDeclare(s.Name, this.AmmLevel, this.AmmFresh(), 0, 0)
                     this.AmmRt.Set(this.AmmRt.Count() - 1, 0)
                 }
                 this.AmmBranch(s.Else)
@@ -1128,12 +1211,54 @@ public class TypeChecker {
         this.AmmEval(s)
     }
 
+    // `@lifetime(L) let x = init` (amm-spec.md §3.1): the initializer is
+    // evaluated with its allocations in the region of L.
+    private void AmmLifetimeDecl(AstNode s) {
+        let lt = s.Str4
+        var lam = 0
+        if (s.Left != null && this.AmmIsLambdaValue(s.Left)) { lam = 1 }
+        if (lt == ".app") {
+            var h = 0
+            if (s.Left != null) { h = this.AmmEval(s.Left) }
+            if (h > 0 && !this.AmmRoutable(s.Left)) {
+                this.AmmDiag("AMM003: @lifetime(.app) only moves the allocations made by the initializer of '" + s.Name + "', but it keeps a value that already lives in " + this.AmmRegionName(h) + ". Fix: use .copy()", s.Left, s)
+            }
+            this.AmmDeclare(s.Name, this.AmmLevel, 0, 0, lam)
+            return
+        }
+        var lv: int = -1
+        if (lt == ".request") { lv = 1 }
+        else if (lt == ".call") { lv = 2 }
+        else if (lt == ".loop") {
+            let nl = this.AmmLoopLv.Count()
+            if (nl == 0) {
+                this.Error("@lifetime(.loop) on '" + s.Name + "' must be declared in the body of a loop", s)
+                lv = this.AmmLevel
+            } else {
+                lv = this.AmmLoopLv.Get(nl - 1)
+            }
+        } else {
+            this.Error("@lifetime(" + lt + ") on '" + s.Name + "': an object owner is not implemented yet (AMM phase 6); use .call, .loop, .request or .app", s)
+            lv = this.AmmLevel
+        }
+        let savedOv = this.AmmAllocOv
+        this.AmmAllocOv = lv
+        var hi: int = lv
+        var lo: int = 0
+        if (s.Left != null) {
+            hi = this.AmmMax(lv, this.AmmEval(s.Left))
+            lo = this.AmmFreshLo(s.Left)
+        }
+        this.AmmAllocOv = savedOv
+        this.AmmDeclare(s.Name, this.AmmLevel, hi, lo, lam)
+    }
+
     // lo of a value being bound: a fresh allocation is certain to live
     // in the current region; anything else may be older (lo 0).
     private int AmmFreshLo(AstNode e) {
         if (e == null) { return 0 }
         let k = e.Kind
-        if (k == NodeKind.NEW_EXPR || k == NodeKind.LIST_LITERAL || k == NodeKind.LIST_COMP) { return this.AmmLevel }
+        if (k == NodeKind.NEW_EXPR || k == NodeKind.LIST_LITERAL || k == NodeKind.LIST_COMP) { return this.AmmFresh() }
         return 0
     }
 
@@ -1257,7 +1382,7 @@ public class TypeChecker {
             // An interpolated literal ("{x}") builds a fresh string.
             if (String_Contains(e.Str, "{")) {
                 this.AmmEvalChildren(e)
-                return this.AmmLevel
+                return this.AmmFresh()
             }
             return 0
         }
@@ -1286,13 +1411,13 @@ public class TypeChecker {
                 // s += t builds a fresh string at the current level
                 this.AmmEvalTargetBase(e.Left)
                 if (!this.AmmIsScalarType(this.GetType(e.Left))) {
-                    this.AmmStore(e.Left, e.Right, this.AmmLevel, e)
+                    this.AmmStore(e.Left, e.Right, this.AmmFresh(), e)
                 }
                 return 0
             }
             if (op == "??") { return this.AmmMax(lh, rh) }
             if (this.AmmIsScalarType(this.GetType(e))) { return 0 }
-            if (this.GetType(e) == "code_string" || op == "+") { return this.AmmLevel }
+            if (this.GetType(e) == "code_string" || op == "+") { return this.AmmFresh() }
             return this.AmmMax(lh, rh)
         }
         if (k == NodeKind.UNARY) {
@@ -1316,25 +1441,27 @@ public class TypeChecker {
             // lives at the current level, unless the constructor is unknown
             // and could keep them elsewhere.
             let na = e.Args.Count()
+            var newHi = this.AmmFresh()
             for i in 0..na {
                 let a = e.Args.Get(i)
                 let ah = this.AmmEval(a)
+                newHi = this.AmmMax(newHi, ah)
                 if (ah > 0 && this.AmmCtorMayLeak(e.Name, i)) {
                     this.AmmEscape("AMM003", a, ah, "the constructor of '" + e.Name + "', which may keep it beyond the region (not analyzable)", e)
                 }
             }
-            return this.AmmLevel
+            return newHi
         }
         if (k == NodeKind.LIST_LITERAL || k == NodeKind.LIST_COMP) {
             this.AmmEvalChildren(e)
-            return this.AmmLevel
+            return this.AmmMax(this.AmmFresh(), this.AmmCaptureHi(e))
         }
         if (k == NodeKind.METHOD_DECL) {
             // lambda: the closure (allocated here) and what it captures
             // a region {} inside the lambda body is checked as its own method
             // afterwards (captured outer locals then count as long-lived).
             if (e.Body != null && this.AmmHasRegion(e.Body)) { this.AmmPending.Add(e) }
-            return this.AmmMax(this.AmmLevel, this.AmmCaptureHi(e))
+            return this.AmmMax(this.AmmFresh(), this.AmmCaptureHi(e))
         }
         if (k == NodeKind.IF_STMT) {
             this.AmmEval(e.Cond)
@@ -1344,7 +1471,7 @@ public class TypeChecker {
         // Unknown expression shape: evaluate children, assume the worst.
         this.AmmEvalChildren(e)
         if (this.AmmIsScalarType(this.GetType(e))) { return 0 }
-        return this.AmmLevel
+        return this.AmmMax(this.AmmFresh(), this.AmmCaptureHi(e))
     }
 
     private int AmmEvalBranchExpr(AstNode b) {
@@ -1587,7 +1714,7 @@ public class TypeChecker {
         if (this.AmmIsScalarType(this.GetType(e))) { return 0 }
         // Result: fresh in the current region, or (an element of) an argument
         // or of the receiver.
-        return this.AmmMax(this.AmmLevel, this.AmmMax(argMax, recvHi))
+        return this.AmmMax(this.AmmFresh(), this.AmmMax(argMax, recvHi))
     }
 
     // Builtins that read their arguments without keeping them.
