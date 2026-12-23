@@ -420,9 +420,9 @@ Mesurés sur le serveur de référence (`benchmarks`, routes lecture et
 
 | Mesure | Avant (v0.9.x) | Objectif |
 |--------|----------------|----------|
-| Part des allocations d'une requête mortes à la fin de la requête | à mesurer (étape 0) | > 90 % pour justifier la région de requête |
-| Allocations GC par requête | ~69 | < 10 |
-| Temps CPU dans le GC | ~52 % | < 10 % |
+| Part des allocations d'une requête mortes à la fin de la requête | **95,7 % des objets / 99,6 % des octets** (lecture), **93,9 % / 98,8 %** (écriture) ; rien ne vit plus d'une requête (`amm-measure.md`) | > 90 % : atteint |
+| Allocations GC par requête | 69 (lecture), 148 (écriture) | < 10 |
+| Temps CPU dans le GC | collectes 3,1 % (lecture) / 2,7 % (écriture) ; tout le chemin `GC_malloc*` 8,7 % / 11,8 % ; pauses 1,9 à 2,7 ms, 245 collectes en 15 s | chemin d'allocation < 2 %, plus de pauses sur le chemin chaud |
 | Débit (req/s) et p99 | référence actuelle | meilleurs, à publier dans `benchmarks` |
 | RSS sous charge longue | croît (Boehm ne rend pas la mémoire) | stable |
 
