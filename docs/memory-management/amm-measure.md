@@ -373,11 +373,9 @@ Samples in `tools/amm-measure/results/v0.9.2/`.
   is not returned after a peak (the idle sample equals the loaded one).
 - **The v0.9.2 stack sits 4.4 MB higher** (21.3 vs 16.9 MB), and its GC
   heap under 128 connections is 30 MB instead of 17 MB. This is not
-  explained by the request allocations, which went down. It was not
-  investigated further here and should be, before phase 2 compares a
-  region build against this baseline (candidates: the GC's heap-growth
-  decisions with fewer, larger collections, and per-connection buffers
-  added in net-http v0.34).
+  explained by the request allocations, which went down. Cause: see
+  §6.4 (Boehm's heap sizing, switched by the lazy session; not a
+  per-connection cost).
 - In the 10-minute runs, p99 was 3.7 ms (new) and 61 ms (old). A
   2-minute rerun of both at the same rate gave 3.0 and 3.1 ms, so the
   61 ms is a transient of that run, not a property of the old stack.
@@ -405,3 +403,73 @@ worker, on the v0.9.2 stack.
   micro-benchmark: ~2 ns per allocation, release included), and no
   collection pauses on the request path. Throughput is not limited by
   the GC on these routes.
+
+### 6.4 D'où viennent les 4,4 Mo de plus (enquête du 2026-12-23)
+
+**Cause : la taille du tas que Boehm choisit, pas une allocation de
+plus.** Le tas vivant est le même sur les deux piles (≈ 1,5 Mo sous 20
+connexions, surtout les piles de fibres de 64 Ko). La différence est
+une étape de doublement du tas : 4 092 Kio → 8 188 Kio, plus 320 Kio de
+tables internes du GC (448 → 768 Kio), soit 4 416 Kio, l'écart de RSS
+mesuré (16,9 → 21,3 Mo). Sous 128 connexions, c'est la même marche, de
+16,5 Mo à 33 Mo.
+
+**Ce qui déclenche la marche : la session paresseuse (web PR #45, livrée
+en v0.44.0).** Avec la session chargée à chaque requête, chaque requête
+créait une `Session` dont le constructeur appelle `Threading.MutexNew()`,
+qui enregistre un finaliseur (`GC_register_finalizer`, pour détruire le
+`pthread_mutex`). Or `GC_collect_or_expand` de Boehm 8.2 force une
+collection au lieu d'agrandir le tas dès que plus de 500 objets à
+finaliser ont été enregistrés depuis la dernière collection. Ce
+garde-fou tenait le tas à 4 Mo sur l'ancienne pile. Sans session sur la
+route de lecture, il ne joue plus (≈ 20 finaliseurs par collection au
+lieu de ≈ 370), et Boehm suit sa règle normale : il agrandit le tas tant
+que l'allocation depuis la dernière collection reste sous
+`(2 × composite + atomic/4 + racines + 2 × pile) / 3`. Le tas monte donc
+à 8 Mo, puis se stabilise.
+
+Bissection (même charge que §6.2, 20 à 30 s, RSS à la fin, 2 passes par
+cas, écart entre passes < 0,5 %) :
+
+| binaire | tas GC | RSS |
+|---|---|---|
+| ancienne pile (§6.2) | 4 092 Kio | 16,8–16,9 Mo |
+| nouvelle pile (§6.2) | 8 188 Kio | 21,2–21,3 Mo |
+| nouvelle pile, construite avec amc 0.9.0 | 8 188 Kio | 21,3 Mo |
+| nouvelle pile, net-http v0.34.1 / v0.34.0 / v0.33.2 | 8 188 Kio | 21,2–21,3 Mo |
+| nouvelle pile, postgresql v0.5.1 | 8 188 Kio | 21,3 Mo |
+| **nouvelle pile, web v0.43.1 sans la session paresseuse** | **4 092 Kio** | **16,8–16,9 Mo** |
+| nouvelle pile + un objet finalisable par requête (`LD_PRELOAD`) | 2 044 Kio | 14,7 Mo |
+| web v0.43.1 sans session paresseuse, finaliseurs désactivés (`LD_PRELOAD`) | 8 188 Kio | 21,3 Mo |
+| ancienne pile, finaliseurs désactivés (`LD_PRELOAD`) | 8 188 Kio | 21,4 Mo |
+
+Sous 128 connexions (route de lecture, `wrk -t4 -c128`, 15 s) : nouvelle
+pile 33 Mo de tas, 47,6 Mo de RSS, ≈ 60 collections ; sans la session
+paresseuse 16,5 Mo, 29,8 Mo, ≈ 250 collections ; les deux bascules par
+`LD_PRELOAD` donnent les mêmes valeurs inversées.
+
+**Pistes écartées.** La table `amalgame_h1_carry_tab` de net-http
+v0.34.1 (196 Ko en BSS, présente trois fois dans le binaire car chaque
+unité de compilation qui inclut l'en-tête garde sa copie de la définition
+faible : 576 Ko de racines en plus, 1 014 Ko au lieu de 424 Ko) ne change
+rien : l'exclure des racines sur la nouvelle pile, ou ajouter 576 Ko de
+racines à l'ancienne, laisse le tas et le RSS identiques. Les tampons
+JSON préalloués d'amc 0.9.2 et la pile de net-http v0.34.x non plus
+(tableau ci-dessus).
+
+**Conséquences.**
+
+- Ce n'est pas un coût par connexion ni une fuite : c'est de l'espace
+  libre que Boehm garde, en échange de 3 à 4 fois moins de collections.
+  La baisse de la part du GC sur la route de lecture en §6.1 (3 % →
+  0,9 %) vient surtout de là, pas de la baisse des allocations.
+- Pour la phase 2, le RSS seul n'est pas une bonne référence : un build
+  à régions qui retire des allocations du tas GC change les décisions de
+  Boehm, et le RSS peut bouger par marches de ±4 Mo (ou ±16 Mo sous 128
+  connexions) sans rapport avec l'efficacité des régions. Il faut
+  comparer à configuration du GC fixée (par exemple
+  `GC_INITIAL_HEAP_SIZE` identique des deux côtés) et relever, en plus du
+  RSS, le tas vivant (`In-use heap` de `GC_PRINT_STATS`), la taille du
+  tas et le nombre de collections. La référence de §6.2 (21,3 Mo) reste
+  valable comme valeur observée, avec un tas de 8 Mo dont ≈ 1,5 Mo
+  vivant.
