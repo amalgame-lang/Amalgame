@@ -219,6 +219,28 @@ public class FullResolver {
     // Package class → its namespace, to find the mangled global of
     // `Cls.Method(...)` (and so its return type) for capture hints.
     private PkgClassNs:       Map<string, string>
+    // #736: untyped lambda parameters. NextLambdaTyped is set just
+    // before resolving the initializer of `let f: Closure<A, R> = x => ...`
+    // (the cgen types those params from the annotation). CurBlock /
+    // CurStmtIdx locate the statement being resolved so a lambda bound
+    // to a local can be typed from its later use as an argument.
+    private NextLambdaTyped:  bool
+    private CurBlock:         AstNode?
+    private CurStmtIdx:       int
+    // Package namespace → absolute runtime header path, header text
+    // (read on first use), parameter C types per mangled function
+    // ("|"-joined, "#none" when no definition was found), and the
+    // opaque C types the manifests return (`AmalgameWsConn`).
+    private PkgHeaderByNs:    Map<string, string>
+    private PkgHeaderText:    Map<string, string>
+    private PkgParamCTypes:   Map<string, string>
+    private PkgOpaqueAm:      Map<string, bool>
+    // Uses of one lambda parameter, collected by ScanParamUses.
+    private UseTypes:         List<string>
+    private UseInt:           bool
+    private UseMember:        string
+    private UseNonInt:        string
+    private UseShadowed:      bool
     private LambdaBoundary:   int
     // Current file being resolved — used by error formatters to render source snippets.
     private CurrentFile:   string
@@ -246,6 +268,18 @@ public class FullResolver {
         this.LocalIsLets   = new List<bool>()
         this.LocalCapHints = new List<string>()
         this.PkgClassNs    = new Map<string, string>()
+        this.NextLambdaTyped = false
+        this.CurBlock        = null
+        this.CurStmtIdx      = 0
+        this.PkgHeaderByNs   = new Map<string, string>()
+        this.PkgHeaderText   = new Map<string, string>()
+        this.PkgParamCTypes  = new Map<string, string>()
+        this.PkgOpaqueAm     = new Map<string, bool>()
+        this.UseTypes        = new List<string>()
+        this.UseInt          = false
+        this.UseMember       = ""
+        this.UseNonInt       = ""
+        this.UseShadowed     = false
         this.ScopeStarts   = new List<int>()
         this.Members       = new MemberTable()
         this.Errors        = new List<string>()
@@ -297,6 +331,7 @@ public class FullResolver {
                 this.PkgClasses.Add(pkgCls)
                 this.PkgClassNs.Set(pkgCls, p.Ns)
             }
+            if (String_Length(p.Header) > 0) { this.PkgHeaderByNs.Set(p.Ns, p.Header) }
             // Each function as a runtime global. The C symbol is
             // mangled with the full package namespace so two
             // packages declaring the same short class can coexist
@@ -311,6 +346,9 @@ public class FullResolver {
                 this.DeclareGlobal(mangled, amType, false)
                 this.PkgFuncs.Add(mangled)
                 this.PkgFuncCTypes.Add(cType)
+                if (String_EndsWith(cType, "*") && String_Length(amType) > 0) {
+                    this.PkgOpaqueAm.Set(amType, true)
+                }
             }
         }
     }
@@ -1107,6 +1145,8 @@ public class FullResolver {
         this.PushScope("block")
         let stmts = block.Children.Count()
         for i in 0..stmts {
+            this.CurBlock   = block
+            this.CurStmtIdx = i
             this.ResolveStmt(block.Children.Get(i))
         }
         this.PopScope()
@@ -1118,8 +1158,20 @@ public class FullResolver {
 
         match k {
             NodeKind.VAR_DECL => {
+                // #736: a lambda bound to a local. With a typed-closure
+                // annotation the cgen types its params from it; without
+                // one, type them from the local's later use as an
+                // argument to a `Closure<A, R>` parameter.
+                if (this.IsLambdaWithUntypedParam(stmt.Left)) {
+                    if (String_StartsWith(stmt.Str, "Closure<")) {
+                        this.NextLambdaTyped = true
+                    } else {
+                        this.InferLambdaParamsFromLaterUse(stmt)
+                    }
+                }
                 // Resolve RHS first (can't see variable being declared)
                 if (stmt.Left != null) { this.ResolveExpr(stmt.Left) }
+                this.NextLambdaTyped = false
                 let isLet = stmt.Flag == false   // Flag = isMut; let = not mutable
                 // v2.5: when no annotation is given, infer the variable's
                 // type from the RHS so PatchLambdaParamTypes can later see
@@ -1636,6 +1688,13 @@ public class FullResolver {
             // v2: Params is a List<AstNode> of PARAMs (was Str=name in
             // v1). Body is either an expression in Left, or a BLOCK in
             // Body — exclusive, set by the parser.
+            // #736: params still untyped here (no higher-order or
+            // typed-closure call site, no typed local) are typed from
+            // their uses in the body, or reported when an int (the
+            // historical default) cannot be right.
+            let typedByLocal: bool = this.NextLambdaTyped
+            this.NextLambdaTyped = false
+            if (!typedByLocal) { this.InferLambdaParamsFromBody(expr) }
             let prevLam      = this.LambdaInProgress
             let prevBoundary = this.LambdaBoundary
             this.PushScope("lambda")
@@ -1809,6 +1868,344 @@ public class FullResolver {
         if (t == "double" || t == "float") { return "float" }
         if (String_Length(t) == 0 || t == "void" || t == "?") { return "" }
         return t
+    }
+
+    // ── #736: untyped lambda parameters ─────────────────
+    //
+    // A lambda parameter left untyped by every call-site patch above
+    // used to reach the C as an `i64`. That is right for `x => x * 2`,
+    // and wrong when the parameter is a handle passed on to a function
+    // expecting a pointer (`conn => WsConn.ReceiveText(conn)`): gcc 14
+    // rejects the int-to-pointer conversion. The parameter is now
+    // typed from, in order:
+    //   1. for a lambda bound to a local (`let h = conn => ...`), the
+    //      local's later use as an argument to a parameter declared
+    //      `Closure<A, R>` (InferLambdaParamsFromLaterUse);
+    //   2. its uses in the body: passed as argument N of a user method
+    //      or constructor whose parameter N is typed, of a package
+    //      function whose runtime header declares parameter N, or
+    //      bound to an annotated local (InferLambdaParamsFromBody).
+    // An int use keeps the historical int. When nothing gives a type
+    // and an int cannot be right (member access `conn.Name`, a
+    // pointer parameter of a package function, or two different
+    // types), amc reports an error asking for an annotation.
+
+    private bool IsLambdaNode(AstNode e) {
+        if (e == null) { return false }
+        return e.Kind == NodeKind.METHOD_DECL && e.Name == "__lambda__"
+    }
+
+    private bool IsUntypedParam(AstNode p) {
+        return String_Length(p.Str) == 0 || p.Str == "?"
+    }
+
+    private bool IsLambdaWithUntypedParam(AstNode e) {
+        if (!this.IsLambdaNode(e)) { return false }
+        let pn: int = e.Params.Count()
+        for i in 0..pn {
+            if (this.IsUntypedParam(e.Params.Get(i))) { return true }
+        }
+        return false
+    }
+
+    // Patch the untyped params of `lam` from a `Closure<A1, ..., R>`
+    // type, as PatchLambdasFromTypedClosureParams does for a lambda
+    // passed directly.
+    private void PatchLambdaFromClosureSig(AstNode lam, string sig) {
+        if (!String_StartsWith(sig, "Closure<")) { return }
+        if (!String_EndsWith(sig, ">")) { return }
+        let inner: string = String_Substring(sig, 8, String_Length(sig) - 9)
+        let parts: List<string> = this.SplitTopLevelCommasResolver(inner)
+        let argTypeCount: int = parts.Count() - 1
+        let lamPn: int = lam.Params.Count()
+        let toPatch: int = if (argTypeCount < lamPn) { argTypeCount } else { lamPn }
+        for li in 0..toPatch {
+            let lp: AstNode = lam.Params.Get(li)
+            if (this.IsUntypedParam(lp)) {
+                lp.Str = String_Trim(parts.Get(li))
+            }
+        }
+    }
+
+    // `let h = conn => {...}` followed, in the same block, by a call
+    // passing `h` to a parameter declared `Closure<A, R>`.
+    private void InferLambdaParamsFromLaterUse(AstNode decl) {
+        let blk = this.CurBlock
+        if (blk == null) { return }
+        let n: int = blk.Children.Count()
+        let idx: int = this.CurStmtIdx
+        if (idx >= n) { return }
+        let cur: AstNode = blk.Children.Get(idx)
+        if (cur.Kind != NodeKind.VAR_DECL || cur.Name != decl.Name) { return }
+        if (cur.Line != decl.Line || cur.Column != decl.Column) { return }
+        let first: int = idx + 1
+        for j in first..n {
+            this.ScanClosureArgUse(blk.Children.Get(j), decl.Name, decl.Left)
+        }
+    }
+
+    private void ScanClosureArgUse(AstNode n, string name, AstNode lam) {
+        if (n == null) { return }
+        if (this.IsLambdaNode(n)) {
+            let lpn: int = n.Params.Count()
+            for pi in 0..lpn {
+                let np: AstNode = n.Params.Get(pi)
+                if (np.Name == name) { return }
+            }
+        }
+        if (n.Kind == NodeKind.CALL || n.Kind == NodeKind.NEW_EXPR) {
+            let argc: int = n.Args.Count()
+            for i in 0..argc {
+                let a: AstNode = n.Args.Get(i)
+                if (a.Kind == NodeKind.IDENTIFIER && a.Name == name) {
+                    let t: string = this.CallParamType(n, i, false)
+                    this.PatchLambdaFromClosureSig(lam, t)
+                }
+            }
+        }
+        this.ScanClosureArgUseKids(n, name, lam)
+    }
+
+    private void ScanClosureArgUseKids(AstNode n, string name, AstNode lam) {
+        if (n.Left  != null) { this.ScanClosureArgUse(n.Left, name, lam) }
+        if (n.Right != null) { this.ScanClosureArgUse(n.Right, name, lam) }
+        if (n.Cond  != null) { this.ScanClosureArgUse(n.Cond, name, lam) }
+        if (n.Body  != null) { this.ScanClosureArgUse(n.Body, name, lam) }
+        if (n.Else  != null) { this.ScanClosureArgUse(n.Else, name, lam) }
+        let cc: int = n.Children.Count()
+        for i in 0..cc { this.ScanClosureArgUse(n.Children.Get(i), name, lam) }
+        let ac: int = n.Args.Count()
+        for k in 0..ac { this.ScanClosureArgUse(n.Args.Get(k), name, lam) }
+    }
+
+    // The declared type of parameter `i` of the method, constructor or
+    // package function called by `call` (CALL or NEW_EXPR); "" when
+    // unknown. With `withPkg`, a package function's parameter is read
+    // from its runtime header and mapped to an Amalgame type; a pointer
+    // that has none comes back as "!" + its C type.
+    private string CallParamType(AstNode call, int i, bool withPkg) {
+        if (call.Kind == NodeKind.NEW_EXPR) {
+            return this.MethodParamType(this.FindMethodInPrograms(call.Name, call.Name), i)
+        }
+        let callee = call.Left
+        if (callee == null) { return "" }
+        if (callee.Kind == NodeKind.IDENTIFIER) {
+            // Bare call to one of the enclosing class's own methods.
+            if (this.IndexOfLocal(callee.Name) >= 0) { return "" }
+            if (String_Length(this.CurrentClass) == 0) { return "" }
+            return this.MethodParamType(this.FindMethodInPrograms(this.CurrentClass, callee.Name), i)
+        }
+        if (callee.Kind != NodeKind.MEMBER || callee.Left == null) { return "" }
+        let mname: string = callee.Name
+        let recv = callee.Left
+        if (recv.Kind == NodeKind.THIS_EXPR) {
+            if (String_Length(this.CurrentClass) == 0) { return "" }
+            return this.MethodParamType(this.FindMethodInPrograms(this.CurrentClass, mname), i)
+        }
+        if (recv.Kind != NodeKind.IDENTIFIER) { return "" }
+        let rname: string = recv.Name
+        let li: int = this.IndexOfLocal(rname)
+        if (li >= 0) {
+            var rt: string = this.LocalTypes.Get(li)
+            if (String_Length(rt) == 0 || rt == "?") { rt = this.LocalCapHints.Get(li) }
+            if (String_EndsWith(rt, "?")) { rt = String_Substring(rt, 0, String_Length(rt) - 1) }
+            if (String_Length(rt) == 0 || String_Contains(rt, "<")) { return "" }
+            return this.MethodParamType(this.FindMethodInPrograms(rt, mname), i)
+        }
+        let m: AstNode = this.FindMethodInPrograms(rname, mname)
+        if (m != null) { return this.MethodParamType(m, i) }
+        if (withPkg && this.PkgClassNs.Has(rname)) {
+            return this.PkgFuncParamType(rname, mname, i)
+        }
+        return ""
+    }
+
+    private string MethodParamType(AstNode m, int i) {
+        if (m == null) { return "" }
+        if (i >= m.Params.Count()) { return "" }
+        let mp: AstNode = m.Params.Get(i)
+        return mp.Str
+    }
+
+    // Parameter `i` of the package function `Cls.M`, from the C
+    // definition in the package's runtime header.
+    private string PkgFuncParamType(string cls, string mname, int i) {
+        let ns: string = this.PkgClassNs.Get(cls)
+        var g: string = PackageRegistry.ManglePackageSymbol(ns, cls + "_" + mname)
+        if (!this.GlobalIndex.Has(g)) { g = PackageRegistry.ManglePackageSymbol(ns, mname) }
+        if (!this.GlobalIndex.Has(g)) { return "" }
+        if (!this.PkgParamCTypes.Has(g)) {
+            var sig: string = "#none"
+            if (this.PkgHeaderByNs.Has(ns)) {
+                let hdr: string = this.PkgHeaderByNs.Get(ns)
+                if (!this.PkgHeaderText.Has(hdr)) {
+                    this.PkgHeaderText.Set(hdr, PackageRegistry.ReadTextFile(hdr))
+                }
+                let found: string = PackageRegistry.HeaderParamCTypes(this.PkgHeaderText.Get(hdr), g)
+                if (String_Length(found) > 0) { sig = found }
+            }
+            this.PkgParamCTypes.Set(g, sig)
+        }
+        let sig2: string = this.PkgParamCTypes.Get(g)
+        if (sig2 == "#none") { return "" }
+        let cts: List<string> = String_Split(sig2, "|")
+        if (i >= cts.Count()) { return "" }
+        return this.AmTypeFromParamC(cts.Get(i))
+    }
+
+    // A C parameter type as the Amalgame type a lambda parameter
+    // passed there should have.
+    private string AmTypeFromParamC(string t0) {
+        var t: string = String_Trim(t0)
+        if (String_StartsWith(t, "const ")) { t = String_Trim(String_Substring(t, 6, String_Length(t) - 6)) }
+        if (String_StartsWith(t, "struct ")) { t = String_Trim(String_Substring(t, 7, String_Length(t) - 7)) }
+        if (t == "code_string") { return "string" }
+        if (t == "code_bool" || t == "bool") { return "bool" }
+        if (t == "double" || t == "float") { return "float" }
+        if (t == "i64" || t == "int" || t == "long" || t == "int64_t" || t == "int32_t" ||
+            t == "uint64_t" || t == "uint32_t" || t == "size_t" || t == "intptr_t" ||
+            t == "long long" || t == "unsigned" || t == "unsigned int" || t == "unsigned long") {
+            return "int"
+        }
+        if (t == "AmalgameClosure*") { return "Closure" }
+        if (String_EndsWith(t, "*")) {
+            let base: string = String_Trim(String_Substring(t, 0, String_Length(t) - 1))
+            if (this.PkgOpaqueAm.Has(base)) { return base }
+            return "!" + t
+        }
+        return ""
+    }
+
+    // Whether `t` (a declared parameter type) can type a lambda
+    // parameter: a primitive, a collection or closure, or a known
+    // class / opaque package type. A type parameter (`T`) is not.
+    private bool IsConcreteParamType(string t0) {
+        var t: string = t0
+        if (String_EndsWith(t, "?")) { t = String_Substring(t, 0, String_Length(t) - 1) }
+        if (String_Length(t) <= 1) { return false }
+        if (t == "float" || t == "bool" || t == "string" || t == "Closure") { return true }
+        if (String_StartsWith(t, "List<") || String_StartsWith(t, "Map<") ||
+            String_StartsWith(t, "Set<") || String_StartsWith(t, "Closure<")) { return true }
+        if (this.PkgOpaqueAm.Has(t)) { return true }
+        if (String_Contains(t, "<")) { t = String_Substring(t, 0, String_IndexOf(t, "<")) }
+        return this.GlobalIndex.Has(t)
+    }
+
+    private void AddUseType(string t) {
+        if (String_Length(t) == 0 || t == "?") { return }
+        if (t == "int") {
+            this.UseInt = true
+            return
+        }
+        if (String_StartsWith(t, "!")) {
+            if (String_Length(this.UseNonInt) == 0) { this.UseNonInt = String_Substring(t, 1, String_Length(t) - 1) }
+            return
+        }
+        if (!this.IsConcreteParamType(t)) { return }
+        let n: int = this.UseTypes.Count()
+        for i in 0..n {
+            if (this.UseTypes.Get(i) == t) { return }
+        }
+        this.UseTypes.Add(t)
+    }
+
+    // Collect the uses of the lambda parameter `name` in `n`.
+    private void ScanParamUses(AstNode n, string name) {
+        if (n == null) { return }
+        if (this.IsLambdaNode(n)) {
+            // A nested lambda declaring the same name shadows it.
+            let lpn: int = n.Params.Count()
+            for pi in 0..lpn {
+                let np: AstNode = n.Params.Get(pi)
+                if (np.Name == name) { return }
+            }
+        }
+        if (n.Kind == NodeKind.VAR_DECL) {
+            if (n.Name == name) {
+                this.UseShadowed = true
+                return
+            }
+            if (n.Left != null && n.Left.Kind == NodeKind.IDENTIFIER && n.Left.Name == name) {
+                this.AddUseType(n.Str)
+            }
+        }
+        if (n.Kind == NodeKind.MEMBER && n.Left != null &&
+            n.Left.Kind == NodeKind.IDENTIFIER && n.Left.Name == name) {
+            if (String_Length(this.UseMember) == 0) { this.UseMember = name + "." + n.Name }
+            return
+        }
+        if (n.Kind == NodeKind.CALL || n.Kind == NodeKind.NEW_EXPR) {
+            let argc: int = n.Args.Count()
+            for i in 0..argc {
+                let a: AstNode = n.Args.Get(i)
+                if (a.Kind == NodeKind.IDENTIFIER && a.Name == name) {
+                    this.AddUseType(this.CallParamType(n, i, true))
+                }
+            }
+            // `n.ToString()` is valid on an int.
+            let callee = n.Left
+            if (n.Kind == NodeKind.CALL && callee != null && callee.Kind == NodeKind.MEMBER &&
+                callee.Name == "ToString" && callee.Left != null &&
+                callee.Left.Kind == NodeKind.IDENTIFIER && callee.Left.Name == name) {
+                for k in 0..argc { this.ScanParamUses(n.Args.Get(k), name) }
+                return
+            }
+        }
+        if (n.Left  != null) { this.ScanParamUses(n.Left, name) }
+        if (n.Right != null) { this.ScanParamUses(n.Right, name) }
+        if (n.Cond  != null) { this.ScanParamUses(n.Cond, name) }
+        if (n.Body  != null) { this.ScanParamUses(n.Body, name) }
+        if (n.Else  != null) { this.ScanParamUses(n.Else, name) }
+        let cc: int = n.Children.Count()
+        for ci in 0..cc { this.ScanParamUses(n.Children.Get(ci), name) }
+        let ac: int = n.Args.Count()
+        for ai in 0..ac { this.ScanParamUses(n.Args.Get(ai), name) }
+    }
+
+    private void InferLambdaParamsFromBody(AstNode lam) {
+        let pn: int = lam.Params.Count()
+        for pi in 0..pn {
+            let p: AstNode = lam.Params.Get(pi)
+            if (!this.IsUntypedParam(p)) { continue }
+            this.UseTypes    = new List<string>()
+            this.UseInt      = false
+            this.UseMember   = ""
+            this.UseNonInt   = ""
+            this.UseShadowed = false
+            if (lam.Left != null) { this.ScanParamUses(lam.Left, p.Name) }
+            if (lam.Body != null) { this.ScanParamUses(lam.Body, p.Name) }
+            if (this.UseShadowed) { continue }
+            let hint: string = "; annotate it as `(" + p.Name + ": T) =>`"
+            let tc: int = this.UseTypes.Count()
+            if (tc > 1 || (tc == 1 && this.UseInt)) {
+                var a: string = this.UseTypes.Get(0)
+                var b: string = "int"
+                if (tc > 1) { b = this.UseTypes.Get(1) }
+                this.Error("cannot infer the type of lambda parameter `" + p.Name +
+                    "`: it is used both as `" + a + "` and as `" + b + "`" + hint, p)
+                continue
+            }
+            if (tc == 1) {
+                p.Str = this.UseTypes.Get(0)
+                continue
+            }
+            if (this.UseInt) {
+                if (String_Length(this.UseNonInt) > 0) {
+                    this.Error("cannot infer the type of lambda parameter `" + p.Name +
+                        "`: it is used both as `int` and as `" + this.UseNonInt + "`" + hint, p)
+                }
+                continue
+            }
+            if (String_Length(this.UseMember) > 0) {
+                this.Error("cannot infer the type of lambda parameter `" + p.Name +
+                    "` (used as `" + this.UseMember + "`)" + hint, p)
+                continue
+            }
+            if (String_Length(this.UseNonInt) > 0) {
+                this.Error("cannot infer the type of lambda parameter `" + p.Name +
+                    "` (passed where `" + this.UseNonInt + "` is expected)" + hint, p)
+            }
+        }
     }
 
     private string CollectionElemType(string typeKey) {

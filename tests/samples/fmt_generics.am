@@ -1,0 +1,19 @@
+// amc fmt must keep the type arguments of `new` expressions.
+class Program {
+    public static void Main() {
+        let names = new List<string>()
+        names.Add("ada")
+        names.Add("grace")
+        Console.WriteLine("len=" + String_FromInt(String_Length(names.Get(1))))
+
+        let ages = new Map<string, int>()
+        ages.Set("ada", 36)
+        Console.WriteLine("age=" + String_FromInt(ages.Get("ada") + 1))
+
+        let grid = new List<List<int>>()
+        let row = new List<int>()
+        row.Add(7)
+        grid.Add(row)
+        Console.WriteLine("cell=" + String_FromInt(grid.Get(0).Get(0) * 6))
+    }
+}

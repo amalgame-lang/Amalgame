@@ -814,6 +814,15 @@ class Program {
         g_bug12.Add(new CoreCase("bug12: interpolated generic fields", "[PASS] bug12 — interpolated generic fields"))
         Program.RunGroup("./tests/samples/bug12_v091.am", "bug12_v091", g_bug12)
 
+        // ── bug13_lambda_param (5 cases): #736 untyped lambda parameters ──
+        let g_bug13: List<CoreCase> = new List<CoreCase>()
+        g_bug13.Add(new CoreCase("bug13: static method argument", "[PASS] bug13 — param typed from a static method argument"))
+        g_bug13.Add(new CoreCase("bug13: instance + ctor arguments", "[PASS] bug13 — param typed from instance method and constructor arguments"))
+        g_bug13.Add(new CoreCase("bug13: later typed-closure argument", "[PASS] bug13 — param typed from a later typed-closure argument"))
+        g_bug13.Add(new CoreCase("bug13: annotated local", "[PASS] bug13 — param typed from an annotated local"))
+        g_bug13.Add(new CoreCase("bug13: int params unchanged", "[PASS] bug13 — int parameters unchanged"))
+        Program.RunGroup("./tests/samples/bug13_lambda_param.am", "bug13_lambda_param", g_bug13)
+
         // ── generic_classes (5 cases) ──
         let g_generic_classes: List<CoreCase> = new List<CoreCase>()
         g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))
@@ -1112,6 +1121,15 @@ class Program {
         g_using_defer.Add(new CoreCase("cleanup: defer on return", "[PASS] defer on return"))
         g_using_defer.Add(new CoreCase("cleanup: contextual keywords", "[PASS] contextual keywords"))
         Program.RunGroup("./tests/samples/using_defer.am", "using_defer", g_using_defer)
+        // ── try_locals (6 cases): locals and lists across a throw (#724) ──
+        let g_try_locals: List<CoreCase> = new List<CoreCase>()
+        g_try_locals.Add(new CoreCase("try locals: int set in try", "[PASS] int set in try"))
+        g_try_locals.Add(new CoreCase("try locals: string in try and finally", "[PASS] string set in try and finally"))
+        g_try_locals.Add(new CoreCase("try locals: compound assign in loop", "[PASS] compound assign in loop"))
+        g_try_locals.Add(new CoreCase("try locals: local in another method", "[PASS] local in another method"))
+        g_try_locals.Add(new CoreCase("try locals: float set in try", "[PASS] float set in try"))
+        g_try_locals.Add(new CoreCase("try locals: list filled before rethrow", "[PASS] list filled before rethrow"))
+        Program.RunGroup("./tests/samples/try_locals.am", "try_locals", g_try_locals)
 
         // ── if_expr (4 cases) ──
         let g_if_expr: List<CoreCase> = new List<CoreCase>()
@@ -1247,7 +1265,7 @@ class Program {
             "./tests/samples/lib_e2e_consumer.c",
             "add=15 mul=30")
 
-        // run_check_fail (3 cases)
+        // run_check_fail (4 cases)
         Program.RunCheckFail("generic iface bad sig",
             "./tests/samples/generic_interfaces_bad.am",
             "expected type 'int' (from interface 'IComparable<int>'), got 'string'")
@@ -1258,6 +1276,10 @@ class Program {
         Program.RunCheckFail("let compound assign rejected",
             "./tests/samples/let_compound_assign_bad.am",
             "Cannot assign to immutable binding 'acc'")
+        // #736: an untyped lambda parameter that cannot be an int.
+        Program.RunCheckFail("untyped lambda param rejected",
+            "./tests/samples/bug13_lambda_param_bad.am",
+            "cannot infer the type of lambda parameter `c` (used as `c.Name`); annotate it as `(c: T) =>`")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",
@@ -1414,7 +1436,7 @@ class Program {
             }
 
             // Full session — compile a small C program with -g, drive DAP through bridge.
-            let dapProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let dapProg = String_Trim(Program.ShellRead("f=$(mktemp '" + Program.TempDir() + "/amc-core-XXXXXX') && mv \"$f\" \"$f.c\" && echo \"$f.c\""))
             let dapBin = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let cBody = "#include <stdio.h>\nint main() {\n    int x = 7;\n    int y = 11;\n    int sum = x + y;\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n"
             File.WriteAll(dapProg, cBody)
@@ -1463,7 +1485,7 @@ class Program {
             }
 
             // Pretty-print + drill-down: requires libgc + runtime/Amalgame_Collections.h
-            let listProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let listProg = String_Trim(Program.ShellRead("f=$(mktemp '" + Program.TempDir() + "/amc-core-XXXXXX') && mv \"$f\" \"$f.c\" && echo \"$f.c\""))
             let listBin  = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let listBody = "#include \"runtime/Amalgame_Collections.h\"\nint main() {\n    AmalgameList* xs = AmalgameList_new();\n    AmalgameList_add(xs, (void*)(intptr_t)10);\n    AmalgameList_add(xs, (void*)(intptr_t)20);\n    AmalgameList_add(xs, (void*)(intptr_t)30);\n    return 0;\n}\n"
             File.WriteAll(listProg, listBody)
@@ -1504,7 +1526,7 @@ class Program {
             // Map drill-down: AmalgameMap with 2 entries → varRef expand
             // walks capacity slots, emits one [.k, .v] pair per OCCUPIED
             // slot. Asserts both keys land in the output.
-            let mapProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let mapProg = String_Trim(Program.ShellRead("f=$(mktemp '" + Program.TempDir() + "/amc-core-XXXXXX') && mv \"$f\" \"$f.c\" && echo \"$f.c\""))
             let mapBin  = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let mapBody = "#include \"runtime/Amalgame_Collections.h\"\nint main() {\n    AmalgameMap* m = AmalgameMap_new();\n    AmalgameMap_set(m, \"foo\", (void*)(intptr_t)1);\n    AmalgameMap_set(m, \"bar\", (void*)(intptr_t)2);\n    return 0;\n}\n"
             File.WriteAll(mapProg, mapBody)
@@ -1546,7 +1568,7 @@ class Program {
             // (100+N), variables(varRef) issues -stack-list-variables
             // --frame N so the IDE can inspect any frame's locals, not
             // just frame 0.
-            let pfProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let pfProg = String_Trim(Program.ShellRead("f=$(mktemp '" + Program.TempDir() + "/amc-core-XXXXXX') && mv \"$f\" \"$f.c\" && echo \"$f.c\""))
             let pfBin  = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let pfBody = "#include <stdio.h>\nint helper(int p) {\n    int local_h = p * 2;\n    return local_h;\n}\nint main() {\n    int main_a = 5;\n    int main_b = helper(main_a);\n    printf(\"%d\\n\", main_b);\n    return 0;\n}\n"
             File.WriteAll(pfProg, pfBody)
@@ -1589,7 +1611,7 @@ class Program {
             // Set drill-down: AmalgameSet with 2 entries → varRef expand
             // walks capacity slots through ->map and emits [.k] only
             // (value side is sentinel 1 and meaningless).
-            let setProg = String_Trim(Program.ShellRead("mktemp --suffix=.c '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+            let setProg = String_Trim(Program.ShellRead("f=$(mktemp '" + Program.TempDir() + "/amc-core-XXXXXX') && mv \"$f\" \"$f.c\" && echo \"$f.c\""))
             let setBin  = String_Trim(Program.ShellRead("mktemp -u '" + Program.TempDir() + "/amc-core-XXXXXX'"))
             let setBody = "#include \"runtime/Amalgame_Collections.h\"\nint main() {\n    AmalgameSet* s = AmalgameSet_new();\n    AmalgameSet_add(s, \"alpha\");\n    AmalgameSet_add(s, \"beta\");\n    return 0;\n}\n"
             File.WriteAll(setProg, setBody)
@@ -1634,7 +1656,7 @@ class Program {
         // emitted Markdown carries the class heading, signatures, and
         // doc-comment bodies.
         let docSrc: string = "namespace Tests.Doc\n\n// Top-level intro comment for the class.\n// Spans two lines.\npublic class Greeter {\n    // Field doc.\n    public Name: string\n\n    // Method doc — appears under the method heading.\n    public string Greet(string who) {\n        return \"hello \" + who\n    }\n}\n"
-        let docFile: string = String_Trim(Program.ShellRead("mktemp --suffix=.am '" + Program.TempDir() + "/amc-core-XXXXXX'"))
+        let docFile: string = String_Trim(Program.ShellRead("f=$(mktemp '" + Program.TempDir() + "/amc-core-XXXXXX') && mv \"$f\" \"$f.am\" && echo \"$f.am\""))
         File.WriteAll(docFile, docSrc)
         let docOut = Process.RunCapture(Program.Sh("./amc doc '" + docFile + "' 2>&1"))
         let docTxt: string = docOut.Stdout

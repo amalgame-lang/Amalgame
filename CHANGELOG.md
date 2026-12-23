@@ -7,6 +7,42 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.3] — 2026-12-24
+
+Exceptions keep local values on macOS and with clang -O2, untyped lambda parameters are inferred, `amc fmt` keeps generic type arguments, and the installers survive the GitHub API rate limit.
+
+### Fixed
+- Exceptions (#724, #741) : une variable locale modifiée dans un
+  `try` reprenait son ancienne valeur dans le `catch` / `finally` avec
+  clang -O2 (macOS) et parfois gcc -O2 ; les locales assignées dans un
+  `try` sont maintenant déclarées `volatile` (C11 7.13.2.1). Une liste
+  remplie juste avant un `throw` pouvait aussi perdre ses éléments avec
+  clang -O2 (`GC_malloc` déclaré `malloc`) ; `_runtime.h` neutralise
+  cet attribut. Le C généré ne change pas pour les méthodes sans `try`.
+- Lambdas (#736, #739) : un paramètre sans annotation (`conn => …`
+  hors méthodes de liste) était compilé comme un entier ; gcc 14
+  refusait de le passer à une fonction de paquet qui attend un
+  pointeur. Le type est déduit de l'usage (paramètre `Closure<A, R>`,
+  argument d'une méthode ou d'une fonction de paquet typée) ; sinon
+  amc demande une annotation avec un message clair. `(c: WsConn) =>`
+  compile désormais aussi.
+- Installeurs (#743) : `install.sh` et `install.ps1` s'arrêtaient sans
+  message quand l'API GitHub refusait la requête (limite de 60
+  requêtes/heure par IP) ; ils lisent alors la version depuis la page
+  `releases/latest`. `install.ps1` fonctionne sous Windows PowerShell
+  5.1 (plus de `??` ni de caractères non ASCII).
+- `amc fmt` : `new List<string>()` devenait `new List()` ; le programme
+  formaté perdait ses types d'éléments et ne compilait plus. Les
+  arguments de type sont conservés.
+- Release (#740) : le workflow PDF ne marque plus une release « Latest »
+  par erreur.
+
+### Tests
+- `tests/samples/try_locals.am` (6 cas), `bug13_lambda_param.am`.
+- Harnais de test portable sous macOS (plus de `mktemp --suffix`,
+  #742). Test manuel macOS 26 (#724) : suite du compilateur 763/0,
+  paquets postgresql, sqlite, threading, web et async verts.
+
 ## [v0.9.2] — 2026-12-23
 
 `amc build` works on Apple Silicon macOS right after the installer, and the JSON parser and encoder are hardened by fuzzing.
@@ -5989,3 +6025,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.9.0]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.0
 [v0.9.1]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.1
 [v0.9.2]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.2
+[v0.9.3]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.3
