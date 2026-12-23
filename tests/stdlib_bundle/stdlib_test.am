@@ -446,7 +446,7 @@ class Program {
         g_collections.Add(new StdlibCase("Collections: Set.Remove", "after remove: 1"))
         Program.RunGroup("./tests/samples/stdlib_collections.am", "", "collections", g_collections)
 
-        // ── json (25 cases) ──
+        // ── json (32 cases) ──
         let g_json: List<StdlibCase> = new List<StdlibCase>()
         g_json.Add(new StdlibCase("Json: parse null", "[PASS] parse null"))
         g_json.Add(new StdlibCase("Json: parse true", "[PASS] parse true"))
@@ -474,6 +474,12 @@ class Program {
         g_json.Add(new StdlibCase("Json: round-trip nested", "[PASS] round-trip nested"))
         g_json.Add(new StdlibCase("Json: escape direct", "[PASS] escape direct"))
         g_json.Add(new StdlibCase("Json: chained calls", "[PASS] chained calls"))
+        g_json.Add(new StdlibCase("Json: nesting limit", "[PASS] nesting limit"))
+        g_json.Add(new StdlibCase("Json: nesting far too deep", "[PASS] nesting far too deep"))
+        g_json.Add(new StdlibCase("Json: encode non-finite as null", "[PASS] encode non-finite as null"))
+        g_json.Add(new StdlibCase("Json: encode negative zero", "[PASS] encode negative zero"))
+        g_json.Add(new StdlibCase("Json: encode duplicate keys", "[PASS] encode duplicate keys"))
+        g_json.Add(new StdlibCase("Json: long strings parse and encode", "[PASS] long strings parse and encode"))
         Program.RunGroup("./tests/samples/stdlib_json.am", "src/stdlib/json.am", "json", g_json)
 
         // ── result (6 cases) ──
