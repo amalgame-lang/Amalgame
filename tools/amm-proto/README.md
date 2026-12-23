@@ -1,0 +1,48 @@
+# amm-proto — AMM phase 2 prototype (request regions in the reference server)
+
+Tools behind `docs/memory-management/amm-measure.md` §7. They build the
+reference server (`refapp`, Mosaic + net-http + PostgreSQL, one worker,
+amalgame-async fibers) with **one memory region per HTTP request**, check
+that it still answers correctly, and compare it with the normal GC build.
+Nothing here is released or used by amc; the code generator, the runtime
+headers and the packages' released versions are unchanged.
+
+| file | role |
+|---|---|
+| `amm_proto.h` | Force-included (`gcc -include`) into every C file of the AMM build. Redirects `GC_MALLOC` / `GC_MALLOC_ATOMIC` (hence `code_alloc`) to the current region, makes `GC_REALLOC` / `GC_FREE` / `GC_STRDUP` / `GC_register_finalizer` region-aware, saves and restores the current region around `swapcontext` (fiber switches), and defines the request hooks `AMM_REQUEST_BEGIN/END` and `AMM_PERSIST_BEGIN/END`. The region is used only when `AMM_REGIONS=1`. `-DAMM_PROTO_QUARANTINE` turns it into an escape finder (below). |
+| `build.sh` | `build.sh <variant> [gcc flags]`: a `gcc` wrapper first on `PATH`, a private copy of the amc tree (stdlib archive rebuilt through the wrapper, runtime single-char table patched to persist), a private package cache with the net-http and postgresql headers of their `feature/amm-proto` branches, then `amc build`. Output: `$W/<variant>/app/refapp` (`W=~/ammphase2`). |
+| `battery.sh` | Functional sequence (all routes, error cases, keep-alive, pipelining), output without `Date`, for a diff against the GC build on a copy of the same database. |
+| `check.sh` + `check.lua.in` | Mixed 80/20 wrk load where every response is validated (a read must return note N for id N, a write `{"id":n}`), with keep-alive and optional pipelining. |
+| `symbolize.sh` | Resolves the frames printed by the quarantine build when request memory is used after its release. |
+| `bench.sh` | One benchmark run (`wrk -t4 -c128`, 5 s warm-up, 15 s measured) with `GC_PRINT_STATS`: req/s, p50/p99, collections and their time in the window, CPU, GC heap, in-use heap, RSS; with `perf`, the share of samples per shared object. |
+| `rss.sh` | RSS under 10 minutes of fixed-rate mixed load (same load as `tools/amm-measure/rss.sh`), several servers at once on different ports. |
+| `results/` | Raw results of the 2026-12-23 runs: `bench.txt` (one RESULT line per run), `rss.txt` + `rss_samples_*.txt`, the validated loads (`wrk_amm*.txt`, CHECK lines) and the battery output with its diff against the GC build. |
+
+The package side lives on unreleased branches, never merged:
+`amalgame-net-http` `feature/amm-proto` (request hooks in the async
+keep-alive loop) and `amalgame-database-postgresql` `feature/amm-proto`
+(`persist` around the lazy opening of pool connections).
+
+## Variants used in §7
+
+```bash
+build.sh amm                                    # regions, 64 KiB blocks
+build.sh amm16 -DAMC_REGION_BLOCK_SIZE=16384    # regions, 16 KiB blocks
+build.sh ammd  -DAMC_REGION_DEBUG -DAMM_PROTO_COUNT          # 0xDD poisoning + counters
+build.sh ammq  -DAMM_PROTO_QUARANTINE -g -fno-omit-frame-pointer   # escape finder
+```
+
+The GC build is the same refapp built with the same amc and packages
+without the wrapper (`$W/gc/app/refapp`).
+
+## Quarantine (escape finder)
+
+With `-DAMM_PROTO_QUARANTINE` each request region takes fresh pages from a
+64 GiB reserved arena, registered as GC roots while the request runs.
+At the end of the request the pages are dropped and set `PROT_NONE`, and
+never reused. Any later read or write of request memory faults; the
+SIGSEGV handler prints the address and a backtrace (`symbolize.sh`
+resolves it). Unlike 0xDD poisoning, it catches the first access, even
+one that would read plausible stale data, and it points at the reader.
+It runs at ~11–13 k req/s on the reference server, so it can be used
+under real load.

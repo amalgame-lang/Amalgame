@@ -96,15 +96,31 @@ Mosaic ouvre une région autour du handler, derrière un drapeau
 référence seulement. Pas de contrôle d'échappement : c'est une mesure,
 pas une fonctionnalité.
 
-- [ ] Région par requête dans le worker HTTP/1.1 (et la fibre async)
-- [ ] Chaînes et objets du handler alloués via `AMC_ALLOC`
-      (build du serveur de référence en mode AMM)
-- [ ] Sites qui s'échappent (mesurés en phase 0) passés en `persist`
-- [ ] Benchmark avant / après : req/s, p99, CPU GC, RSS en charge longue
+- [x] Région par requête dans le worker HTTP/1.1 (et la fibre async) :
+      boucle keep-alive du serveur à fibres de net-http (branche
+      `feature/amm-proto`, non publiée), région sauvée / restaurée autour
+      de chaque `swapcontext`, drapeau `AMM_REGIONS=1`
+- [x] Chaînes et objets du handler alloués via `AMC_ALLOC` (build du
+      serveur de référence en mode AMM : `tools/amm-proto`, en-tête
+      forcé, aucun changement du générateur ni du runtime)
+- [x] Sites qui s'échappent passés en `persist` : trouvés par un build
+      « quarantaine » (pages des requêtes terminées rendues inaccessibles) ;
+      6 sites recensés, 3 traités (`amm-measure.md` §7.3)
+- [x] Benchmark avant / après : req/s, p99, CPU GC, RSS en charge longue
+      (`amm-measure.md` §7.4–7.5)
 
 **Critère de passage :** gain net et publiable (CPU GC divisé par
 plusieurs, p99 et RSS meilleurs). Sinon, on s'arrête et on documente
 pourquoi.
+
+**Résultat (2026-12-23, `amm-measure.md` §7) : franchi en partie.**
+CPU du GC : collections ÷ 50 à 500, part de libgc dans le profil ÷ 10
+(13,9 → 1,2 % en lecture, 25,7 → 2,7 % en écriture). RSS : −21 à −29 %
+sous 128 connexions, −26 à −31 % en charge longue (21,2 → 15,7 Mo, 14,6
+Mo avec des blocs de 16 Kio), −47 % à configuration du GC identique.
+p99 et débit : inchangés au bruit près (le GC n'était pas le goulot).
+1,64 million de requêtes validées, 0 réponse fausse. Le critère p99
+n'est pas tenu : passage en phase 3 à décider par le mainteneur.
 
 ---
 

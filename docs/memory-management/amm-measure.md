@@ -473,3 +473,225 @@ JSON préalloués d'amc 0.9.2 et la pile de net-http v0.34.x non plus
   tas et le nombre de collections. La référence de §6.2 (21,3 Mo) reste
   valable comme valeur observée, avec un tas de 8 Mo dont ≈ 1,5 Mo
   vivant.
+
+## 7. Phase 2 — prototype Mosaic (une région par requête)
+
+Mesuré le 2026-12-23, même pile que §6 sauf web **v0.44.0** (session
+paresseuse livrée) : amc 0.9.2, net-http v0.34.2, postgresql v0.5.2,
+async v0.4.1. Outils : `tools/amm-proto/` (voir son README). Rien de
+publié ne change : ni le générateur, ni les en-têtes du runtime, ni les
+versions livrées des paquets.
+
+### 7.1 Ce que fait le prototype
+
+- **Build AMM sans toucher au code.** Un faux `gcc` placé en tête du
+  `PATH` ajoute `-include tools/amm-proto/amm_proto.h` à toutes les
+  compilations qu'amc lance : le C généré de l'application, les façades
+  des paquets (cache de paquets séparé, `AMALGAME_PACKAGES_DIR`, pour ne
+  jamais mélanger les `.o`) et l'archive stdlib d'amc (reconstruite dans
+  une copie de l'arbre amc). L'en-tête inclut `runtime/amc_region.h`
+  (phase 1) puis redéfinit `GC_MALLOC` / `GC_MALLOC_ATOMIC` (donc
+  `code_alloc`) vers `amc_alloc` : région courante si une requête est
+  ouverte, GC sinon. `GC_REALLOC`, `GC_FREE`, `GC_STRDUP` et
+  `GC_register_finalizer` reconnaissent un pointeur de région (un objet
+  de région est à l'intérieur d'un bloc non collectable : `GC_base(p) !=
+  p`).
+- **Une région par requête.** Branche `feature/amm-proto` de
+  amalgame-net-http (non publiée) : la boucle keep-alive du serveur à
+  fibres appelle `AMM_REQUEST_BEGIN()` avant d'analyser la requête et
+  `AMM_REQUEST_END()` après le gestionnaire (la réponse est déjà envoyée)
+  et `ResetForReuse`. La région couvre donc aussi l'analyse HTTP
+  (méthode, chemin, en-têtes, corps), pas seulement le gestionnaire
+  Mosaic. Hors build AMM, ces macros ne produisent rien. Drapeau
+  expérimental : la région n'est utilisée qu'avec `AMM_REGIONS=1`.
+- **Fibres.** `swapcontext` est redéfini dans le même en-tête : la région
+  courante du contexte qu'on quitte est gardée sur sa propre pile et
+  restaurée quand il reprend ; une fibre neuve démarre sans région.
+  Aucun changement dans amalgame-async (c'est l'équivalent du crochet
+  décrit dans `amm-runtime.md`, posé autour de chaque `swapcontext`).
+- **`persist`.** `AMM_PERSIST_BEGIN/END` autour de l'ouverture paresseuse
+  des connexions du pool PostgreSQL (branche `feature/amm-proto` de
+  amalgame-database-postgresql, 2 lignes), et la table des 256 chaînes
+  d'un caractère du runtime amc allouée par le GC (réécrite par
+  `build.sh` dans la copie privée du runtime).
+
+### 7.2 Correction
+
+Trois builds de la même source : `amm` (régions, blocs de 64 Kio),
+`ammd` (`AMC_REGION_DEBUG` : mémoire libérée remplie de 0xDD, contrôles
+enter/leave, compteurs) et **`ammq`, un détecteur d'échappements** écrit
+pour cette phase : chaque requête reçoit des pages neuves d'une arène
+réservée de 64 Gio, déclarées racines GC pendant la requête, puis rendues
+`PROT_NONE` à sa fin et jamais réutilisées. Le premier accès à de la
+mémoire d'une requête terminée provoque un SIGSEGV dont le gestionnaire
+imprime l'adresse et la pile (symbolisée par `symbolize.sh`). À la
+différence du poison 0xDD, il attrape aussi une lecture qui aurait
+rendu une donnée périmée plausible, et il désigne le lecteur. Il tient
+11 à 13 k req/s, donc s'utilise sous vraie charge.
+
+| test | build | résultat |
+|---|---|---|
+| séquence fonctionnelle (`battery.sh` : toutes les routes, inscription, connexion, erreurs 400/401/404/409, JSON invalide, PUT/DELETE, `/metrics`, 60 requêtes sur une connexion keep-alive, 4 requêtes en pipeline dans un segment), base clonée identique pour chaque build | `ammq`, `ammd` contre GC | réponses **identiques** octet pour octet (statuts, corps, `Set-Cookie`), hors en-tête `Date`, horodatages des notes créées et la somme des durées de `/metrics` |
+| charge mixte 80/20 validée réponse par réponse (`check.sh` : une lecture doit rendre la note N pour l'id N, une écriture `{"id":n}`), c20 / c64 pipeline 3 / c128 / c128 pipeline 4 / c128 pipeline 2 | `ammq` (5 runs, 20 s), `ammd` (2 runs, 10 et 30 s) | **1,64 million de requêtes (1,06 M en quarantaine), 0 réponse fausse, 0 plantage**, serveur vivant après chaque run |
+
+Compteurs (`ammd`, 148 290 requêtes mixtes) : 76 allocations par requête
+servies par la région (0,8 × 62 + 0,2 × 132 : exactement les chiffres de
+§6.1), 206 allocations GC pour tout le processus, 2 collections, un bloc
+de 64 Kio par requête en vol (20 blocs pour 20 connexions, 128 pour 128),
+jamais de bloc dédié (aucune allocation > 16 Kio).
+
+### 7.3 Objets qui s'échappent (entrée de la phase 3)
+
+Trouvés par `ammq` (les deux premiers plantaient à la deuxième ou
+cinquième requête) ou par lecture du code des chemins non exercés :
+
+| # | site | nature | traité dans le prototype par |
+|---|---|---|---|
+| 1 | runtime amc, `__amc_char_table` (`String_CharAt1`) | cache statique rempli au premier usage, donc dans la première requête ; relu ensuite par toutes (`HttpResponse.HeaderValueHasControl` → `PoweredBy.Apply`) | allocation GC forcée (`persist`) |
+| 2 | postgresql, `Acquire` → `Open` | connexion du pool ouverte paresseusement pendant une requête, gardée par le pool (`p->idle`) ; plantage dans `PostgreSQL_Query` à la requête suivante | `AMM_PERSIST_BEGIN/END` |
+| 3 | net-http, `AmalgameH1Conn` | la connexion (objet GC, vit tant que le client garde la connexion) pointe vers les chaînes de la requête (méthode, chemin, en-têtes, corps, `pending`) jusqu'à `ResetForReuse` | fin de région placée après `ResetForReuse`, aussi sur la sortie sans keep-alive |
+| 4 | threading, `MutexNew` (via `Session` sur les routes qui l'utilisent) | finaliseur enregistré sur un objet de la requête (une par écriture) | finaliseur ignoré et compté (`pthread_mutex_destroy` est sans effet sous glibc) ; à trancher en phase 3 : un objet finalisable n'a pas sa place dans une région |
+| 5 | postgresql, `db->last_error` / `p->last_error` / `rs->last_error` sur les chemins d'erreur | chaîne de la requête rangée dans la connexion persistante ; relue seulement si `LastError` est appelé avant la requête SQL suivante | non traité (aucune erreur SQL dans les tests) |
+| 6 | async, `FiberSpawn` depuis un gestionnaire | la fibre et sa pile de 64 Kio seraient dans la région de la requête qui la crée | non exercé par le serveur de référence (les fibres de connexion sont créées par la boucle d'acceptation, hors région) |
+
+Rien d'autre dans Mosaic, net-http, le routeur, la session à cookie
+signé, l'observabilité ou le JSON : leurs objets longs sont créés avant
+la première requête. La phase 3 doit donc surtout savoir dire « cache
+statique rempli paresseusement », « objet rangé dans un pool / une
+connexion » et « objet finalisable ».
+
+### 7.4 Mesures
+
+Méthode : `bench.sh`, un worker, `wrk -t4 -c128`, 5 s de chauffe puis
+15 s mesurées, `GC_PRINT_STATS=1` (collections de la fenêtre lues dans
+le journal), CPU du processus par `/proc/PID/stat`, RSS à la fin. Même
+configuration du GC des deux côtés : celle de Mosaic (`GC_FREE_SPACE_DIVISOR`
+1), rien d'autre. Runs alternés GC / amm / amm16 / amm0, 3 runs chacun
+(2 pour amm0), plus un run sous `perf record -e cpu-clock` (échantillons
+côté utilisateur seulement : `perf_event_paranoid` = 2). `amm16` = blocs
+de 16 Kio au lieu de 64 ; `amm0` = build AMM avec `AMM_REGIONS=0` (coût
+de l'indirection seule). Machine non garantie au repos (charge 1,3 à 6,5,
+un autre agent lançait des tests) : ±7 % entre runs identiques.
+
+**Route de lecture** (`GET /bench/note/:id`, serveur à 100 % d'un cœur) :
+
+| | GC | amm0 | amm | amm16 |
+|---|---|---|---|---|
+| req/s (moyenne, min–max) | 23 660 (22 930–24 980) | 24 420 (23 770–25 070) | 24 580 (22 840–26 040) | 25 070 (23 210–26 260) |
+| p99 (moyenne, min–max) | 9,3 ms (8,9–10,2) | 8,4 ms (8,3–8,4) | 10,1 ms (7,6–12,9) | 8,4 ms (6,5–10,9) |
+| CPU serveur / requête | 42,3 µs | 40,9 µs | 40,7 µs | 39,9 µs |
+| collections en 15 s | 68–74 | 70–71 | **1** | **0** |
+| temps de collection en 15 s | 135–143 ms (0,9 % du CPU) | 139–141 ms | **2,2 ms** | **0** |
+| part de libgc (perf, échantillons utilisateur) | 13,9 % | – | **1,2 %** | **1,2 %** |
+| tas GC à la fin | 28,7–33,0 Mo | 33,0 Mo | 24,8 Mo | **8,1–8,4 Mo** |
+| tas en usage (`In-use heap`) | 8,7–8,9 Mo | 8,7–8,9 Mo | 17,1–17,9 Mo | 7,3–7,6 Mo |
+| RSS à la fin | 43,4–47,6 Mo | 47,7 Mo | **37,6 Mo** | **33,7–33,8 Mo** |
+
+**Route d'écriture** (`POST /api/notes` avec session, serveur à ≈ 29 %
+d'un cœur : le débit est fixé par les INSERT PostgreSQL) :
+
+| | GC | amm0 | amm | amm16 |
+|---|---|---|---|---|
+| req/s (moyenne, min–max) | 4 690 (4 670–4 700) | 4 650 (4 650–4 660) | 4 600 (4 520–4 720) | 4 680 (4 610–4 790) |
+| p99 (min–max) | 36,5–38,3 ms | 37,3–39,3 ms | 36,2–75,6 ms (un run à 75,6) | 33,7–41,2 ms |
+| CPU serveur / requête | 61,4 µs | 63,4 µs | **56,9 µs (−7 %)** | **56,1 µs (−9 %)** |
+| collections en 15 s | 52–62 | 48–55 | 0–1 | 0 |
+| temps de collection en 15 s | 131–150 ms (3,2 % du CPU) | 121–147 ms | 0–2,4 ms | 0 |
+| part de libgc (perf) | 25,7 % | – | **2,7 %** | **2,9 %** |
+| tas GC à la fin | 31,8–35,8 Mo | 33,6–37,4 Mo | 8,4 Mo (24,8 dans un run) | 8,2–8,4 Mo |
+| RSS à la fin | 46,5–50,7 Mo | 48,4–52,6 Mo | **37,7–40,0 Mo** | **33,7–34,1 Mo** |
+
+Lecture :
+
+- **Le GC disparaît du chemin de la requête.** Collections ÷ 70 (lecture)
+  et ÷ 50 (écriture) : il en reste une par run, au démarrage. Le temps
+  de libgc dans le profil tombe de 13,9 % à 1,2 % (lecture) et de 25,7 %
+  à 2,7 % (écriture) : ÷ 10. Ce qui reste est `GC_set_stackbottom`,
+  appelé à chaque changement de fibre par amalgame-async, sans rapport
+  avec l'allocation. Le coût propre des régions ne se voit pas dans le
+  profil (l'allocation est en ligne ; la remise à zéro à la libération,
+  ≈ 5,5 Ko par requête, est un `memset` de libc).
+- **CPU par requête : −4 à −6 % en lecture, −7 à −9 % en écriture.** En
+  lecture l'écart est dans le bruit (amm0, qui fait le même travail que
+  GC plus l'indirection, sort lui-même 3 % devant GC). En écriture le
+  CPU est mesuré sur un serveur non saturé et l'écart est stable sur
+  les trois runs. Le débit ne bouge pas au-delà du bruit : le GC n'a
+  jamais été le goulot à ces débits (§5, §6.3).
+- **p99 : pas d'amélioration mesurable.** Les écarts entre runs d'un même
+  build (6,5 à 12,9 ms en lecture) dépassent l'écart entre builds. Sous
+  128 connexions et un cœur saturé, le p99 est fait de file d'attente ;
+  une pause GC de 2 ms toutes les 200 ms y pèse peu.
+- **Mémoire : −21 % de RSS avec des blocs de 64 Kio, −29 % avec 16 Kio**
+  (lecture, c128). Le tas GC n'a plus besoin de grandir : 8 Mo au lieu de
+  33 Mo avec des blocs de 16 Kio. Avec des blocs de 64 Kio, les blocs des
+  128 requêtes en vol (8 Mo, comptés dans `In-use heap` car non
+  collectables) font monter le tas à 24,8 Mo : une requête n'utilise que
+  ≈ 5,5 Ko (lecture) à 15 Ko (écriture), le bloc de 64 Kio est trop gros
+  pour une requête de serveur. 16 Kio ne coûte rien en débit ici.
+
+### 7.5 RSS sous charge longue
+
+`rss.sh` : même charge que §6.2 (un worker, `wrk -t2 -c20`, 10 ms entre
+deux requêtes d'une connexion, 80 % lectures, 20 % écritures avec
+session), 10 minutes, RSS relevé toutes les 10 s puis 30 s après l'arrêt.
+Les cinq serveurs ont tourné **en même temps** (ports différents, même
+base), donc dans les mêmes conditions de machine ; deux d'entre eux avec
+une taille initiale de tas imposée identique (`GC_INITIAL_HEAP_SIZE=16M`)
+pour neutraliser les marches de dimensionnement de Boehm (§6.4).
+
+| | GC | amm | amm16 | GC, tas initial 16 Mo | amm, tas initial 16 Mo |
+|---|---|---|---|---|---|
+| requêtes en 10 min | 1 085 320 | 1 086 463 | 1 086 402 | 1 085 184 | 1 086 361 |
+| p99 | 4,41 ms | 4,37 ms | 4,36 ms | 4,41 ms | 4,38 ms |
+| RSS de t = 10 s à t = 600 s | **21 208 Ko, constant** | **15 660 Ko, constant** | **14 628 Ko, constant** | 30 188 Ko, constant | 15 968 Ko, constant |
+| RSS 30 s après l'arrêt | 21 208 Ko | 15 660 Ko | 14 628 Ko | 30 188 Ko | 15 968 Ko |
+| collections en 10 min | 1 137 | 2 | 4 | 486 | 1 |
+| tas GC à la fin | 8 188 Kio | 2 044 Kio | 2 044 Kio | 16 384 Kio | 16 384 Kio |
+| tas en usage (dernière collection) | 1 499 Kio | 1 491 Kio | 1 589 Kio | 1 544 Kio | – (pas de collection après le démarrage) |
+
+- Le RSS reste plat partout : ni le GC ni les régions ne dérivent sur
+  1,1 million de requêtes. Le pool de régions garde ses blocs (≈ 20
+  blocs pour 20 connexions) et n'en demande plus.
+- **−26 % (64 Kio) et −31 % (16 Kio)** à configuration du GC par défaut,
+  **−47 %** à tas initial imposé identique : le build GC parcourt tout
+  son tas de 16 Mo entre deux collections et touche toutes ses pages ; le
+  build à régions réutilise toujours les mêmes blocs et ne touche
+  presque rien du tas GC. Le tas vivant est le même des deux côtés
+  (≈ 1,5 Mo, surtout les piles de fibres) : le gain vient de la place
+  libre que Boehm n'a plus besoin de garder.
+- p99 identique (4,4 ms ; les cinq serveurs partageaient la machine, d'où
+  un p99 plus haut qu'en §6.2).
+
+### 7.6 Verdict
+
+Critère de la phase 2 : « gain net et publiable (CPU GC divisé par
+plusieurs, p99 et RSS meilleurs) ».
+
+| critère | résultat | atteint ? |
+|---|---|---|
+| CPU du GC divisé par plusieurs | collections ÷ 50 à 500, temps de collection 0,9–3,2 % du CPU → ≈ 0 ; part de libgc dans le profil ÷ 10 (13,9 → 1,2 % en lecture, 25,7 → 2,7 % en écriture) | **oui, largement** |
+| RSS meilleur | −21 à −29 % sous 128 connexions, −26 à −31 % en charge longue, −47 % à configuration du GC imposée identique ; plat sur 10 min | **oui** |
+| p99 meilleur | identique au bruit près (lecture, écriture, charge longue) | **non** |
+| (débit, CPU / requête) | débit inchangé au bruit près ; CPU par requête −7 à −9 % en écriture, −4 à −6 % en lecture (dans le bruit) | neutre à légèrement positif |
+| correction | 1,64 million de requêtes validées, réponses identiques au build GC, 0 plantage ; 6 sites d'échappement recensés, 3 traités par `persist` / ordre de libération | **oui** |
+
+**Gate franchi en partie : oui pour le CPU du GC et la mémoire, non pour
+la latence.** Le gain publiable est « le GC ne travaille plus pendant les
+requêtes (une collection au démarrage au lieu de 2 par seconde) et le
+serveur occupe un quart à un tiers de mémoire en moins », pas « le serveur
+est plus rapide » : sur ce serveur, le GC coûtait déjà peu (§6.3) et ne
+fixait ni le débit ni le p99. Ce qu'il faut garder en tête pour la
+suite :
+
+- Le gain mémoire est réel mais dépend de la taille de bloc : 64 Kio est
+  trop gros pour une requête de serveur (5–15 Ko utilisés) ; **16 Kio**
+  fait mieux partout, sans coût mesurable. À reprendre dans
+  `amc_region.h` (bloc par défaut ou premier bloc plus petit).
+- Les échappements réels sont peu nombreux et de trois sortes seulement
+  (cache statique rempli paresseusement, objet rangé dans un pool ou une
+  connexion, objet finalisable). C'est une bonne nouvelle pour la
+  phase 3 : le contrôle d'échappement doit au minimum les reconnaître, et
+  le détecteur en quarantaine de `tools/amm-proto` peut servir de banc
+  de validation (zéro faux négatif attendu sur ces trois sites).
+- La décision de passer à la phase 3 revient au mainteneur : le critère
+  p99 n'est pas tenu, les deux autres le sont avec une marge nette.

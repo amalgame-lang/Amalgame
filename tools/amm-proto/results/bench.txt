@@ -1,0 +1,35 @@
+load 1.32 1.58 0.91
+RESULT label=read_gc_1 route=read regions=0 rps=24984.49 p50=4.75ms p99=8.92ms gc_n=74 gc_ms=142.7 cpu_ms=14990 wall_ms=15009 heap_kib=28732 inuse_kib=8926+30 rss_kb=43432 hwm_kb=47320   
+RESULT label=read_amm_1 route=read regions=1 rps=26042.03 p50=4.55ms p99=9.78ms gc_n=1 gc_ms=2.3 cpu_ms=14980 wall_ms=15010 heap_kib=24764 inuse_kib=17602+8 rss_kb=37568 hwm_kb=37568   requests=527633
+RESULT label=read_amm16_1 route=read regions=1 rps=26255.38 p50=4.57ms p99=7.79ms gc_n=0 gc_ms=0.0 cpu_ms=14970 wall_ms=15010 heap_kib=8380 inuse_kib=7543+8 rss_kb=33740 hwm_kb=33740   requests=522021
+RESULT label=read_amm0_1 route=read regions=0 rps=25067.47 p50=4.78ms p99=8.41ms gc_n=70 gc_ms=139.0 cpu_ms=14990 wall_ms=15011 heap_kib=32956 inuse_kib=8902+31 rss_kb=47684 hwm_kb=47684   
+load 4.36 2.59 1.33
+RESULT label=read_gc_2 route=read regions=0 rps=23070.30 p50=5.22ms p99=8.85ms gc_n=69 gc_ms=136.1 cpu_ms=15070 wall_ms=15107 heap_kib=32892 inuse_kib=8688+17 rss_kb=47564 hwm_kb=47564   
+RESULT label=read_amm_2 route=read regions=1 rps=24849.66 p50=4.91ms p99=7.56ms gc_n=1 gc_ms=2.2 cpu_ms=14970 wall_ms=15009 heap_kib=24764 inuse_kib=17065+8 rss_kb=37600 hwm_kb=37600   requests=495432
+RESULT label=read_amm16_2 route=read regions=1 rps=23212.71 p50=5.05ms p99=10.85ms gc_n=0 gc_ms=0.0 cpu_ms=14980 wall_ms=15011 heap_kib=8092 inuse_kib=7345+8 rss_kb=33764 hwm_kb=33764   requests=475341
+RESULT label=read_amm0_2 route=read regions=0 rps=23770.32 p50=5.12ms p99=8.33ms gc_n=71 gc_ms=140.7 cpu_ms=15090 wall_ms=15106 heap_kib=32956 inuse_kib=8700+17 rss_kb=47664 hwm_kb=47664   
+load 5.53 3.37 1.71
+RESULT label=read_gc_3 route=read regions=0 rps=22927.00 p50=5.21ms p99=10.19ms gc_n=68 gc_ms=135.2 cpu_ms=15090 wall_ms=15107 heap_kib=32956 inuse_kib=8933+28 rss_kb=47560 hwm_kb=47560   
+RESULT label=read_amm_3 route=read regions=1 rps=22842.61 p50=5.04ms p99=12.87ms gc_n=1 gc_ms=2.2 cpu_ms=15080 wall_ms=15106 heap_kib=24764 inuse_kib=17732+8 rss_kb=37592 hwm_kb=37592   requests=475524
+RESULT label=read_amm16_3 route=read regions=1 rps=25751.20 p50=4.85ms p99=6.45ms gc_n=0 gc_ms=0.0 cpu_ms=15000 wall_ms=15011 heap_kib=8380 inuse_kib=7592+8 rss_kb=33776 hwm_kb=33776   requests=516736
+RESULT label=read_gc_perf route=read regions=0 rps=23320.12 p50=5.23ms p99=8.80ms gc_n=69 gc_ms=139.5 cpu_ms=15080 wall_ms=15107 heap_kib=28956 inuse_kib=8918+27 rss_kb=43628 hwm_kb=47380 libgc=13.9% libc=29.2% kernel=0.0%  
+RESULT label=read_amm_perf route=read regions=1 rps=24902.09 p50=4.95ms p99=8.27ms gc_n=1 gc_ms=2.3 cpu_ms=14990 wall_ms=15011 heap_kib=24764 inuse_kib=17868+8 rss_kb=37572 hwm_kb=37572 libgc=1.2% libc=34.0% kernel=0.0%  requests=504019
+RESULT label=read_amm16_perf route=read regions=1 rps=24643.47 p50=4.96ms p99=7.64ms gc_n=0 gc_ms=0.0 cpu_ms=14990 wall_ms=15009 heap_kib=8188 inuse_kib=7426+8 rss_kb=33644 hwm_kb=33644 libgc=1.2% libc=35.0% kernel=0.0%  requests=491380
+load 6.50 4.42 2.30
+RESULT label=write_gc_1 route=write regions=0 rps=4692.88 p50=26.58ms p99=36.54ms gc_n=53 gc_ms=135.6 cpu_ms=4370 wall_ms=15017 heap_kib=35360 inuse_kib=9917+67 rss_kb=50344 hwm_kb=54516   
+RESULT label=write_amm_1 route=write regions=1 rps=4716.31 p50=26.56ms p99=36.19ms gc_n=0 gc_ms=0.0 cpu_ms=3890 wall_ms=15016 heap_kib=8380 inuse_kib=7792+16 rss_kb=40000 hwm_kb=44948   requests=94198
+RESULT label=write_amm16_1 route=write regions=1 rps=4791.21 p50=26.33ms p99=33.65ms gc_n=0 gc_ms=0.0 cpu_ms=3920 wall_ms=15017 heap_kib=8284 inuse_kib=7493+16 rss_kb=33720 hwm_kb=44848   requests=96023
+RESULT label=write_amm0_1 route=write regions=0 rps=4645.77 p50=26.70ms p99=39.34ms gc_n=55 gc_ms=146.8 cpu_ms=4440 wall_ms=15018 heap_kib=33616 inuse_kib=9905+63 rss_kb=48440 hwm_kb=55612   
+load 3.24 3.90 2.30
+RESULT label=write_gc_2 route=write regions=0 rps=4703.16 p50=26.53ms p99=36.75ms gc_n=62 gc_ms=149.9 cpu_ms=4270 wall_ms=15021 heap_kib=31796 inuse_kib=9880+76 rss_kb=46508 hwm_kb=47260   
+RESULT label=write_amm_2 route=write regions=1 rps=4545.94 p50=26.57ms p99=75.62ms gc_n=0 gc_ms=0.0 cpu_ms=3960 wall_ms=15020 heap_kib=8380 inuse_kib=7792+16 rss_kb=39884 hwm_kb=44944   requests=91499
+RESULT label=write_amm16_2 route=write regions=1 rps=4644.25 p50=26.69ms p99=39.12ms gc_n=0 gc_ms=0.0 cpu_ms=3900 wall_ms=15013 heap_kib=8236 inuse_kib=7442+16 rss_kb=33836 hwm_kb=45012   requests=93047
+RESULT label=write_amm0_2 route=write regions=0 rps=4657.64 p50=26.65ms p99=37.30ms gc_n=48 gc_ms=121.2 cpu_ms=4390 wall_ms=15018 heap_kib=37432 inuse_kib=9868+62 rss_kb=52552 hwm_kb=54616   
+load 2.40 3.53 2.30
+RESULT label=write_gc_3 route=write regions=0 rps=4674.44 p50=26.69ms p99=38.25ms gc_n=52 gc_ms=130.5 cpu_ms=4320 wall_ms=15017 heap_kib=35796 inuse_kib=9945+69 rss_kb=50724 hwm_kb=52872   
+RESULT label=write_amm_3 route=write regions=1 rps=4523.32 p50=27.07ms p99=40.15ms gc_n=1 gc_ms=2.4 cpu_ms=3920 wall_ms=15022 heap_kib=24764 inuse_kib=19195+16 rss_kb=37692 hwm_kb=45040   requests=91528
+RESULT label=write_amm16_3 route=write regions=1 rps=4607.56 p50=26.76ms p99=41.22ms gc_n=0 gc_ms=0.0 cpu_ms=4000 wall_ms=15016 heap_kib=8380 inuse_kib=7574+16 rss_kb=34096 hwm_kb=44848   requests=91001
+RESULT label=write_gc_perf route=write regions=0 rps=4701.85 p50=26.78ms p99=35.46ms gc_n=59 gc_ms=146.5 cpu_ms=4440 wall_ms=15017 heap_kib=32648 inuse_kib=9871+63 rss_kb=47288 hwm_kb=55200 libgc=25.7% libc=21.4% kernel=0.0%  
+RESULT label=write_amm_perf route=write regions=1 rps=4632.73 p50=26.84ms p99=38.16ms gc_n=0 gc_ms=0.0 cpu_ms=3960 wall_ms=15017 heap_kib=8380 inuse_kib=7793+16 rss_kb=39932 hwm_kb=44936 libgc=2.7% libc=29.5% kernel=0.0%  requests=92814
+RESULT label=write_amm16_perf route=write regions=1 rps=4662.28 p50=26.69ms p99=38.39ms gc_n=0 gc_ms=0.0 cpu_ms=3980 wall_ms=15016 heap_kib=8284 inuse_kib=7442+16 rss_kb=34028 hwm_kb=44904 libgc=2.9% libc=29.4% kernel=0.0%  requests=93541
+MATRIX DONE

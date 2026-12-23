@@ -1,0 +1,685 @@
+HTTP/1.1 200 OK
+Content-Length: 2
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: text/plain; charset=utf-8
+
+ok
+--
+HTTP/1.1 200 OK
+Content-Length: 5
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: text/plain; charset=utf-8
+
+ready
+--
+HTTP/1.1 200 OK
+Content-Length: 79
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":138,"body":"note number 138","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 79
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":275,"body":"note number 275","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 79
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":412,"body":"note number 412","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 79
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":549,"body":"note number 549","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 79
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":686,"body":"note number 686","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 79
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":823,"body":"note number 823","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 79
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":960,"body":"note number 960","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1097,"body":"note number 1097","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1234,"body":"note number 1234","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1371,"body":"note number 1371","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1508,"body":"note number 1508","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1645,"body":"note number 1645","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1782,"body":"note number 1782","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1919,"body":"note number 1919","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":2056,"body":"note number 2056","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":2193,"body":"note number 2193","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":2330,"body":"note number 2330","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":2467,"body":"note number 2467","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":2604,"body":"note number 2604","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":2741,"body":"note number 2741","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":2878,"body":"note number 2878","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":3015,"body":"note number 3015","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":3152,"body":"note number 3152","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":3289,"body":"note number 3289","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":3426,"body":"note number 3426","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":3563,"body":"note number 3563","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":3700,"body":"note number 3700","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":3837,"body":"note number 3837","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":3974,"body":"note number 3974","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":4111,"body":"note number 4111","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":4248,"body":"note number 4248","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":4385,"body":"note number 4385","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":4522,"body":"note number 4522","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":4659,"body":"note number 4659","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":4796,"body":"note number 4796","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":4933,"body":"note number 4933","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":5070,"body":"note number 5070","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":5207,"body":"note number 5207","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":5344,"body":"note number 5344","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":5481,"body":"note number 5481","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":5618,"body":"note number 5618","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":5755,"body":"note number 5755","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":5892,"body":"note number 5892","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":6029,"body":"note number 6029","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":6166,"body":"note number 6166","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":6303,"body":"note number 6303","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":6440,"body":"note number 6440","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":6577,"body":"note number 6577","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":6714,"body":"note number 6714","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":6851,"body":"note number 6851","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":6988,"body":"note number 6988","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":7125,"body":"note number 7125","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":7262,"body":"note number 7262","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":7399,"body":"note number 7399","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":7536,"body":"note number 7536","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":7673,"body":"note number 7673","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":7810,"body":"note number 7810","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":7947,"body":"note number 7947","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":8084,"body":"note number 8084","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 81
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":8221,"body":"note number 8221","created_at":"T"}
+HTTP/1.1 200 OK
+Content-Length: 90
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":999999,"body":"written by the rss run","created_at":"T"}
+--
+HTTP/1.1 404 Not Found
+Content-Length: 9
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: text/plain; charset=utf-8
+
+Not found
+--
+HTTP/1.1 201 Created
+Content-Length: 8
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":4}
+--
+HTTP/1.1 409 Conflict
+Content-Length: 22
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"error":"name taken"}
+--
+HTTP/1.1 400 Bad Request
+Content-Length: 61
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"error":"name and a password of 8+ characters are required"}
+--
+HTTP/1.1 401 Unauthorized
+Content-Length: 27
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"error":"bad credentials"}
+--
+cookie: mosaic_session=uid=4.ce6e657069f413b48b2eec77ff9065153e79fa8f165c8aba51d54e6c88dec44e
+HTTP/1.1 401 Unauthorized
+Content-Length: 26
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"error":"login required"}
+--
+HTTP/1.1 201 Created
+Content-Length: 14
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1647051}
+--
+HTTP/1.1 201 Created
+Content-Length: 14
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1647052}
+--
+HTTP/1.1 201 Created
+Content-Length: 14
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1647053}
+--
+HTTP/1.1 201 Created
+Content-Length: 14
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1647054}
+--
+HTTP/1.1 201 Created
+Content-Length: 14
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1647055}
+--
+HTTP/1.1 400 Bad Request
+Content-Length: 28
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"error":"body is required"}
+--
+HTTP/1.1 400 Bad Request
+Content-Length: 28
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"error":"body is required"}
+--
+HTTP/1.1 200 OK
+Content-Length: 471
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+[{"id":1647051,"body":"amm note 1 \"quoted\" é","created_at":"T"},{"id":1647052,"body":"amm note 2 \"quoted\" é","created_at":"T"},{"id":1647053,"body":"amm note 3 \"quoted\" é","created_at":"T"},{"id":1647054,"body":"amm note 4 \"quoted\" é","created_at":"T"},{"id":1647055,"body":"amm note 5 \"quoted\" é","created_at":"T"}]
+--
+HTTP/1.1 200 OK
+Content-Length: 93
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1647051,"body":"amm note 1 \"quoted\" é","created_at":"T"}
+--
+HTTP/1.1 200 OK
+Content-Length: 11
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"ok":true}
+--
+HTTP/1.1 200 OK
+Content-Length: 76
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":1647051,"body":"updated","created_at":"T"}
+--
+HTTP/1.1 204 No Content
+Content-Length: 0
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: text/plain; charset=utf-8
+
+--
+HTTP/1.1 404 Not Found
+Content-Length: 21
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"error":"not found"}
+--
+HTTP/1.1 200 OK
+Content-Length: 11
+Connection: keep-alive
+Set-Cookie: mosaic_session=.0eebf179b0dbd446361d84067f4db97af560d5fb4b0522d3009aca8b813ef34f; Path=/; HttpOnly; Secure; SameSite=Lax
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"ok":true}
+--
+HTTP/1.1 200 OK
+Content-Length: 819
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: text/plain; version=0.0.4; charset=utf-8
+Cache-Control: no-store
+
+# HELP mosaic_http_requests_total Total HTTP requests handled, by status class.
+# TYPE mosaic_http_requests_total counter
+mosaic_http_requests_total{class="2xx"} 74
+mosaic_http_requests_total{class="3xx"} 0
+mosaic_http_requests_total{class="4xx"} 8
+mosaic_http_requests_total{class="5xx"} 0
+mosaic_http_requests_total{class="other"} 0
+# HELP mosaic_http_requests_handled Total HTTP requests handled (all classes).
+# TYPE mosaic_http_requests_handled counter
+mosaic_http_requests_handled 82
+# HELP mosaic_http_requests_in_flight HTTP requests currently being served.
+# TYPE mosaic_http_requests_in_flight gauge
+mosaic_http_requests_in_flight 0
+# HELP mosaic_http_request_duration_ms_sum Sum of request durations in milliseconds.
+# TYPE mosaic_http_request_duration_ms_sum counter
+mosaic_http_request_duration_ms_sum 263
+--
+HTTP/1.1 200 OK
+Content-Length: 75
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":7,"body":"note number 7","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 75
+Connection: keep-alive
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":8,"body":"note number 8","created_at":"T"}HTTP/1.1 200 OK
+Content-Length: 11
+Connection: keep-alive
+Set-Cookie: mosaic_session=uid=4.ce6e657069f413b48b2eec77ff9065153e79fa8f165c8aba51d54e6c88dec44e; Path=/; HttpOnly; Secure; SameSite=Lax
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"ok":true}HTTP/1.1 200 OK
+Content-Length: 75
+Connection: close
+X-Powered-By: Mosaic (Amalgame)
+Server: Mosaic (Amalgame)
+Content-Type: application/json
+
+{"id":9,"body":"note number 9","created_at":"T"}
+-- end

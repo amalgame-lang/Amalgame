@@ -1,0 +1,5 @@
+RESULT label=amm16 regions=1 gcenv=default p99=4.36ms requests=1086402 rps=1810.44  rss_min_kb=14628 rss_max_kb=14628 rss_idle_kb=14628 collections=4 heap_kib=2044 inuse=1573+16KiB
+RESULT label=amm_h16 regions=1 gcenv=GC_INITIAL_HEAP_SIZE=16M p99=4.38ms requests=1086361 rps=1810.37  rss_min_kb=15968 rss_max_kb=15968 rss_idle_kb=15968 collections=1 heap_kib=16384 inuse=0+0KiB
+RESULT label=amm regions=1 gcenv=default p99=4.37ms requests=1086463 rps=1810.56  rss_min_kb=15660 rss_max_kb=15660 rss_idle_kb=15660 collections=2 heap_kib=2044 inuse=1475+16KiB
+RESULT label=gc_h16 regions=0 gcenv=GC_INITIAL_HEAP_SIZE=16M p99=4.41ms requests=1085184 rps=1808.47  rss_min_kb=30188 rss_max_kb=30188 rss_idle_kb=30188 collections=486 heap_kib=16384 inuse=1515+29KiB
+RESULT label=gc regions=0 gcenv=default p99=4.41ms requests=1085320 rps=1808.66  rss_min_kb=21208 rss_max_kb=21208 rss_idle_kb=21208 collections=1137 heap_kib=8188 inuse=1478+21KiB

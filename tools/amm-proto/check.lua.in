@@ -1,0 +1,46 @@
+-- mixed 80/20 load with response validation; PIPE requests per batch
+math.randomseed(11)
+local cookie = "__SID__"
+local pipe = __PIPE__
+local bad, good, reads, writes = 0, 0, 0, 0
+local badsample = nil
+local function one()
+  if math.random(1, 5) == 1 then
+    return wrk.format("POST", "/api/notes", {["Content-Type"]="application/json", ["Cookie"]=cookie}, '{"body":"written by the check run"}')
+  end
+  return wrk.format("GET", "/bench/note/" .. math.random(1, 10000))
+end
+request = function()
+  local r = ""
+  for i = 1, pipe do r = r .. one() end
+  return r
+end
+response = function(status, headers, body)
+  local ok = false
+  if status == 200 then
+    local a, b = string.match(body, '^{"id":(%d+),"body":"note number (%d+)","created_at":"[%d%- :%.%+]+"}$')
+    ok = (a ~= nil and a == b); reads = reads + 1
+  elseif status == 201 then
+    ok = string.match(body, '^{"id":%d+}$') ~= nil; writes = writes + 1
+  end
+  if ok then good = good + 1 else bad = bad + 1; if not badsample then badsample = status .. " " .. string.sub(body, 1, 200) end end
+end
+local threads = {}
+setup = function(t) table.insert(threads, t) end
+-- per-thread counters, summed in done() through thread:get
+local orig_response = response
+response = function(status, headers, body)
+  orig_response(status, headers, body)
+  wrk.thread:set("good", good); wrk.thread:set("bad", bad)
+  wrk.thread:set("reads", reads); wrk.thread:set("writes", writes)
+  if badsample then wrk.thread:set("badsample", badsample) end
+end
+done = function(summary, latency, requests)
+  local g, b, r, w = 0, 0, 0, 0
+  for _, t in ipairs(threads) do
+    g = g + (t:get("good") or 0); b = b + (t:get("bad") or 0)
+    r = r + (t:get("reads") or 0); w = w + (t:get("writes") or 0)
+    if t:get("badsample") then print("BAD SAMPLE: " .. t:get("badsample")) end
+  end
+  print(string.format("CHECK good=%d bad=%d reads=%d writes=%d", g, b, r, w))
+end
