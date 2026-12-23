@@ -814,6 +814,15 @@ class Program {
         g_bug12.Add(new CoreCase("bug12: interpolated generic fields", "[PASS] bug12 — interpolated generic fields"))
         Program.RunGroup("./tests/samples/bug12_v091.am", "bug12_v091", g_bug12)
 
+        // ── bug13_lambda_param (5 cases): #736 untyped lambda parameters ──
+        let g_bug13: List<CoreCase> = new List<CoreCase>()
+        g_bug13.Add(new CoreCase("bug13: static method argument", "[PASS] bug13 — param typed from a static method argument"))
+        g_bug13.Add(new CoreCase("bug13: instance + ctor arguments", "[PASS] bug13 — param typed from instance method and constructor arguments"))
+        g_bug13.Add(new CoreCase("bug13: later typed-closure argument", "[PASS] bug13 — param typed from a later typed-closure argument"))
+        g_bug13.Add(new CoreCase("bug13: annotated local", "[PASS] bug13 — param typed from an annotated local"))
+        g_bug13.Add(new CoreCase("bug13: int params unchanged", "[PASS] bug13 — int parameters unchanged"))
+        Program.RunGroup("./tests/samples/bug13_lambda_param.am", "bug13_lambda_param", g_bug13)
+
         // ── generic_classes (5 cases) ──
         let g_generic_classes: List<CoreCase> = new List<CoreCase>()
         g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))
@@ -1112,6 +1121,15 @@ class Program {
         g_using_defer.Add(new CoreCase("cleanup: defer on return", "[PASS] defer on return"))
         g_using_defer.Add(new CoreCase("cleanup: contextual keywords", "[PASS] contextual keywords"))
         Program.RunGroup("./tests/samples/using_defer.am", "using_defer", g_using_defer)
+        // ── try_locals (6 cases): locals and lists across a throw (#724) ──
+        let g_try_locals: List<CoreCase> = new List<CoreCase>()
+        g_try_locals.Add(new CoreCase("try locals: int set in try", "[PASS] int set in try"))
+        g_try_locals.Add(new CoreCase("try locals: string in try and finally", "[PASS] string set in try and finally"))
+        g_try_locals.Add(new CoreCase("try locals: compound assign in loop", "[PASS] compound assign in loop"))
+        g_try_locals.Add(new CoreCase("try locals: local in another method", "[PASS] local in another method"))
+        g_try_locals.Add(new CoreCase("try locals: float set in try", "[PASS] float set in try"))
+        g_try_locals.Add(new CoreCase("try locals: list filled before rethrow", "[PASS] list filled before rethrow"))
+        Program.RunGroup("./tests/samples/try_locals.am", "try_locals", g_try_locals)
 
         // ── if_expr (4 cases) ──
         let g_if_expr: List<CoreCase> = new List<CoreCase>()
@@ -1247,7 +1265,7 @@ class Program {
             "./tests/samples/lib_e2e_consumer.c",
             "add=15 mul=30")
 
-        // run_check_fail (3 cases)
+        // run_check_fail (4 cases)
         Program.RunCheckFail("generic iface bad sig",
             "./tests/samples/generic_interfaces_bad.am",
             "expected type 'int' (from interface 'IComparable<int>'), got 'string'")
@@ -1258,6 +1276,10 @@ class Program {
         Program.RunCheckFail("let compound assign rejected",
             "./tests/samples/let_compound_assign_bad.am",
             "Cannot assign to immutable binding 'acc'")
+        // #736: an untyped lambda parameter that cannot be an int.
+        Program.RunCheckFail("untyped lambda param rejected",
+            "./tests/samples/bug13_lambda_param_bad.am",
+            "cannot infer the type of lambda parameter `c` (used as `c.Name`); annotate it as `(c: T) =>`")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

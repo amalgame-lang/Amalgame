@@ -21,6 +21,17 @@
 #if defined(_WIN32) && !defined(GC_NOT_DLL)
   #define GC_NOT_DLL
 #endif
+/* Exceptions are setjmp/longjmp. With gc.h's default
+ * __attribute__((malloc)) on GC_malloc, clang -O2 treats a freshly
+ * allocated object (a List built by the inline runtime) as visible to
+ * nobody, so it drops the stores made to it before a throw: after the
+ * longjmp the catch block saw the object as it was before the try
+ * (macOS, #724). Without the attribute the object counts as escaped and
+ * the stores stay. gc.h only defines GC_ATTR_MALLOC when it is not
+ * already defined. */
+#ifndef GC_ATTR_MALLOC
+  #define GC_ATTR_MALLOC /* empty: see above */
+#endif
 #include <gc.h>
 
 /* Types de base */

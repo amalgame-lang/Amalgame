@@ -1,0 +1,19 @@
+namespace Bug13Bad
+
+// #736: nothing gives `c` a type and an int has no `Name`: amc asks
+// for an annotation instead of emitting an i64 parameter.
+
+public class Conn {
+    public Name: string
+    public Conn(name: string) { this.Name = name }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        let f = c => {
+            Console.WriteLine(c.Name)
+            return 0
+        }
+        Console.WriteLine("unused")
+    }
+}
