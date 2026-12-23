@@ -9,7 +9,7 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ## [v0.9.3] — 2026-12-24
 
-Exceptions keep local values on macOS and with clang -O2, untyped lambda parameters are inferred, and the installers survive the GitHub API rate limit.
+Exceptions keep local values on macOS and with clang -O2, untyped lambda parameters are inferred, `amc fmt` keeps generic type arguments, and the installers survive the GitHub API rate limit.
 
 ### Fixed
 - Exceptions (#724, #741) : une variable locale modifiée dans un
@@ -31,6 +31,9 @@ Exceptions keep local values on macOS and with clang -O2, untyped lambda paramet
   requêtes/heure par IP) ; ils lisent alors la version depuis la page
   `releases/latest`. `install.ps1` fonctionne sous Windows PowerShell
   5.1 (plus de `??` ni de caractères non ASCII).
+- `amc fmt` : `new List<string>()` devenait `new List()` ; le programme
+  formaté perdait ses types d'éléments et ne compilait plus. Les
+  arguments de type sont conservés.
 - Release (#740) : le workflow PDF ne marque plus une release « Latest »
   par erreur.
 
