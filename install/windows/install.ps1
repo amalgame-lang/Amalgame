@@ -10,8 +10,8 @@
 # ═══════════════════════════════════════════════════════════
 
 param(
-    [string]$Version  = $env:AMC_VERSION ?? "latest",
-    [string]$Prefix   = $env:AMC_PREFIX  ?? "$env:LOCALAPPDATA\Amalgame",
+    [string]$Version  = $(if ($env:AMC_VERSION) { $env:AMC_VERSION } else { "latest" }),
+    [string]$Prefix   = $(if ($env:AMC_PREFIX)  { $env:AMC_PREFIX }  else { "$env:LOCALAPPDATA\Amalgame" }),
     [switch]$NoGcc,
     [switch]$Silent
 )
@@ -71,7 +71,16 @@ if ($Version -eq "latest") {
         $Release = Invoke-RestMethod -Uri $ApiUrl -Headers @{ "User-Agent" = "amc-installer" }
         $Version = $Release.tag_name -replace "^v", ""
     } catch {
-        Fail "Could not fetch latest version: $_"
+        # The GitHub API allows 60 unauthenticated calls per hour and per
+        # IP (shared IPs hit it): fall back to the redirect of the
+        # releases/latest page, which has no such limit.
+        try {
+            $Page = Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest" -UseBasicParsing -Headers @{ "User-Agent" = "amc-installer" }
+            $Final = if ($Page.BaseResponse.ResponseUri) { $Page.BaseResponse.ResponseUri.AbsoluteUri } else { $Page.BaseResponse.RequestMessage.RequestUri.AbsoluteUri }
+            if ($Final -match '/tag/v?([0-9][^/]*)$') { $Version = $Matches[1] } else { throw "no release tag in $Final" }
+        } catch {
+            Fail "Could not find the latest Amalgame release (GitHub API and release page both unreachable): $_. Pick a version with AMC_VERSION, e.g. `$env:AMC_VERSION=`"0.9.2`""
+        }
     }
 }
 
@@ -105,7 +114,7 @@ try {
     }
     Success "Checksum verified"
 } catch {
-    Warn "Could not verify checksum — continuing anyway"
+    Warn "Could not verify checksum - continuing anyway"
 }
 
 # ── Extract ───────────────────────────────────────────────
@@ -214,7 +223,7 @@ try {
     Write-Host ""
     Write-Host $AmcVersion -ForegroundColor Cyan
 } catch {
-    Fail "Installation failed — amc.exe not working: $_"
+    Fail "Installation failed - amc.exe not working: $_"
 }
 
 # ── Telemetry ─────────────────────────────────────────────
