@@ -125,6 +125,9 @@ public class CGen {
     private TryFinals: List<AstNode>
     private LoopTryBase: List<int>
     private TryCounter: int
+    // Locals assigned inside a try / catch / finally of the function
+    // being emitted (see CollectTryAssigned): declared volatile.
+    private TryAssigned: List<string>
     // v0.8.99 erased generics: node currently emitted WITHOUT its
     // unboxing wrapper (see the MEMBER / CALL arms of EmitExprStr).
     private GenSkipNode: AstNode
@@ -276,6 +279,7 @@ public class CGen {
         this.TryRestores = new List<int>()
         this.TryFinals   = new List<AstNode>()
         this.LoopTryBase = new List<int>()
+        this.TryAssigned = new List<string>()
         this.TryCounter  = 0
         this.GenSkipNode = null
         this.ListLitElemC = ""
@@ -790,7 +794,11 @@ public class CGen {
             this.TryRestores = new List<int>()
             this.TryFinals   = new List<AstNode>()
             this.LoopTryBase = new List<int>()
+            let prevTA: List<string> = this.TryAssigned
+            this.TryAssigned = new List<string>()
+            this.CollectTryAssigned(lam.Body, false, this.TryAssigned)
             this.EmitBlock(lam.Body)
+            this.TryAssigned = prevTA
             this.TrySuffixes = prevTS
             this.TryRestores = prevTR
             this.TryFinals   = prevTF
@@ -4184,13 +4192,65 @@ public class CGen {
                 this.TrackGenericLocal(p.Name, p.Str)
             }
         }
+        this.TryAssigned = new List<string>()
+        this.CollectTryAssigned(method.Body, false, this.TryAssigned)
         if (method.Body != null) {
             this.EmitBlock(method.Body)
         }
+        this.TryAssigned = new List<string>()
         this.LocalTypeClear()
         this.Out.Dedent()
         this.Out.EmitLine("}")
         this.Out.EmitBlank()
+    }
+
+    // Exceptions are setjmp/longjmp: after the longjmp, a non-volatile
+    // local of the function that was changed since the setjmp has an
+    // indeterminate value (C11 7.13.2.1), and gcc and clang -O2 really
+    // do hand back the old value (`n = 1; throw …` then `catch` saw
+    // n == 0). Collect the plain locals assigned anywhere inside a try,
+    // its catch or its finally; EmitStmt declares them volatile. A name
+    // collected too many times or a shadowed name only costs a volatile.
+    // Lambda bodies are their own C functions: not entered here.
+    private void CollectTryAssigned(AstNode? n, bool inTry, List<string> names) {
+        if (n == null) { return }
+        if (n.Kind == NodeKind.METHOD_DECL) { return }
+        var inside: bool = inTry
+        if (n.Kind == NodeKind.TRY_STMT) { inside = true }
+        if (inside && n.Kind == NodeKind.BINARY && n.Left != null
+            && n.Left.Kind == NodeKind.IDENTIFIER && this.IsAssignOp(n.Str)) {
+            if (!this.NameListHas(names, n.Left.Name)) { names.Add(n.Left.Name) }
+        }
+        this.CollectTryAssigned(n.Left, inside, names)
+        this.CollectTryAssigned(n.Right, inside, names)
+        this.CollectTryAssigned(n.Cond, inside, names)
+        this.CollectTryAssigned(n.Body, inside, names)
+        this.CollectTryAssigned(n.Else, inside, names)
+        let cc: int = n.Children.Count()
+        for i in 0..cc { this.CollectTryAssigned(n.Children.Get(i), inside, names) }
+        let ac: int = n.Args.Count()
+        for i in 0..ac { this.CollectTryAssigned(n.Args.Get(i), inside, names) }
+    }
+
+    private bool IsAssignOp(string op) {
+        return op == "=" || op == "+=" || op == "-=" || op == "*=" || op == "/=" || op == "%="
+            || op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>="
+    }
+
+    private bool NameListHas(List<string> names, string name) {
+        let c: int = names.Count()
+        for i in 0..c {
+            if (names.Get(i) == name) { return true }
+        }
+        return false
+    }
+
+    // `T volatile x` for a local in TryAssigned (see CollectTryAssigned).
+    // Left alone: __auto_type and any declarator that is not `T name`.
+    private string VolatileDeclType(string t, string name) {
+        if (!this.NameListHas(this.TryAssigned, name)) { return t }
+        if (String_Contains(t, "__auto_type") || String_Contains(t, "(") || String_Contains(t, "[")) { return t }
+        return t + " volatile"
     }
 
     // ── Block & Statements ────────────────────────────
@@ -4989,7 +5049,7 @@ public class CGen {
             }
             let rhs = this.EmitExprStr(stmt.Left)
             this.ListLitElemC = ""
-            var decl = t + " " + stmt.Name + " = " + rhs + ";"
+            var decl = this.VolatileDeclType(t, stmt.Name) + " " + stmt.Name + " = " + rhs + ";"
             // If inferred void* but we have a typed cast available, upgrade the variable type
             if (t == "void*") {
                 // Check if rhs already contains a typed cast like "(SomeType*)AmalgameList_get"
@@ -5002,7 +5062,7 @@ public class CGen {
                         if (String_Length(castT) > 0) {
                             t = castT
                             this.LocalTypeSet(stmt.Name, t)
-                            decl = t + " " + stmt.Name + " = " + rhs + ";"
+                            decl = this.VolatileDeclType(t, stmt.Name) + " " + stmt.Name + " = " + rhs + ";"
                         }
                     }
                 }

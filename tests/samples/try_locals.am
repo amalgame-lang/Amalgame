@@ -1,0 +1,85 @@
+namespace Demo
+
+import Amalgame.Collections
+
+// Locals changed inside try / catch / finally keep their value when an
+// exception is thrown (they are declared volatile: setjmp/longjmp would
+// otherwise hand back the value from before the try under -O2), and a
+// list filled before a rethrow keeps its items (#724, clang -O2).
+
+public class Boom {
+    public Message: string
+
+    public Boom(string msg) {
+        this.Message = msg
+    }
+}
+
+public class Program {
+    public static int Count(string tag) {
+        var hits: int = 0
+        try {
+            hits = hits + 1
+            throw new Boom(tag)
+        } catch e {
+            hits = hits + 100
+        }
+        return hits
+    }
+
+    public static void Main(string[] args) {
+        var n: int = 0
+        try {
+            n = 1
+            throw new Boom("x")
+        } catch e {
+            if (n == 1) { Console.WriteLine("[PASS] int set in try") } else { Console.WriteLine("[FAIL] int set in try: " + String_FromInt(n)) }
+        }
+
+        var s: string = "a"
+        try {
+            try {
+                s = "b"
+                throw new Boom("y")
+            } finally {
+                s = s + "f"
+            }
+        } catch e2 {
+            if (s == "bf") { Console.WriteLine("[PASS] string set in try and finally") } else { Console.WriteLine("[FAIL] string set in try and finally: " + s) }
+        }
+
+        var k: int = 0
+        for i in 0..3 {
+            try {
+                k += 1
+                if (i == 1) { throw new Boom("z") }
+            } catch e3 {
+                k += 10
+            }
+        }
+        if (k == 13) { Console.WriteLine("[PASS] compound assign in loop") } else { Console.WriteLine("[FAIL] compound assign in loop: " + String_FromInt(k)) }
+
+        if (Program.Count("m") == 101) { Console.WriteLine("[PASS] local in another method") } else { Console.WriteLine("[FAIL] local in another method: " + String_FromInt(Program.Count("m"))) }
+
+        var d: float = 1.5
+        try {
+            d = 2.5
+            throw new Boom("w")
+        } catch e4 {
+            if (d == 2.5) { Console.WriteLine("[PASS] float set in try") } else { Console.WriteLine("[FAIL] float set in try") }
+        }
+
+        let log = new List<string>()
+        try {
+            try {
+                log.Add("inner")
+                throw new Boom("q")
+            } finally {
+                log.Add("finally")
+            }
+        } catch e5 {
+            log.Add("outer")
+        }
+        if (log.Count() == 3) { Console.WriteLine("[PASS] list filled before rethrow") } else { Console.WriteLine("[FAIL] list filled before rethrow: " + String_FromInt(log.Count())) }
+    }
+}
