@@ -344,9 +344,24 @@ fetch_asset() {   # fetch_asset <asset> — download an asset to stdout
 # ── Resolve version ───────────────────────────────────────
 header "Fetching release info..."
 if [ "$VERSION" = "latest" ]; then
+    # The GitHub API allows 60 unauthenticated calls per hour and per IP:
+    # behind a shared IP (CI runners, a company NAT) it answers 403, and
+    # under `set -euo pipefail` the script used to stop here without a
+    # word. Fall back to the redirect of the releases/latest page, which
+    # has no such limit.
     API_URL="https://api.github.com/repos/$REPO/releases/latest"
-    VERSION="$(fetch_url "$API_URL" | grep '"tag_name"' | head -n1 | sed 's/.*"tag_name": "\(.*\)".*/\1/')"
-    [ -z "$VERSION" ] && error "Could not fetch latest version from GitHub API"
+    VERSION="$(fetch_url "$API_URL" 2>/dev/null | grep '"tag_name"' | head -n1 | sed 's/.*"tag_name": "\(.*\)".*/\1/' || true)"
+    if [ -z "$VERSION" ]; then
+        LATEST_URL="https://github.com/$REPO/releases/latest"
+        if [ $HAS_CURL -eq 1 ]; then
+            VERSION="$(curl -sSL -o /dev/null -w '%{url_effective}' "$LATEST_URL" 2>/dev/null || true)"
+        else
+            VERSION="$(wget -O /dev/null "$LATEST_URL" 2>&1 | grep -o 'releases/tag/[^ ]*' | tail -n1 || true)"
+        fi
+        VERSION="${VERSION##*/tag/}"
+        case "$VERSION" in v[0-9]*|[0-9]*) ;; *) VERSION="" ;; esac
+    fi
+    [ -z "$VERSION" ] && error "Could not find the latest Amalgame release (GitHub API and release page both unreachable). Pick a version with AMC_VERSION, e.g. AMC_VERSION=0.9.2"
 fi
 # Normalise "v0.8.1" → "0.8.1" so the URL stays consistent whether
 # the user pinned with or without the leading v.
