@@ -57,6 +57,50 @@ jobs:
             src/amc_lib.c
           retention-days: 3
 
+  # ── Linux: bounded fuzzing of the stdlib JSON parser (tests/fuzz/).
+  #    Same amc build as above, then tests/fuzz/fuzz.sh replays the
+  #    regression inputs and seeds and fuzzes Json.Parse / Json.Encode for
+  #    90 s under ASan + UBSan; a crash, a hang or an encoded value that
+  #    does not parse back fails the job (inputs uploaded). ──
+  fuzz:
+    name: Fuzz Json (Ubuntu, bounded)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends \
+            gcc \
+            libgc-dev \
+            libcurl4-openssl-dev
+
+      - name: Compile snapshot/amc from tracked snapshot/amc_lib.c
+        run: |
+          gcc -O2 -Iruntime \
+              snapshot/amc_lib.c \
+              -lgc -lm -lcurl -o snapshot/amc
+
+      - name: Build self-hosted amc via build_amc.sh (uses snapshot)
+        run: ./build_amc.sh
+
+      - name: Fuzz Json.Parse (replay + 90 s)
+        env:
+          FUZZ_OUT: ${{ runner.temp }}/fuzz
+        run: ./tests/fuzz/fuzz.sh 90
+
+      - name: Upload fuzz findings
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-findings-json
+          path: ${{ runner.temp }}/fuzz
+          retention-days: 7
+
   # ── Linux ARM64: same self-hosted pipeline on a native aarch64 runner
   #    (GitHub-hosted `ubuntu-24.04-arm`, free for public repos). This is
   #    the same triple as Raspberry Pi OS 64-bit (Linux/glibc/aarch64), so
@@ -142,6 +186,13 @@ jobs:
               -L"$GC_PREFIX/lib" -L"$CURL_PREFIX/lib" \
               /tmp/hello.c -lgc -lm -lcurl -o /tmp/hello
           /tmp/hello
+
+      # amc must find Homebrew's gc.h on its own, as it does for a user
+      # who just ran the installer (#724): no -I / CPATH given here.
+      - name: amc build end to end (no manual include paths)
+        run: |
+          ./amc build tests/samples/hello.am -o /tmp/hello_e2e
+          /tmp/hello_e2e
 
       - name: Upload generated artifacts on failure
         if: failure()
