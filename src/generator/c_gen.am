@@ -229,6 +229,10 @@ public class CGen {
     // limitation that blocked Redis-connection pooling and
     // per-instance pthread mutexes.
     public PkgOpaqueTypes: List<string>
+    // #736: namespace of the package that first returned each
+    // PkgOpaqueTypes entry (parallel list), so a runtime-only package
+    // class can be lowered to its own C type (PkgRuntimeClassCType).
+    public PkgOpaqueTypeNs: List<string>
 
     // Classes declared in the current compilation unit, accumulated by
     // EmitForwardDecl during AddFilePass1. Lets EmitCalleeStr / TypeToC
@@ -303,6 +307,7 @@ public class CGen {
         this.ExternalProgsSeen = new List<string>()
         this.ExternalEnumNsArr = new List<string>()
         this.PkgOpaqueTypes    = new List<string>()
+        this.PkgOpaqueTypeNs   = new List<string>()
         this.LocalClasses      = new List<string>()
         this.IfaceShortNames   = new List<string>()
         this.IfaceMangledNames = new List<string>()
@@ -2394,6 +2399,7 @@ public class CGen {
         this.PkgHeaderNs    = new List<string>()
         this.PkgClassNs     = new List<string>()
         this.PkgOpaqueTypes = new List<string>()
+        this.PkgOpaqueTypeNs = new List<string>()
         let n: int = reg.Packages.Count()
         for i in 0..n {
             let p: LoadedPackage = reg.Packages.Get(i)
@@ -2477,6 +2483,7 @@ public class CGen {
                         }
                         if (!seen) {
                             this.PkgOpaqueTypes.Add(amType)
+                            this.PkgOpaqueTypeNs.Add(p.Ns)
                         }
                     }
                 }
@@ -3158,6 +3165,46 @@ public class CGen {
             return this.ListElemGet("__local__", callee.Left.Name)
         }
         return ""
+    }
+
+    // #736: the C type of a runtime-only package class, "" if none.
+    // A package that implements a class in C returns its values from
+    // some function as `Amalgame<Mid><Class>*`, where <Mid> is empty or
+    // a run of the namespace segments (`AmalgameWsConn` for WsConn,
+    // `AmalgameNetHttpServerConfig` for HttpServerConfig in
+    // Amalgame.Net.Http). Exactly one such type must exist in the same
+    // package; Amalgame-side classes (HttpRequest) have none, and
+    // classes declared by an --external source never reach here.
+    private string PkgRuntimeClassCType(string tname) {
+        var ns: string = ""
+        let n: int = this.PkgClasses.Count()
+        for i in 0..n {
+            if (this.PkgClasses.Get(i) == tname) {
+                ns = this.PkgClassNs.Get(i)
+                break
+            }
+        }
+        if (String_Length(ns) == 0) { return "" }
+        var joined: string = String_Replace(ns, ".", "")
+        if (String_StartsWith(joined, "Amalgame")) {
+            joined = String_Substring(joined, 8, String_Length(joined) - 8)
+        }
+        var found: string = ""
+        let oc: int = this.PkgOpaqueTypes.Count()
+        let tl: int = String_Length(tname)
+        for oi in 0..oc {
+            if (this.PkgOpaqueTypeNs.Get(oi) != ns) { continue }
+            let cand: string = this.PkgOpaqueTypes.Get(oi)
+            if (!String_StartsWith(cand, "Amalgame")) { continue }
+            if (!String_EndsWith(cand, tname)) { continue }
+            let cl: int = String_Length(cand)
+            if (cl < 8 + tl) { continue }
+            let mid: string = String_Substring(cand, 8, cl - 8 - tl)
+            if (String_Length(mid) > 0 && !String_StartsWith(joined, mid) && !String_EndsWith(joined, mid)) { continue }
+            if (String_Length(found) > 0) { return "" }
+            found = cand
+        }
+        return found
     }
 
     private string PkgClassMangledPrefix(string tname) {
@@ -6968,6 +7015,11 @@ public class CGen {
         // Amalgame_Web_Cookie".
         let pkgMangled: string = this.PkgClassMangledPrefix(t)
         if (String_Length(pkgMangled) > 0 && !this.IsLocalClass(t)) {
+            // #736: a runtime-only package class (`WsConn`, implemented
+            // in the package's C header) has no `<ns>_WsConn` struct;
+            // its values are the opaque type its functions return.
+            let rtC: string = this.PkgRuntimeClassCType(t)
+            if (String_Length(rtC) > 0) { return rtC + "*" }
             return pkgMangled + "*"
         }
         let sym = this.SymName(t)

@@ -596,6 +596,71 @@ public class PackageRegistry {
         return mangledNs + "_" + method
     }
 
+    // #736: text of a package file ("" when missing). Used by the
+    // resolver to read a runtime header.
+    public static string ReadTextFile(string path) {
+        if (String_Length(path) == 0) { return "" }
+        if (!File.Exists(path)) { return "" }
+        return File.ReadAll(path)
+    }
+
+    // #736: the parameter C types of the function `name` as defined in
+    // the header text `text` (`static inline code_string
+    // Amalgame_Net_Http_WsConn_ReceiveText(AmalgameWsConn* c) {`),
+    // joined with "|"; "" when no definition is found. Only a
+    // definition (the parameter list followed by `{`) counts, not a
+    // call or a prototype; parameter names are dropped
+    // (`AmalgameWsConn* c` → `AmalgameWsConn*`). A function-pointer
+    // parameter makes the definition unreadable ("").
+    public static string HeaderParamCTypes(string text, string name) {
+        if (String_Length(text) == 0) { return "" }
+        let parts: List<string> = String_Split(text, name + "(")
+        let pc: int = parts.Count()
+        for k in 1..pc {
+            let before: string = parts.Get(k - 1)
+            let bl: int = String_Length(before)
+            if (bl > 0 && PackageRegistry.IsCIdentChar(String_Substring(before, bl - 1, 1))) { continue }
+            let rest: string = parts.Get(k)
+            let close: int = String_IndexOf(rest, ")")
+            if (close < 0) { continue }
+            let plist: string = String_Substring(rest, 0, close)
+            if (String_Contains(plist, "(")) { continue }
+            let after: string = String_TrimStart(String_Substring(rest, close + 1, String_Length(rest) - close - 1))
+            if (!String_StartsWith(after, "{")) { continue }
+            let trimmed: string = String_Trim(plist)
+            if (String_Length(trimmed) == 0 || trimmed == "void") { return "void" }
+            let ps: List<string> = String_Split(trimmed, ",")
+            let n: int = ps.Count()
+            var out: string = ""
+            for i in 0..n {
+                let t: string = PackageRegistry.CParamType(ps.Get(i))
+                if (String_Length(t) == 0) { return "" }
+                if (i > 0) { out = out + "|" }
+                out = out + t
+            }
+            return out
+        }
+        return ""
+    }
+
+    // `AmalgameWsConn *c` → `AmalgameWsConn*`; `i64 port` → `i64`.
+    private static string CParamType(string p) {
+        var s: string = String_Trim(String_Replace(String_Replace(String_Replace(p, "\n", " "), "\r", " "), "\t", " "))
+        var e: int = String_Length(s)
+        while (e > 0 && PackageRegistry.IsCIdentChar(String_Substring(s, e - 1, 1))) {
+            e = e - 1
+        }
+        var t: string = String_Trim(String_Substring(s, 0, e))
+        // No name left of the type (`i64`): the whole text is the type.
+        if (String_Length(t) == 0) { t = s }
+        while (String_Contains(t, " *")) { t = String_Replace(t, " *", "*") }
+        return t
+    }
+
+    private static bool IsCIdentChar(string ch) {
+        return String_Contains("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", ch)
+    }
+
     // Strip a trailing `*` so a C-level type like `AmalgameRedis*`
     // becomes the Amalgame-side type the resolver expects
     // (`AmalgameRedis`). C primitives without a star pass through
