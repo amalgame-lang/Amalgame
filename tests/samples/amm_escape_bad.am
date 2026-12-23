@@ -88,4 +88,13 @@ public class Program {
         @lifetime(.loop) let x = new Note("x")
         Console.WriteLine(String_FromInt(h.Count()) + x.Title)
     }
+
+    public static async fn Background(Note n): int { return 1 }
+
+    public static void AsyncLeak() {
+        region {
+            let n = new Note("bg")
+            let fut = Program.Background(n)
+        }
+    }
 }

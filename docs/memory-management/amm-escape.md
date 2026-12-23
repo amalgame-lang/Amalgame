@@ -81,7 +81,7 @@ générée en phase 4) donnent une valeur de niveau 0.
 | `return` hors de la région | AMM004 | `region { return n }` |
 | `throw` d'une valeur déjà dans la région | AMM004 | `let e = new Err(); throw e` |
 | lambda qui capture une valeur de région et qui s'échappe (stockée, passée à un appel qui peut la garder) | AMM010 | `handlers.Add(x => a.Title)` |
-| envoi à un autre thread / une autre fibre (`Spawn`, `FiberSpawn`, `Send`, `Post`, `Start`, `Go`) | AMM011 | `Fiber.Spawn(x => a.Title)` |
+| envoi à un autre thread / une autre fibre (`Spawn`, `FiberSpawn`, `Send`, `Post`, `Start`, `Go`, appel d'une méthode `async fn` du programme) | AMM011 | `Fiber.Spawn(x => a.Title)`, `Program.Background(n)` |
 | valeur `@lifetime(.call)` retournée, valeur `.loop` rangée hors du tour | AMM004 | `return tmp`, `last = row` |
 | `@lifetime(.app)` dont l'initialiseur garde une valeur de région | AMM003 | comme `persist(x)` |
 
@@ -138,6 +138,10 @@ store a .copy(), or move the allocation out of the region
    développeur le dise (il a demandé la région) : quand le contrôle ne
    peut pas prouver qu'un appel ne garde pas l'argument, il refuse avec
    un message qui propose `persist(...)` ou `.copy()`.
+5. **`await` dans un `region { }`** : accepté. La région courante est
+   sauvée / restaurée à chaque changement de fibre ; les valeurs qui
+   passent à une autre fibre sont contrôlées (AMM011, y compris l'appel
+   d'une méthode `async fn`, dont le corps tourne sur une nouvelle fibre).
 
 ## 4. Ce qui est garanti, ce qui ne l'est pas encore
 
@@ -168,9 +172,10 @@ Pas encore garanti / pas encore fait :
   peut être plus ancien que lui (connexion gardée entre requêtes,
   échappement n° 3) : ce cas demande les durées de vie d'objets
   (`@lifetime(objet)`, phase 6) ou `@stores` (phase 7).
-- `await` / fibres à l'intérieur d'un `region { }` : non traité (une
-  région de bloc ne doit pas traverser un changement de fibre ; à
-  refuser ou à rattacher à la fibre en phase 4).
+- `await` dans un `region { }` : accepté (décision phase 3 n° 5) : la
+  région courante est sauvée / restaurée à chaque changement de fibre
+  (`amm-runtime.md`, prototype de la phase 2), et ce qui passe d'une
+  fibre à l'autre est contrôlé (AMM011 sur `Send`, `Spawn`, `async fn`).
 
 ## 5. Les six échappements de la phase 2 (`amm-measure.md` §7.3)
 

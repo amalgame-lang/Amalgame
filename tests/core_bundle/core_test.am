@@ -1306,6 +1306,7 @@ class Program {
         Program.RunCheckFail("amm: .loop field into collection", ammBad, "AMM003: 'row.Title' is allocated in the @lifetime(.loop) region of the loop at line 78")
         Program.RunCheckFail("amm: object owner not yet", ammBad, "@lifetime(ws) on 'h': an object owner is not implemented yet (AMM phase 6)")
         Program.RunCheckFail("amm: .loop outside a loop", ammBad, "@lifetime(.loop) on 'x' must be declared in the body of a loop")
+        Program.RunCheckFail("amm: region value to an async method", ammBad, "AMM011: 'n' is allocated in the region {} opened at line 95 but is sent to another thread or fiber by 'Program.Background'")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

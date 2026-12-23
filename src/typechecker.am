@@ -1691,7 +1691,7 @@ public class TypeChecker {
             argMax = this.AmmMax(argMax, ah)
             if (ah == 0) { continue }
             // Other thread / fiber: AMM011.
-            if (this.AmmNameIn(mname, "Spawn,FiberSpawn,SpawnThread,Go,Start,Send,TrySend,Post")) {
+            if (this.AmmNameIn(mname, "Spawn,FiberSpawn,SpawnThread,Go,Start,Send,TrySend,Post") || this.AmmCalleeIsAsync(staticCls, recv, mname)) {
                 this.AmmDiag("AMM011: " + this.AmmDescribe(a) + " is allocated in " + this.AmmRegionName(ah) + " but is sent to another thread or fiber by '" + this.AmmCallee(e) + "', which may outlive the region. Fix: pass persist(...) or a .copy()", a, e)
                 continue
             }
@@ -1730,6 +1730,21 @@ public class TypeChecker {
             return true
         }
         return false
+    }
+
+    // An `async` method of the program runs its body on a new fiber that
+    // may outlive the region (desugared to fiber + channel): AMM011.
+    private bool AmmCalleeIsAsync(string staticCls, AstNode recv, string mname) {
+        var cls = ""
+        if (String_Length(staticCls) > 0) { cls = staticCls }
+        else if (recv != null) {
+            cls = this.GetType(recv)
+            if (String_EndsWith(cls, "?") || String_EndsWith(cls, "*")) { cls = String_Substring(cls, 0, String_Length(cls) - 1) }
+        } else { cls = this.CurrentClass }
+        if (String_Length(cls) == 0 || cls == "?") { return false }
+        let decl = this.Symbols.FindMethodInPrograms(cls, mname)
+        if (decl == null) { return false }
+        return decl.Flag3
     }
 
     // User method declared in the program: argument i is safe when the

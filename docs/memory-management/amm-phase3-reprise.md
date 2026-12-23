@@ -18,9 +18,9 @@ poussée. Rien sur develop / main, aucun paquet modifié.
   `tc.AmmReport`) : analyse tout comme si c'était `@amm`, écrit
   `amm-report: ...` sur stderr, ne fait jamais échouer le build.
 - Tests : `tests/samples/amm_region_ok.am` (groupe `amm_region_ok`, 4 cas)
-  et `tests/samples/amm_escape_bad.am` (16 `RunCheckFail`) dans
+  et `tests/samples/amm_escape_bad.am` (17 `RunCheckFail`) dans
   `tests/core_bundle/core_test.am`.
-- Dernier run complet : suite **789 PASS / 0 FAIL / 8 SKIP** (769 + 20
+- Dernier run complet : suite **790 PASS / 0 FAIL / 8 SKIP** (769 + 21
   nouveaux), golden-c **15/15** identiques. Mode rapport : **0 `[error]`**
   sur les 125 exemples et les 40 sources `.am` des paquets.
 - Docs : `amm-spec.md` §3.6 (exemple `persist` corrigé en `.copy()`),
@@ -42,8 +42,9 @@ poussée. Rien sur develop / main, aucun paquet modifié.
    (résumé non récursif). Piste : résumé récursif avec marqueur `visiting`
    et analyse des redéfinitions dans le programme (`FindMethodInPrograms`
    par classe dérivée).
-4. **`await` dans un `region { }`** : à refuser (une région de bloc ne
-   doit pas traverser un changement de fibre) ; pas encore contrôlé.
+4. **`await` dans un `region { }`** : accepté (décision n° 5 de
+   `amm-escape.md`) ; à revérifier quand la phase 4 branchera les régions
+   dans amalgame-async.
 5. Phase 4 : allocation réelle (`AMC_ALLOC`), `persist` / `.copy()`
    générés, et le `throw` routé au GC (décision phase 3 n° 1).
 
