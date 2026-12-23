@@ -887,7 +887,14 @@ public class Formatter {
     }
 
     private string EmitNew(AstNode n) {
-        var s = "new " + n.Name + "("
+        var s = "new " + n.Name
+        // The parser keeps the type arguments of `new List<int>()` in
+        // Str2 (tokens joined without spaces); without them the
+        // formatted source lost its element type.
+        if (String_Length(n.Str2) > 0) {
+            s = s + "<" + String_Replace(n.Str2, ",", ", ") + ">"
+        }
+        s = s + "("
         let c = n.Args.Count()
         for i in 0..c {
             if (i > 0) { s = s + ", " }

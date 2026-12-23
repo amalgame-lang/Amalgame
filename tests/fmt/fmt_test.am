@@ -194,6 +194,7 @@ class Program {
         cases.Add(new FmtCase("fmt_comments.am", "./tests/samples/fmt_comments.am"))
         cases.Add(new FmtCase("fmt_imports.am",  "./tests/samples/fmt_imports.am"))
         cases.Add(new FmtCase("try_catch.am",    "./tests/samples/try_catch.am"))
+        cases.Add(new FmtCase("fmt_generics.am", "./tests/samples/fmt_generics.am"))
 
         let n = cases.Count()
         for i in 0..n {
