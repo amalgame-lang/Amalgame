@@ -95,8 +95,29 @@ jobs:
             -V date="$(date +%Y-%m-%d)" \
             -o "amalgame-guide-$TAG.pdf"
 
-      - name: Attach PDF to GitHub Release
+      # The PDF job usually finishes before release.yml has built the
+      # binaries. If it created the release first with the default
+      # settings, GitHub marked that PDF-only release "Latest" and
+      # install.sh (which reads releases/latest) found no binary until
+      # the publish job ran (v0.9.2, about 3 h). So: attach to the
+      # release when it already exists, otherwise create it without
+      # marking it Latest; release.yml marks it Latest once the
+      # binaries are attached.
+      - name: Attach PDF to the existing GitHub Release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" amalgame-guide-*.pdf --clobber -R "$GITHUB_REPOSITORY"
+            echo "done=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create the GitHub Release with the PDF (not Latest)
+        if: steps.existing.outputs.done != '1'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
+          make_latest: "false"
           files: amalgame-guide-*.pdf
