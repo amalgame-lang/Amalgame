@@ -130,12 +130,13 @@ Généraliser le contrôle *arena ↛ persistent* de l'embarqué
 (`typechecker.am`) : origine connue × destination connue.
 
 - [~] Origine : région (et laquelle), GC, inconnue — fait pour
-      `region { }` (niveaux, `amm-escape.md` §2) ; `@lifetime` et région
-      de requête implicite à faire
-- [~] Destinations longues : statique, champ d'objet GC, collection GC,
+      `region { }` et `@lifetime(.call|.loop|.request|.app)` (niveaux,
+      `amm-escape.md` §1-2) ; `@lifetime(objet)` (phase 6) et région de
+      requête implicite d'un fichier `@amm` (phase 4) à faire
+- [x] Destinations longues : statique, champ d'objet GC, collection GC,
       lambda stockée, autre thread, `return` hors d'un `region {}` — toutes
-      contrôlées pour `region { }`
-- [x] Erreurs AMM003, AMM004, AMM010, AMM011 (blocs `region { }`)
+      contrôlées pour `region { }` et `@lifetime`
+- [x] Erreurs AMM003, AMM004, AMM010, AMM011
 - [x] Zéro faux positif sur la suite de tests et les paquets officiels (dans
       le modèle de la phase 3, `amm-escape.md` §4)
       : **0 `[error]`** en mode rapport (`AMC_AMM_CHECK_REPORT=1`) sur les
@@ -159,9 +160,11 @@ Généraliser le contrôle *arena ↛ persistent* de l'embarqué
 
 ## Phase 5 — `@lifetime(.call / .loop / .request / .app)`
 
-- [ ] Parseur et résolveur de la balise
-- [ ] Règle d'ordre `.call < .loop < .request < objet < .app` dans le
-      contrôle d'échappement
+- [x] Parseur de la balise (phase 3, `ParseLifetimeDecl` ; niveau sur
+      `VAR_DECL.Str4`, ignoré par la génération de code)
+- [x] Règle d'ordre `.call < .loop < .request < objet < .app` dans le
+      contrôle d'échappement (phase 3, sauf `objet` : refusé jusqu'à la
+      phase 6 ; `amm-escape.md` §1)
 - [ ] Mosaic : la région de requête devient officielle (fin du drapeau
       expérimental)
 

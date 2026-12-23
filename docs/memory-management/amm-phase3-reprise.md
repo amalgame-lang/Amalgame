@@ -7,35 +7,35 @@ poussée. Rien sur develop / main, aucun paquet modifié.
 
 - Fusion de `origin/develop` (defccf1, correctif try/volatile #741) dans
   `feature/amm`.
-- Contrôle d'échappement hébergé pour `region { }` dans
-  `src/typechecker.am` (méthodes `Amm*`, appelé depuis `CheckMethod`
-  seulement si la méthode contient un `region { }`). Codes AMM003, AMM004,
-  AMM010, AMM011. Modèle, règles et décisions : `amm-escape.md`.
+- Contrôle d'échappement hébergé dans `src/typechecker.am` (méthodes
+  `Amm*`, appelé depuis `CheckMethod` seulement si la méthode contient un
+  `region { }` ou un `@lifetime`). Codes AMM003, AMM004, AMM010, AMM011.
+  Modèle, règles et décisions : `amm-escape.md`.
+- `@lifetime(.call | .loop | .request | .app | objet)` devant `let` /
+  `var` : analysé par le parseur (`ParseLifetimeDecl`, niveau sur
+  `VAR_DECL.Str4`, ignoré par cgen) et contrôlé ; `objet` refusé (phase 6).
 - Mode rapport `AMC_AMM_CHECK_REPORT=1` (lu dans `src/main.am`, champ
   `tc.AmmReport`) : analyse tout comme si c'était `@amm`, écrit
   `amm-report: ...` sur stderr, ne fait jamais échouer le build.
-- Tests : `tests/samples/amm_region_ok.am` (groupe `amm_region_ok`, 3 cas)
-  et `tests/samples/amm_escape_bad.am` (10 `RunCheckFail`) dans
+- Tests : `tests/samples/amm_region_ok.am` (groupe `amm_region_ok`, 4 cas)
+  et `tests/samples/amm_escape_bad.am` (16 `RunCheckFail`) dans
   `tests/core_bundle/core_test.am`.
-- Dernier run complet : suite **782 PASS / 0 FAIL / 8 SKIP** (769 + 13
+- Dernier run complet : suite **789 PASS / 0 FAIL / 8 SKIP** (769 + 20
   nouveaux), golden-c **15/15** identiques. Mode rapport : **0 `[error]`**
   sur les 125 exemples et les 40 sources `.am` des paquets.
 - Docs : `amm-spec.md` §3.6 (exemple `persist` corrigé en `.copy()`),
-  §6.1, §9, §10 ; `amm-roadmap.md` phase 3 ; `amm-escape.md` (nouveau).
+  §6.1, §9, §10 ; `amm-roadmap.md` phases 3 et 5 ; `amm-escape.md`
+  (nouveau).
 
 ## Reste à faire (prochaines étapes, dans l'ordre)
 
-1. **`@lifetime(.call / .loop / .request)` devant `let` / `var`** : le
-   parseur ne le connaît pas (un `@` en position d'instruction est une
-   erreur aujourd'hui). Le ranger sur le `VAR_DECL` (champ libre à
-   vérifier, `Str2` est utilisé ailleurs) et dans `AmmStmt` ouvrir un
-   niveau pour la portée concernée (`.call` : fin de méthode, `.loop` :
-   corps de la boucle englobante, `.request` : plus long que la méthode,
-   donc `return` permis mais pas les champs de paramètres / `this`).
-   Le code généré doit rester identique (golden-c).
-2. **Modèle `.request` réel** (§4 de `amm-escape.md`) : paramètres et
+1. **Modèle `.request` réel** (§4 de `amm-escape.md`) : paramètres et
    `this` d'âge inconnu. Il faut des durées de vie d'objets (phase 6) ou
    `@stores` (phase 7) ; ne pas l'inventer en phase 3.
+2. **`amc fmt` et `region { }`** : le formateur garde `@lifetime` (corrigé
+   en phase 3) mais perd `region {` (il imprime le bloc désucré) et les
+   arguments génériques de `new List<T>()` ; défauts antérieurs, à corriger
+   avant de publier la syntaxe.
 3. **Précision** : les `[routed]` du mode rapport viennent surtout des
    appels de méthodes d'instance (non analysées : redéfinition possible)
    et des méthodes statiques qui passent leur paramètre à un autre appel

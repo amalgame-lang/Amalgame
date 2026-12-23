@@ -10,15 +10,36 @@
   *arena ↛ persistent* (§6.4 de `amc-embedded.md`) est inchangé.
 - Uniquement sur une méthode qui contient un bloc `region { }` (le parseur
   le réécrit en bloc encadré par les marqueurs `amc_arena_push_mark` /
-  `amc_arena_pop_mark` ; le contrôle les reconnaît). Un `region { }` dans
-  le corps d'une lambda est contrôlé comme une méthode à part.
+  `amc_arena_pop_mark` ; le contrôle les reconnaît) ou une déclaration
+  `@lifetime(...) let|var`. Un `region { }` / `@lifetime` dans le corps
+  d'une lambda est contrôlé comme une méthode à part.
+- `@lifetime(.call | .loop | .request | .app | objet)` devant `let` /
+  `var` est analysé par le parseur depuis la phase 3 (c'était une erreur
+  de syntaxe) ; le niveau est gardé sur le `VAR_DECL` (`Str4`) pour le
+  contrôle, la génération de code l'ignore. `@lifetime(objet)` est refusé
+  (« not implemented yet (AMM phase 6) »), `.loop` hors d'une boucle aussi.
 - Le code sans construction AMM ne passe jamais par ce chemin : mêmes
   programmes acceptés, même C généré (golden-c).
 
-Rappel : en phase 3, `region { }` et `persist(...)` restent **sans effet à
-l'exécution** sur cible hébergée (tout va au GC). Le contrôle garantit
-qu'un programme accepté reste correct le jour où la phase 4 allouera
-vraiment dans la région.
+Rappel : en phase 3, `region { }`, `@lifetime` et `persist(...)` restent
+**sans effet à l'exécution** sur cible hébergée (tout va au GC). Le
+contrôle garantit qu'un programme accepté reste correct le jour où la
+phase 4 allouera vraiment dans la région.
+
+### Niveaux `@lifetime` (spec §3.2)
+
+Dans une méthode qui utilise `@lifetime`, les niveaux sont : 0 =
+paramètres, `this`, statiques, GC ; 1 = région de requête (`.request`) ;
+2 = région de la méthode (`.call`, et les locales de la méthode) ; 3 et
+plus = `region { }` et corps de boucle portant un `@lifetime(.loop)`
+(remis à zéro à chaque tour). L'initialiseur d'un `@lifetime(L) let x =
+...` est évalué avec ses allocations dans la région de L. Conséquences :
+une valeur `.request` peut être retournée mais pas rangée dans un
+paramètre, `this` ou une statique (ils peuvent survivre à la requête) ;
+une valeur `.call` ne peut être ni retournée ni rangée hors de la
+méthode ; une valeur `.loop` ne sort pas du tour de boucle ; `.app` se
+comporte comme `persist` (refusé si l'initialiseur garde une valeur de
+région existante).
 
 ## 2. Ce que le contrôle prouve
 
@@ -61,6 +82,8 @@ générée en phase 4) donnent une valeur de niveau 0.
 | `throw` d'une valeur déjà dans la région | AMM004 | `let e = new Err(); throw e` |
 | lambda qui capture une valeur de région et qui s'échappe (stockée, passée à un appel qui peut la garder) | AMM010 | `handlers.Add(x => a.Title)` |
 | envoi à un autre thread / une autre fibre (`Spawn`, `FiberSpawn`, `Send`, `Post`, `Start`, `Go`) | AMM011 | `Fiber.Spawn(x => a.Title)` |
+| valeur `@lifetime(.call)` retournée, valeur `.loop` rangée hors du tour | AMM004 | `return tmp`, `last = row` |
+| `@lifetime(.app)` dont l'initialiseur garde une valeur de région | AMM003 | comme `persist(x)` |
 
 Les messages sont en anglais, comme tous les diagnostics d'amc. Ils
 disent quoi (la valeur), où elle a été allouée (« the region {} opened at
@@ -119,7 +142,8 @@ store a .copy(), or move the allocation out of the region
 ## 4. Ce qui est garanti, ce qui ne l'est pas encore
 
 Garanti (phase 3) : dans un programme accepté, aucune valeur allouée
-dans un `region { }` n'est rangée dans un état qui survit à la région
+(dans un `region { }` ou par un `@lifetime(.call|.loop|.request)`)
+n'est rangée dans un état qui survit à la région
 (statique, champ d'un objet plus ancien, collection plus ancienne,
 variable externe, valeur de retour, autre thread, lambda conservée), à
 condition que :
@@ -133,10 +157,11 @@ Pas encore garanti / pas encore fait :
 
 - `@amm` / `@gc` et l'allocation réelle en région (phase 4). Sans phase
   4, rien n'est alloué en région sur cible hébergée.
-- `@lifetime(.call / .loop / .request / objet)` : non analysés par le
-  parseur hébergé (phase 5, 6). Le niveau `.request` (région implicite
-  d'un handler) n'est pas encore modélisé : c'est lui qui couvre les six
-  échappements de la phase 2 (§5).
+- `@lifetime(objet)` (phase 6) ; la région de requête *implicite* d'un
+  handler `@amm` (sans `@lifetime(.request)` écrit) : seulement dans le
+  modèle du mode rapport (§6).
+- `amc fmt` garde `@lifetime` mais perd `region {` (défaut antérieur à la
+  phase 3, à corriger avant de publier la syntaxe).
 - Le mode rapport (§6) suppose que les paramètres et `this` sont plus
   anciens que les allocations de la méthode. Dans un vrai handler `@amm`,
   un paramètre peut lui-même être dans la région de requête et `this`

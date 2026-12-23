@@ -682,6 +682,10 @@ public class Formatter {
             let init: AstNode = n.Left
             s = s + " = " + this.EmitExpr(init)
         }
+        // AMM: keep `@lifetime(...)` (parser stores it on Str4).
+        if (String_Length(n.Str4) > 0) {
+            s = "@lifetime(" + n.Str4 + ") " + s
+        }
         return s
     }
 
