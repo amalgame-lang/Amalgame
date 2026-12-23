@@ -7,6 +7,38 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.2] — 2026-12-23
+
+`amc build` works on Apple Silicon macOS right after the installer, and the JSON parser and encoder are hardened by fuzzing.
+
+### Fixed
+- macOS (Apple Silicon) : `amc build` échouait juste après
+  l'installation avec `'gc.h' file not found`. Homebrew installe
+  bdw-gc dans `/opt/homebrew`, que clang ne parcourt pas par défaut.
+  amc ajoute maintenant `-I<préfixe>/include -L<préfixe>/lib` pour le
+  premier de `$HOMEBREW_PREFIX`, `/opt/homebrew`, `/opt/local` qui
+  contient `gc.h` ; rien ne change sous Linux et Windows (#724, #735).
+- JSON, corrigés grâce au fuzzing (#722, #732) :
+  - une imbrication très profonde (`[[[[…`) faisait déborder la pile ;
+    elle est limitée à 512 niveaux (`JsonParser.MaxDepth()`), au-delà
+    c'est une erreur d'analyse ;
+  - l'analyse et l'encodage des chaînes étaient quadratiques (8 s pour
+    une chaîne de 256 Ko) ; ils sont linéaires ;
+  - `1e999` et NaN s'encodaient en `inf` / `nan`, du JSON invalide ;
+    ils s'encodent en `null` ;
+  - `-0.0` s'encodait en `-0`, relu comme l'entier 0 ;
+  - un objet aux clés dupliquées (`{"a":1,"a":2}`) s'encodait avec la
+    première valeur répétée ; les valeurs sont prises par position
+    (`JsonValue.Values()`).
+
+### Tests
+- `tests/fuzz/` : moteur de fuzzing guidé par la couverture (compatible
+  libFuzzer), harnais JSON avec invariant aller-retour, entrées de
+  régression ; un job CI « Fuzz Json » rejoue les régressions puis fuzze
+  90 s. Campagne longue : 29,3 M d'exécutions sur JSON, HTTP/1.1,
+  WebSocket et HttpParser, 0 crash.
+- CI macOS : `amc build` de bout en bout sans chemin d'include manuel.
+
 ## [v0.9.1] — 2026-12-22
 
 Three code generation fixes found by the v0.9.0 package tests: captures of call results and lambdas, unqualified calls to the class's own methods, and interpolation of generic fields.
@@ -5956,3 +5988,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.8.98]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.8.98
 [v0.9.0]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.0
 [v0.9.1]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.1
+[v0.9.2]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.2

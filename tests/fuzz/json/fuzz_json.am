@@ -1,0 +1,53 @@
+// Fuzz target for Amalgame.Formats.Json (Json.Parse / Json.Encode).
+// Driven by fuzz_json.c (libFuzzer entry point); Main is unused.
+//
+// Oracle, beyond "does not crash": a document that parses must encode
+// to text that parses again and encodes to the same text.
+
+import Amalgame.Formats.Json
+
+class FuzzJson {
+    public static int Walk(JsonValue v, int depth) {
+        if (depth > 64) { return 0 }
+        var n: int = 1
+        if (v.IsArray()) {
+            let len: int = v.Length()
+            for i in 0..len {
+                n = n + FuzzJson.Walk(v.At(i), depth + 1)
+            }
+        }
+        if (v.IsObject()) {
+            let keys: List<string> = v.Keys()
+            let kn: int = keys.Count()
+            for k in 0..kn {
+                n = n + FuzzJson.Walk(v.Get(keys.Get(k)), depth + 1)
+            }
+        }
+        return n
+    }
+
+    public static string Run(string src) {
+        let r = Json.Parse(src)
+        if (!r.Ok) {
+            let e = r.Error
+            return e.Message
+        }
+        let v = r.Value
+        FuzzJson.Walk(v, 0)
+        let enc: string = Json.Encode(v)
+        let r2 = Json.Parse(enc)
+        if (!r2.Ok) {
+            let e2 = r2.Error
+            return "!encoded value does not parse: " + e2.Message
+        }
+        let enc2: string = Json.Encode(r2.Value)
+        if (enc2 != enc) {
+            return "!re-encoding differs"
+        }
+        return ""
+    }
+
+    public static void Main() {
+        Console.WriteLine(FuzzJson.Run("[1,2,{\"a\":null}]"))
+    }
+}
