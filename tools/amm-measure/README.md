@@ -11,7 +11,8 @@ alive, and how much CPU the collector costs.
 | `reqloop.c` | Client: N requests strictly one at a time on one keep-alive connection (`read` = `GET /bench/note/:id`, `write` = `POST /api/notes` with a session cookie). |
 | `run.sh` | Builds both, starts the server with one worker under the preload, drives it, and writes the report. |
 | `report.py` | Turns a `survive` result file into markdown tables. Sites are resolved with `nm` and merged by 3-function chain. |
-| `results/` | Reports of the 2026-12-23 run. |
+| `rss.sh` | RSS of the server under a long fixed-rate mixed load (80 % reads, 20 % writes), sampled every 10 s: the memory baseline for AMM phase 2. |
+| `results/` | Reports of the 2026-12-23 step 0 run (v0.9.0 stack); `results/v0.9.2/` for the re-measure after the quick fixes, with the RSS samples. |
 
 ## Reproduce
 
@@ -29,6 +30,7 @@ tools/amm-measure/run.sh survive read     # -> $OUT/report_read.md
 tools/amm-measure/run.sh survive write    # -> $OUT/report_write.md
 tools/amm-measure/run.sh time read        # GC / allocator share of CPU under wrk -t4 -c128
 tools/amm-measure/run.sh plain read       # same load without the preload (overhead check)
+tools/amm-measure/rss.sh v092             # RSS under 10 min of mixed load -> $OUT/rss_v092.txt
 ```
 
 Knobs (environment): `SKIP` (warm-up requests, 200), `MEASURE` (2000),

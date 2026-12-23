@@ -418,13 +418,13 @@ Supprimés : `AMM007` / `AMM008` (lifetime lambda).
 Mesurés sur le serveur de référence (`benchmarks`, routes lecture et
 écriture), avant / après :
 
-| Mesure | Avant (v0.9.x) | Objectif |
-|--------|----------------|----------|
-| Part des allocations d'une requête mortes à la fin de la requête | **95,7 % des objets / 99,6 % des octets** (lecture), **93,9 % / 98,8 %** (écriture) ; rien ne vit plus d'une requête (`amm-measure.md`) | > 90 % : atteint |
-| Allocations GC par requête | 69 (lecture), 148 (écriture) | < 10 |
-| Temps CPU dans le GC | collectes 3,1 % (lecture) / 2,7 % (écriture) ; tout le chemin `GC_malloc*` 8,7 % / 11,8 % ; pauses 1,9 à 2,7 ms, 245 collectes en 15 s | chemin d'allocation < 2 %, plus de pauses sur le chemin chaud |
-| Débit (req/s) et p99 | référence actuelle | meilleurs, à publier dans `benchmarks` |
-| RSS sous charge longue | croît (Boehm ne rend pas la mémoire) | stable |
+| Mesure | Avant (pile v0.9.2) | Objectif |
+|--------|---------------------|----------|
+| Part des allocations d'une requête mortes à la fin de la requête | **100 %** des objets et des octets (lecture et écriture) ; rien ne survit à la requête depuis les correctifs v0.9.2 (étape 0 : 95,7 % / 93,9 %) (`amm-measure.md` §6) | > 90 % : atteint |
+| Allocations GC par requête | 62 (lecture), 132 (écriture) (étape 0 : 69 / 148) | < 10 |
+| Temps CPU dans le GC | collectes 0,9 % (lecture) / 3,2 % (écriture) ; tout le chemin `GC_malloc*` 6,3 % / 12,2 % ; pauses 2,2 à 2,9 ms, environ 4 collectes par seconde en pleine charge | chemin d'allocation < 2 %, plus de pauses sur le chemin chaud |
+| Débit (req/s) et p99 (un worker, `wrk -t4 -c128`) | lecture 21 300 req/s, p99 10 ms ; écriture 4 380 req/s, p99 46 ms (bruit d'un run à l'autre : ±7 %) | meilleurs, à publier dans `benchmarks` |
+| RSS sous charge longue (10 min, ~1 800 req/s, 80 % lecture / 20 % écriture) | **21,3 Mo, plat** du début à la fin ; non rendu après la charge (étape 0 : 16,9 Mo, plat) | stable |
 
 L'étape 0 (mesure) décide du lancement : si la part d'allocations
 mortes en fin de requête est faible, on analyse d'abord ce qui

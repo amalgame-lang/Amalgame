@@ -19,6 +19,12 @@ is small: 3 % of the CPU in collections, about 9–12 % of the CPU in the
 allocator, collections included. The "~52 % of CPU in GC" figure in §12
 is out of date.
 
+**After the quick fixes (v0.9.2 stack, §6):** 100 % of the objects are
+dead at the end of the request on both routes, 62 / 132 allocations per
+request, 0.9 % / 3 % of the CPU in collections, and a flat RSS of
+21.3 MB over 10 minutes of mixed load. That is the baseline for AMM
+phase 2.
+
 Tools and raw reports: `tools/amm-measure/` (see its README).
 
 ## 1. Setup
@@ -269,3 +275,133 @@ semantically). Set the CPU target relative to the 3 % (collections) /
 ~10 % (allocator) baseline measured here, not to ~52 %. Bring the three
 runtime fixes above into the plan as the first concrete inputs to
 `@lifetime(conn)` and the AMM003 checks on runtime/library code.
+
+## 6. Re-measure after the quick fixes (v0.9.2 stack)
+
+Measured 2026-12-23, same method, same tools, same machine, to set the
+baseline that AMM phase 2 has to beat. The step 0 runtime fixes (§3.4,
+§5) are now released:
+
+| | step 0 (§1) | re-measure |
+|---|---|---|
+| amc | 0.9.0 | 0.9.2 (develop `47fca81`): the JSON parser no longer allocates one string per character |
+| net-http | v0.33.0 | **v0.34.2**: `ResetForReuse` clears the header pointers, the parser's stack buffer is zeroed |
+| postgresql | v0.5.1 | **v0.5.2**: no allocation for an empty error string |
+| web | v0.43.0 | v0.43.1 **+ PR #45** (`perf/lazy-session`, `a2d7a51`): the session is loaded and saved only when a handler uses it. **The PR was not merged at the time of measurement.** |
+| async, tls, crypto… | v0.4.1, v0.3.6… | v0.4.1, v0.3.7 (pulled by web) |
+
+The refapp source is unchanged; it was rebuilt in a separate directory
+against that stack, with its own package cache (`AMALGAME_PACKAGES_DIR`)
+and its own database (same schema, 10 000 notes). Timings come from
+interleaved runs of the old binary (the step 0 build) and the new one in
+the same session, on the same database: old, new, old, new, 15 s each.
+The machine was not fully idle: during the timed runs the 1-minute load
+was 2.8–5.4 on 12 threads, mostly wrk and the server itself, and another
+agent's server was running during the micro-benchmark. Throughput varies
+by about ±7 % between identical runs.
+
+### 6.1 Before / after
+
+| | read: before → after | write: before → after |
+|---|---|---|
+| GC allocations / request | 69 → **62** | 148 → **132** |
+| bytes / request | 3 571 → **2 910** | 12 956 → **15 488** |
+| dead at end of request, raw Boehm view (GC #1) | 67.9 % → **99.4 %** objects | 78.1 % → **99.2 %** |
+| dead at end of request, after wiping the dead part of the fiber stack | 68.1 % → **100 %** objects / **100 %** bytes | 78.4 % → **100 %** / **100 %** |
+| dead at end of request, semantic (holder analysis) | 95.7 % → **100 %** | 93.9 % → **100 %** |
+| survivors / request (true escape + stale stack words) | 3 + 19 → **0 + 0** | 9 + 23 → **0 + 0** |
+| time in collections / server CPU (wrk -t4 -c128) | 3.0 % → **0.9 %** | 2.8 % → **3.2 %** |
+| time in `GC_malloc*` (incl. collections) / server CPU | 8.3 % → **6.3 %** | 11.8 % → **12.2 %** |
+| collections in 15 s, mean pause | 214, 2.1 ms → **63, 2.2 ms** | 46, 3.0 ms → **56, 2.9 ms** |
+| GC heap at the end of the window | 17 MB → **30 MB** | 32–34 MB → **34 MB** |
+| throughput, no preload (mean of 2) | 22 830 → **21 300 req/s** | 3 950 → **4 380 req/s** |
+| p99 latency, no preload (mean of 2) | 11.1 → **10.0 ms** | 54.5 → **46.3 ms** |
+| RSS, 10 min mixed load (below) | **16.9 MB, flat** → **21.3 MB, flat** | (same run) |
+
+"Before" in the timing rows is the old binary measured in this session
+(it matches §4 within noise: 3.1 % / 2.7 % of the CPU in collections).
+Allocation and survival rows are exact and identical in every run.
+
+**Survival.** Nothing survives the end of a request any more, on either
+route: Boehm's own first collection already finds 99.2–99.4 % of the
+objects dead, and the remaining 0.6–0.8 % are the popped frames below
+the fiber's stack pointer (§3.5), which a region does not care about. The
+three causes of §3.4 are gone: zeroing `sbuf` removed the stale-stack
+retention, `ResetForReuse` the connection's header pointers, and the
+static `""` the pool's error string.
+
+**Allocations.** The read route lost the 6 session allocations (lazy
+session: the route never uses it) and 2 of the 11
+`Database_PostgreSQL_Query` allocations (the empty error string), and
+gained one 96-byte object in `WebApp_dispatch` (the deferred session).
+The write route went from 148 to 132 allocations: the JSON
+parser's per-character strings are gone (`JsonParser_ParseString`: 28
+allocations of ~12 B → 6 of ~180 B). Its bytes went up, from 13.0 to
+15.5 KB, because the parser's string buffers are now sized up front;
+the 35 `JsonValue` objects (8.2 KB) are unchanged. The write route uses
+the session, so it still decodes and re-serialises the signed cookie
+(`SignedCookieSessionStore` Decode / Serialize: ~23 allocations, ~2.2 KB).
+
+**Cost.** On the read route the collector's share fell from 3 % to
+0.9 % of the CPU: 3.4× fewer collections, as the heap stays larger
+(30 MB instead of 17 MB under 128 connections). The write route did not
+change (≈ 3 % in collections, 12 % in the allocator). Throughput and p99
+did not move beyond the run-to-run noise: the GC was never the
+bottleneck at these rates, as §5 concluded.
+
+### 6.2 RSS under a long load
+
+`tools/amm-measure/rss.sh`: one worker, `wrk -t2 -c20` with a 10 ms delay
+per connection between requests (≈ 1 800 req/s), 80 % `GET
+/bench/note/:id`, 20 % `POST /api/notes` with a session cookie, 10
+minutes. VmRSS sampled every 10 s, then 30 s after the load stopped.
+Samples in `tools/amm-measure/results/v0.9.2/`.
+
+| | v0.9.0 stack (step 0 build) | v0.9.2 stack |
+|---|---|---|
+| requests in 10 min | 1 068 260 (1 780 req/s) | 1 100 052 (~1 830 req/s) |
+| RSS at start (idle) | 12.2 MB | 12.2 MB |
+| RSS from t = 10 s to t = 600 s | **16 880 kB at every sample** | **21 280 kB at every sample** (one sample at 21 012 kB) |
+| RSS 30 s after the load stopped | 16.9 MB | 21.3 MB |
+| p99 (2-minute rerun, same rate) | 3.0 ms | 3.1 ms |
+
+- **RSS does not grow.** On both stacks it reaches its plateau within
+  the first 10 s and stays exactly there for 10 minutes and 1.1 million
+  requests. Boehm keeps its heap, but at a fixed load the heap stops
+  growing once it is large enough. The "RSS grows" line of spec §12 is
+  not what happens on this server; what remains true is that the memory
+  is not returned after a peak (the idle sample equals the loaded one).
+- **The v0.9.2 stack sits 4.4 MB higher** (21.3 vs 16.9 MB), and its GC
+  heap under 128 connections is 30 MB instead of 17 MB. This is not
+  explained by the request allocations, which went down. It was not
+  investigated further here and should be, before phase 2 compares a
+  region build against this baseline (candidates: the GC's heap-growth
+  decisions with fewer, larger collections, and per-connection buffers
+  added in net-http v0.34).
+- In the 10-minute runs, p99 was 3.7 ms (new) and 61 ms (old). A
+  2-minute rerun of both at the same rate gave 3.0 and 3.1 ms, so the
+  61 ms is a transient of that run, not a property of the old stack.
+  wrk also reported 14.7 minutes of elapsed time for the new stack's
+  10-minute run (its per-thread rate, 2 × 0.92 k req/s, gives the
+  ~1 830 req/s above); the RSS samples cover the 600 s of load.
+
+**Baseline for phase 2:** 21.3 MB of flat RSS at ~1 800 req/s, one
+worker, on the v0.9.2 stack.
+
+### 6.3 What the GC still costs
+
+- **Collections: 0.9 % (read) / 3 % (write) of the CPU**, pauses of
+  2–3 ms, about 4 collections per second under full load. Whole
+  `GC_malloc*` path: 6 % / 12 %.
+- The largest remaining allocation sources, all dead at the end of the
+  request: on the write route, JSON parsing of the one-field body (35
+  `JsonValue` objects, 8.2 KB, plus 6 string buffers, 1.1 KB) and the
+  signed-cookie session decode / serialise (~23 allocations); on both
+  routes, the per-request framework objects (`WebContext` 7, request 5,
+  response 5, router 6, header maps), and the PostgreSQL result (5–9).
+- What a request region would remove: all of it (100 % dead at the end
+  of the request). What it would gain: the 6–12 % of the CPU spent in
+  the allocator and the collector, minus the region's own cost (phase 1
+  micro-benchmark: ~2 ns per allocation, release included), and no
+  collection pauses on the request path. Throughput is not limited by
+  the GC on these routes.
