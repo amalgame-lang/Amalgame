@@ -81,7 +81,7 @@ générée en phase 4) donnent une valeur de niveau 0.
 | `return` hors de la région | AMM004 | `region { return n }` |
 | `throw` d'une valeur déjà dans la région | AMM004 | `let e = new Err(); throw e` |
 | lambda qui capture une valeur de région et qui s'échappe (stockée, passée à un appel qui peut la garder) | AMM010 | `handlers.Add(x => a.Title)` |
-| envoi à un autre thread / une autre fibre (`Spawn`, `FiberSpawn`, `Send`, `Post`, `Start`, `Go`, appel d'une méthode `async fn` du programme) | AMM011 | `Fiber.Spawn(x => a.Title)`, `Program.Background(n)` |
+| envoi à un autre thread / une autre fibre (`Spawn`, `FiberSpawn`, `Send`, `Post`, `Start`, appel d'une méthode `async fn` du programme) | AMM011 | `Fiber.Spawn(x => a.Title)`, `Program.Background(n)` |
 | valeur `@lifetime(.call)` retournée, valeur `.loop` rangée hors du tour | AMM004 | `return tmp`, `last = row` |
 | `@lifetime(.app)` dont l'initialiseur garde une valeur de région | AMM003 | comme `persist(x)` |
 
@@ -196,7 +196,7 @@ l'analyse sert le jour où ces paquets sont réécrits en Amalgame `@amm`.
 | 3 | `AmalgameH1Conn` pointe vers les chaînes de la requête | net-http (C) | hors contrôle ; l'équivalent Amalgame (`conn.Path = req.Path` avec `conn` plus ancien) est refusé : AMM003 « a field of 'conn' » (test `amm: field of outer object`). Pour le cas « paramètre dans la région, `this` plus ancien », voir §4 (phase 6/7) |
 | 4 | finaliseur enregistré sur un objet de requête (`MutexNew`) | threading (C) | hors contrôle ; décision phase 3 : un appel inconnu qui reçoit une valeur de région est refusé (AMM003), ce qui couvre un enregistrement de finaliseur écrit en Amalgame ; un objet finalisable doit aller au GC (`persist`) |
 | 5 | `last_error` rangé dans la connexion persistante | postgresql (C) | hors contrôle ; équivalent Amalgame refusé : AMM003 (champ d'un objet plus ancien) |
-| 6 | `FiberSpawn` depuis un handler | async (C) / appel Amalgame | **contrôlé** : AMM011 sur tout appel `Spawn` / `FiberSpawn` / `Send` / `Post` / `Start` / `Go` recevant une valeur de région (test `amm: lambda to fiber`) |
+| 6 | `FiberSpawn` depuis un handler | async (C) / appel Amalgame | **contrôlé** : AMM011 sur tout appel `Spawn` / `FiberSpawn` / `Send` / `Post` / `Start` recevant une valeur de région (test `amm: lambda to fiber`) |
 
 ## 6. Mode rapport et faux positifs
 

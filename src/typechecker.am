@@ -1691,7 +1691,7 @@ public class TypeChecker {
             argMax = this.AmmMax(argMax, ah)
             if (ah == 0) { continue }
             // Other thread / fiber: AMM011.
-            if (this.AmmNameIn(mname, "Spawn,FiberSpawn,SpawnThread,Go,Start,Send,TrySend,Post") || this.AmmCalleeIsAsync(staticCls, recv, mname)) {
+            if (this.AmmNameIn(mname, "Spawn,FiberSpawn,SpawnThread,Start,Send,TrySend,Post") || this.AmmCalleeIsAsync(staticCls, recv, mname)) {
                 this.AmmDiag("AMM011: " + this.AmmDescribe(a) + " is allocated in " + this.AmmRegionName(ah) + " but is sent to another thread or fiber by '" + this.AmmCallee(e) + "', which may outlive the region. Fix: pass persist(...) or a .copy()", a, e)
                 continue
             }
