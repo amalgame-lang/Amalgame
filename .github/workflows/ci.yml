@@ -225,23 +225,25 @@ jobs:
           usesh: true
           prepare: |
             pkg install -y bash boehm-gc gcc14 curl
-            # amc and build_amc.sh call `gcc` by name (#755);
-            # FreeBSD only ships clang as `cc`.
-            ln -sf /usr/local/bin/gcc14 /usr/local/bin/gcc
-            # Scripts use #!/bin/bash; FreeBSD installs bash under /usr/local (#755).
-            ln -sf /usr/local/bin/bash /bin/bash
           run: |
             set -e
-            # clang on FreeBSD does not search /usr/local by default,
-            # where pkg puts gc.h and libgc.
+            freebsd-version
+            cc --version | head -1
+            # 1. Build amc and use it with the base system only: clang as
+            #    `cc`, no `gcc`, bash under /usr/local (#755). clang does
+            #    not search /usr/local, where pkg puts gc.h and libgc, so
+            #    the bootstrap gets the paths explicitly.
+            cc -O2 -w -Iruntime -I/usr/local/include snapshot/amc_lib.c -L/usr/local/lib -lgc -lm -o snapshot/amc
+            CPATH=/usr/local/include LIBRARY_PATH=/usr/local/lib bash ./build_amc.sh
+            ./amc --version
+            # amc build must find gc.h / libgc by itself.
+            ./amc build tests/samples/hello.am -o /tmp/hello_e2e
+            LD_LIBRARY_PATH=/usr/local/lib /tmp/hello_e2e
+            # 2. The test harness itself calls `gcc` by name.
+            ln -sf /usr/local/bin/gcc14 /usr/local/bin/gcc
             export CPATH=/usr/local/include
             export LIBRARY_PATH=/usr/local/lib
             export LD_LIBRARY_PATH=/usr/local/lib
-            freebsd-version
-            cc --version | head -1
-            cc -O2 -w -Iruntime snapshot/amc_lib.c -lgc -lm -o snapshot/amc
-            bash ./build_amc.sh
-            ./amc --version
             bash ./tests/run_all_tests.sh
 
   # ── Windows: build via MSYS2 (gcc + libgc + libcurl available). The
