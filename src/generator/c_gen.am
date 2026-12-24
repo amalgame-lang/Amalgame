@@ -222,17 +222,6 @@ public class CGen {
     // struct bodies must be emitted once, or gcc stops on
     // `redefinition of 'struct _Amalgame_Net_Http_Cookie'`.
     public ExternalProgsSeen:  List<string>
-    // #748: class inheritance, by mangled C name: class -> parent, and
-    // "<class>_<method>" / "<class>_new" -> METHOD_DECL for every class
-    // (filled in pass 1, before any body is emitted).
-    public ClassParentC:       Map<string, string>
-    public MethodDeclByCallee: Map<string, AstNode>
-    // #748: field names (CSV) in struct order, and in the order EmitClass
-    // registers them (own fields first, then the copied parent fields:
-    // that is what a grandchild copies). An upcast is a plain pointer cast
-    // only when the base layout is a prefix of the subclass layout.
-    public ClassLayoutC:       Map<string, string>
-    public ClassFieldOrderC:   Map<string, string>
     public ExternalEnumNsArr:  List<string>
 
     // v0.8.37: opaque C types declared as return types in a
@@ -250,6 +239,17 @@ public class CGen {
     // PkgOpaqueTypes entry (parallel list), so a runtime-only package
     // class can be lowered to its own C type (PkgRuntimeClassCType).
     public PkgOpaqueTypeNs: List<string>
+    // #748: class inheritance, by mangled C name: class -> parent, and
+    // "<class>_<method>" / "<class>_new" -> METHOD_DECL for every class
+    // (filled in pass 1, before any body is emitted).
+    public ClassParentC:       Map<string, string>
+    public MethodDeclByCallee: Map<string, AstNode>
+    // #748: field names (CSV) in struct order, and in the order EmitClass
+    // registers them (own fields first, then the copied parent fields:
+    // that is what a grandchild copies). An upcast is a plain pointer cast
+    // only when the base layout is a prefix of the subclass layout.
+    public ClassLayoutC:       Map<string, string>
+    public ClassFieldOrderC:   Map<string, string>
 
     // Classes declared in the current compilation unit, accumulated by
     // EmitForwardDecl during AddFilePass1. Lets EmitCalleeStr / TypeToC
@@ -328,13 +328,13 @@ public class CGen {
         this.PkgOpaqueTypes    = new List<string>()
         this.PkgOpaqueTypeNs   = new List<string>()
         this.LocalClasses      = new List<string>()
+        this.IfaceShortNames   = new List<string>()
+        this.IfaceMangledNames = new List<string>()
+        this.IfaceNodes        = new List<AstNode>()
         this.ClassParentC      = new Map<string, string>()
         this.MethodDeclByCallee = new Map<string, AstNode>()
         this.ClassLayoutC      = new Map<string, string>()
         this.ClassFieldOrderC  = new Map<string, string>()
-        this.IfaceShortNames   = new List<string>()
-        this.IfaceMangledNames = new List<string>()
-        this.IfaceNodes        = new List<AstNode>()
         this.ParamIfaceKeys    = new List<string>()
         this.ParamIfaceVals    = new List<string>()
         this.CurrentSource     = ""
@@ -554,6 +554,88 @@ public class CGen {
         this.EmitLambdaBodies(prog)
     }
 
+    // Emit forward decls for every non-constructor method in the prog.
+    // Constructors are handled by EmitConstructorForwards; this fills
+    // the gap so a method in file A can call one in file B that hasn't
+    // been emitted yet.
+    private void EmitMethodForwards(AstNode prog) {
+        let decls = prog.Children.Count()
+        for i in 0..decls {
+            let decl = prog.Children.Get(i)
+            if (decl.Kind == NodeKind.CLASS_DECL && !decl.Flag2) {
+                let cname = this.SymName(decl.Name)
+                let members = decl.Children.Count()
+                for j in 0..members {
+                    let m = decl.Children.Get(j)
+                    if (m.Kind == NodeKind.METHOD_DECL && m.Name != decl.Name && !m.Flag3) {
+                        let isPublic = m.Flag
+                        var prefix   = ""
+                        if (!isPublic) { prefix = "static " }
+                        this.Out.EmitLine(prefix + this.MethodSig(m, cname) + ";")
+                        this.RegisterParamIfaces(cname + "_" + m.Name, m)
+                    }
+                    // async methods are forward-declared (impl+fiber+
+                    // wrapper) by EmitAsyncForwards in EmitClassForwards.
+                }
+            }
+        }
+    }
+
+    private void EmitConstructorForwards(AstNode prog) {
+        let decls = prog.Children.Count()
+        for i in 0..decls {
+            let decl = prog.Children.Get(i)
+            if (decl.Kind == NodeKind.CLASS_DECL && !decl.Flag2) {
+                let name = this.SymName(decl.Name)
+                var ctorFound = false
+                this.GenParamsSet(name, decl.Str3)
+                let members = decl.Children.Count()
+                for j in 0..members {
+                    let m = decl.Children.Get(j)
+                    if (m.Kind == NodeKind.METHOD_DECL && m.Name == decl.Name) {
+                        ctorFound = true
+                        var sig = name + "* " + name + "_new("
+                        let pcount = m.Params.Count()
+                        var first = true
+                        for pi in 0..pcount {
+                            let p = m.Params.Get(pi)
+                            if (!first) { sig = sig + ", " }
+                            // A variadic ctor param `...xs: T` lowers to a
+                            // single `AmalgameList*`, mirroring MethodSig.
+                            if (p.Flag) {
+                                sig = sig + "AmalgameList* " + p.Name
+                            } else {
+                                sig = sig + this.TypeToC(p.Str) + " " + p.Name
+                            }
+                            first = false
+                        }
+                        sig = sig + ");"
+                        this.Out.EmitLine(sig)
+                        this.RegisterParamIfaces(name + "_new", m)
+                        // Variadic constructor: register `Name_new` with the
+                        // fixed-param count so the NEW_EXPR call site gathers
+                        // trailing args into one AmalgameList*, matching the
+                        // lowered param above. Done in this forward-decl pass
+                        // so the table is populated before any body emits a
+                        // `new Name(...)`.
+                        if (pcount > 0) {
+                            let lastP = m.Params.Get(pcount - 1)
+                            if (lastP.Flag) {
+                                this.MethodVariadicSet(name + "_new", pcount - 1)
+                            }
+                        }
+                    }
+                }
+                // Class without an explicit constructor still gets a
+                // no-arg `Name_new()` from EmitClass — forward-declare
+                // that too so peer constructors can call `new Name()`.
+                if (!ctorFound) {
+                    this.Out.EmitLine(name + "* " + name + "_new();")
+                }
+            }
+        }
+    }
+
     // ── Inheritance (#748) ────────────────────────────
     //
     // A subclass struct starts with a copy of its parent's fields (see
@@ -668,88 +750,6 @@ public class CGen {
             hops = hops + 1
         }
         return ""
-    }
-
-    // Emit forward decls for every non-constructor method in the prog.
-    // Constructors are handled by EmitConstructorForwards; this fills
-    // the gap so a method in file A can call one in file B that hasn't
-    // been emitted yet.
-    private void EmitMethodForwards(AstNode prog) {
-        let decls = prog.Children.Count()
-        for i in 0..decls {
-            let decl = prog.Children.Get(i)
-            if (decl.Kind == NodeKind.CLASS_DECL && !decl.Flag2) {
-                let cname = this.SymName(decl.Name)
-                let members = decl.Children.Count()
-                for j in 0..members {
-                    let m = decl.Children.Get(j)
-                    if (m.Kind == NodeKind.METHOD_DECL && m.Name != decl.Name && !m.Flag3) {
-                        let isPublic = m.Flag
-                        var prefix   = ""
-                        if (!isPublic) { prefix = "static " }
-                        this.Out.EmitLine(prefix + this.MethodSig(m, cname) + ";")
-                        this.RegisterParamIfaces(cname + "_" + m.Name, m)
-                    }
-                    // async methods are forward-declared (impl+fiber+
-                    // wrapper) by EmitAsyncForwards in EmitClassForwards.
-                }
-            }
-        }
-    }
-
-    private void EmitConstructorForwards(AstNode prog) {
-        let decls = prog.Children.Count()
-        for i in 0..decls {
-            let decl = prog.Children.Get(i)
-            if (decl.Kind == NodeKind.CLASS_DECL && !decl.Flag2) {
-                let name = this.SymName(decl.Name)
-                var ctorFound = false
-                this.GenParamsSet(name, decl.Str3)
-                let members = decl.Children.Count()
-                for j in 0..members {
-                    let m = decl.Children.Get(j)
-                    if (m.Kind == NodeKind.METHOD_DECL && m.Name == decl.Name) {
-                        ctorFound = true
-                        var sig = name + "* " + name + "_new("
-                        let pcount = m.Params.Count()
-                        var first = true
-                        for pi in 0..pcount {
-                            let p = m.Params.Get(pi)
-                            if (!first) { sig = sig + ", " }
-                            // A variadic ctor param `...xs: T` lowers to a
-                            // single `AmalgameList*`, mirroring MethodSig.
-                            if (p.Flag) {
-                                sig = sig + "AmalgameList* " + p.Name
-                            } else {
-                                sig = sig + this.TypeToC(p.Str) + " " + p.Name
-                            }
-                            first = false
-                        }
-                        sig = sig + ");"
-                        this.Out.EmitLine(sig)
-                        this.RegisterParamIfaces(name + "_new", m)
-                        // Variadic constructor: register `Name_new` with the
-                        // fixed-param count so the NEW_EXPR call site gathers
-                        // trailing args into one AmalgameList*, matching the
-                        // lowered param above. Done in this forward-decl pass
-                        // so the table is populated before any body emits a
-                        // `new Name(...)`.
-                        if (pcount > 0) {
-                            let lastP = m.Params.Get(pcount - 1)
-                            if (lastP.Flag) {
-                                this.MethodVariadicSet(name + "_new", pcount - 1)
-                            }
-                        }
-                    }
-                }
-                // Class without an explicit constructor still gets a
-                // no-arg `Name_new()` from EmitClass — forward-declare
-                // that too so peer constructors can call `new Name()`.
-                if (!ctorFound) {
-                    this.Out.EmitLine(name + "* " + name + "_new();")
-                }
-            }
-        }
     }
 
     // ── Lambda discovery & top-level emission ─────────
