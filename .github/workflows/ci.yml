@@ -225,7 +225,7 @@ jobs:
           usesh: true
           prepare: |
             pkg install -y bash boehm-gc gcc14
-            # amc and build_amc.sh call `gcc` by name (issue to follow);
+            # amc and build_amc.sh call `gcc` by name (#755);
             # FreeBSD only ships clang as `cc`.
             ln -sf /usr/local/bin/gcc14 /usr/local/bin/gcc
           run: |
