@@ -1099,6 +1099,11 @@ public class TypeChecker {
         let isRegion = this.AmmIsRegionBlock(block)
         let savedDyn = this.AmmDyn
         if (isRegion) {
+            // Tag the block for the hosted @amm codegen: only a region {}
+            // that went through this check gets a real region (phase 4).
+            // An escape found inside is a build error (not in report mode,
+            // which does not tag).
+            if (!this.AmmImplicit) { block.Str4 = "amm-checked" }
             this.AmmLevel = this.AmmLevel + 1
             this.AmmDyn   = this.AmmLevel
             let mk: AstNode = block.Children.Get(0)
@@ -1262,6 +1267,7 @@ public class TypeChecker {
     private int AmmFreshLo(AstNode e) {
         if (e == null) { return 0 }
         let k = e.Kind
+        if (k == NodeKind.NEW_EXPR && this.AmmCtorThisLeaks(e.Name)) { return 0 }
         if (k == NodeKind.NEW_EXPR || k == NodeKind.LIST_LITERAL || k == NodeKind.LIST_COMP) { return this.AmmFresh() }
         return 0
     }
@@ -1421,6 +1427,9 @@ public class TypeChecker {
             }
             if (op == "??") { return this.AmmMax(lh, rh) }
             if (this.AmmIsScalarType(this.GetType(e))) { return 0 }
+            // `+` with a numeric operand is arithmetic (a string never takes a
+            // number without a conversion call): no allocation.
+            if (op == "+" && (this.IsNumeric(this.GetType(e.Left)) || this.IsNumeric(this.GetType(e.Right)))) { return 0 }
             if (this.GetType(e) == "code_string" || op == "+") { return this.AmmFresh() }
             return this.AmmMax(lh, rh)
         }
@@ -1514,11 +1523,47 @@ public class TypeChecker {
             return !this.AmmIsKnownBuiltinType(cls)
         }
         if (idx >= decl.Params.Count()) { return true }
+        // phase 4: a constructor that lets `this` escape takes its
+        // arguments along (the new object is not owned by the region).
+        if (this.AmmCtorThisLeaks(cls)) { return true }
         this.AmmLeakCtor = true
         let pd: AstNode = decl.Params.Get(idx)
         let leaks = this.AmmParamLeaks(decl, pd.Name, 0)
         this.AmmLeakCtor = false
         return leaks
+    }
+
+    // True when constructing `cls` may let the new object escape: its
+    // constructor stores or passes `this` (or is not visible: unknown
+    // class without a constructor in the program). Such an object is not
+    // owned by the region it is created in: it is not a fresh local (lo 0)
+    // and its arguments may leak. A data class (no body) only assigns.
+    private bool AmmCtorThisLeaks(string cls) {
+        if (this.AmmIsKnownBuiltinType(cls)) { return false }
+        let decl = this.Symbols.FindMethodInPrograms(cls, cls)
+        if (decl == null) { return true }
+        if (decl.Body == null) { return false }
+        // an unqualified call of one of the class's methods passes `this`
+        // implicitly: assume it escapes.
+        if (this.AmmCallsOwnMethod(decl.Body, cls)) { return true }
+        this.AmmLeakCtor = true
+        let leaks = this.AmmParamLeaks(decl, "this", 0)
+        this.AmmLeakCtor = false
+        return leaks
+    }
+
+    private bool AmmCallsOwnMethod(AstNode n, string cls) {
+        if (n == null) { return false }
+        if (n.Kind == NodeKind.CALL && n.Left != null && n.Left.Kind == NodeKind.IDENTIFIER) {
+            if (this.Symbols.FindMethodInPrograms(cls, n.Left.Name) != null) { return true }
+        }
+        if (this.AmmCallsOwnMethod(n.Left, cls) || this.AmmCallsOwnMethod(n.Right, cls) || this.AmmCallsOwnMethod(n.Cond, cls)) { return true }
+        if (this.AmmCallsOwnMethod(n.Body, cls) || this.AmmCallsOwnMethod(n.Else, cls)) { return true }
+        let nc = n.Children.Count()
+        for i in 0..nc { if (this.AmmCallsOwnMethod(n.Children.Get(i), cls)) { return true } }
+        let na = n.Args.Count()
+        for j in 0..na { if (this.AmmCallsOwnMethod(n.Args.Get(j), cls)) { return true } }
+        return false
     }
 
     private bool AmmIsKnownBuiltinType(string cls) {
@@ -1829,6 +1874,16 @@ public class TypeChecker {
 
     private void CheckStmt(AstNode stmt) {
         let k = stmt.Kind
+        // AMM phase 4: a hosted `region { }` body is type-checked, so the
+        // escape check (which runs after it) knows which values are
+        // scalars. Other bare blocks keep today's behaviour (not visited),
+        // and so does the embedded target.
+        if (k == NodeKind.BLOCK && !this.Embedded && stmt.Str3 == "__region__") {
+            this.PushScope()
+            this.CheckBlock(stmt)
+            this.PopScope()
+            return
+        }
         if (k == NodeKind.VAR_DECL) {
             this.CheckVarDecl(stmt)
             return

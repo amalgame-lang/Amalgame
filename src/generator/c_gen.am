@@ -118,6 +118,26 @@ public class CGen {
     // other's emit context.
     private InLambdaBody: bool
 
+    // AMM phase 4 (docs/memory-management/amm-phase4.md): hosted `@amm`
+    // files. AmmFile = the file being emitted is `@amm` (never on an
+    // embedded target). AmmRegions = C names of the region {} blocks open
+    // around the code being emitted (innermost last); an allocation that
+    // the escape check placed in the region goes to the last one, unless
+    // AmmNoRegion > 0 (persist(...), throw, @lifetime initializer).
+    // AmmClasses = mangled names of the classes that got a region
+    // constructor `<Name>_new__amm(AmcRegion*, ...)`. Code without `@amm`
+    // never reads these: its C stays byte-identical.
+    private AmmFile: bool
+    private AmmIncluded: bool
+    private AmmRegions: List<string>
+    private AmmRegionSeq: int
+    private AmmNoRegion: int
+    private AmmClasses: List<string>
+    // True while emitting the body of an `async fn`: its region {} blocks
+    // stay on the GC (a region would add a try frame across fiber
+    // switches; see amm-phase4.md, limits).
+    private AmmInAsync: bool
+
     // v0.8.99: active try frames (see EmitTry / EmitTryUnwind) and the
     // frame count at the start of each enclosing loop.
     private TrySuffixes: List<string>
@@ -296,6 +316,13 @@ public class CGen {
         this.MethodVariadicArity = new List<int>()
         this.LambdaCounter     = 0
         this.InLambdaBody      = false
+        this.AmmFile           = false
+        this.AmmIncluded       = false
+        this.AmmRegions        = new List<string>()
+        this.AmmRegionSeq      = 0
+        this.AmmNoRegion       = 0
+        this.AmmClasses        = new List<string>()
+        this.AmmInAsync        = false
         this.PkgClasses        = new List<string>()
         this.PkgFuncs          = new List<string>()
         this.PkgFuncCTypes     = new List<string>()
@@ -504,6 +531,15 @@ public class CGen {
     // file A reach a method defined in file B without gcc tripping
     // an implicit-declaration warning + conflicting-types error.
     public void AddFilePass2Forwards(AstNode prog) {
+        this.AmmSetFile(prog)
+        if (this.AmmFile) {
+            // The region runtime, once, before the first @amm declaration.
+            if (!this.AmmIncluded) {
+                this.Out.EmitLine("#include \"amc_region.h\"")
+                this.AmmIncluded = true
+            }
+            this.AmmEmitCtorForwards(prog)
+        }
         this.EmitConstructorForwards(prog)
         this.EmitMethodForwards(prog)
         // Phase A — assign ids and emit env struct + forward decl for
@@ -523,6 +559,7 @@ public class CGen {
         // emits a directive.
         this.CurrentSource   = sourcePath
         this.LastLineEmitted = -1
+        this.AmmSetFile(prog)
         // Phase B — regular decl emission (class struct bodies + method bodies).
         let decls = prog.Children.Count()
         for j in 0..decls {
@@ -720,6 +757,12 @@ public class CGen {
         let fnName  = "lam_" + idStr + "_fn"
         let cn: int = lam.Args.Count()
         let pn: int = lam.Params.Count()
+        // AMM: a lambda body is its own C function, called at an unknown
+        // time: its allocations never go to an enclosing region {}.
+        let prevAmmRegions: List<string> = this.AmmRegions
+        let prevAmmNoRegion: int = this.AmmNoRegion
+        this.AmmRegions  = new List<string>()
+        this.AmmNoRegion = 0
         // Emit top-level fn definition. Signature is `void*
         // lam_N_fn(void* env, void* arg0, void* arg1, ...)` — args and
         // result are passed as void*, matching the AmalgameClosure
@@ -821,6 +864,8 @@ public class CGen {
             let cap = lam.Args.Get(i)
             this.LocalTypeSet(cap.Name, "")
         }
+        this.AmmRegions  = prevAmmRegions
+        this.AmmNoRegion = prevAmmNoRegion
         this.Out.Dedent()
         this.Out.EmitLine("}")
     }
@@ -2077,10 +2122,10 @@ public class CGen {
                         if (i > segStart) {
                             let seg = String_Substring(raw, segStart, i - segStart)
                             let esc = this.EscapeStringForC(seg)
-                            result = "code_string_concat(" + result + ", \"" + esc + "\")"
+                            result = this.AmmConcatOpen() + result + ", \"" + esc + "\")"
                         }
                         let cExpr = this.InterpExprToC(expr)
-                        result = "code_string_concat(" + result + ", " + cExpr + ")"
+                        result = this.AmmConcatOpen() + result + ", " + cExpr + ")"
                         segStart = i + 1 + close2 + 1
                         i = segStart
                     } else {
@@ -2096,7 +2141,7 @@ public class CGen {
         if (segStart < len) {
             let seg = String_Substring(raw, segStart, len - segStart)
             let esc = this.EscapeStringForC(seg)
-            result = "code_string_concat(" + result + ", \"" + esc + "\")"
+            result = this.AmmConcatOpen() + result + ", \"" + esc + "\")"
         }
         return result
     }
@@ -2377,6 +2422,236 @@ public class CGen {
     private string AllocFn() {
         if (this.Embedded) { return "code_alloc" }
         return "GC_MALLOC"
+    }
+
+    // ── AMM phase 4: hosted region allocation in `@amm` files ──────
+    //
+    // Only the allocations written lexically inside a `region { }` block
+    // that the escape check validated (TypeChecker.AmmBlock tags it) go
+    // to the region, through an explicit region pointer (never through
+    // the thread's "current region": a callee, another fiber after an
+    // await, or a lambda body keep allocating on the GC). Everything else
+    // stays GC_MALLOC: in doubt, the GC (amm-spec.md §1 bis).
+
+    private void AmmSetFile(AstNode prog) {
+        this.AmmFile     = !this.Embedded && prog.Str4 == "amm"
+        this.AmmRegions  = new List<string>()
+        this.AmmNoRegion = 0
+    }
+
+    // Opening of a string concatenation call: `code_string_concat(` on the
+    // GC, `amc_region_concat(<region>, ` inside a checked region {}.
+    private string AmmConcatOpen() {
+        let r: string = this.AmmTarget()
+        if (String_Length(r) == 0) { return "code_string_concat(" }
+        return "amc_region_concat(" + r + ", "
+    }
+
+    // C name of the region the allocation being emitted goes to; "" = GC.
+    private string AmmTarget() {
+        if (!this.AmmFile || this.AmmNoRegion > 0) { return "" }
+        let n: int = this.AmmRegions.Count()
+        if (n == 0) { return "" }
+        return this.AmmRegions.Get(n - 1)
+    }
+
+    private bool AmmClassHas(string mangled) {
+        let n: int = this.AmmClasses.Count()
+        for i in 0..n {
+            if (this.AmmClasses.Get(i) == mangled) { return true }
+        }
+        return false
+    }
+
+    // A class whose objects may live in a region: plain (not generic, no
+    // base class, not an interface), and whose constructor cannot let
+    // `this` escape (no bare `this`, no call of a method on `this`, no
+    // lambda, no @c block). Variadic constructors are left to the GC.
+    private bool AmmCtorEligible(AstNode cls) {
+        if (cls.Kind != NodeKind.CLASS_DECL || cls.Flag2) { return false }
+        if (String_Length(cls.Str3) > 0 || String_Length(cls.Str) > 0) { return false }
+        let methods: List<string> = new List<string>()
+        let members: int = cls.Children.Count()
+        for i in 0..members {
+            let m: AstNode = cls.Children.Get(i)
+            if (m.Kind == NodeKind.METHOD_DECL && m.Name != cls.Name) { methods.Add(m.Name) }
+        }
+        for j in 0..members {
+            let m2: AstNode = cls.Children.Get(j)
+            if (m2.Kind == NodeKind.METHOD_DECL && m2.Name == cls.Name) {
+                if (m2.Flag3) { return false }
+                let pc: int = m2.Params.Count()
+                for pi in 0..pc {
+                    let p: AstNode = m2.Params.Get(pi)
+                    if (p.Flag) { return false }
+                }
+                if (m2.Body != null && this.AmmThisLeaks(m2.Body, methods)) { return false }
+            }
+            if (m2.Kind == NodeKind.VAR_DECL && m2.Left != null && this.AmmThisLeaks(m2.Left, methods)) { return false }
+        }
+        return true
+    }
+
+    private bool AmmThisLeaks(AstNode n, List<string> methods) {
+        if (n == null) { return false }
+        let k = n.Kind
+        if (k == NodeKind.THIS_EXPR || k == NodeKind.METHOD_DECL || k == NodeKind.INLINE_C) { return true }
+        if (k == NodeKind.MEMBER && n.Left != null && n.Left.Kind == NodeKind.THIS_EXPR) { return false }
+        if (k == NodeKind.CALL && n.Left != null) {
+            let callee: AstNode = n.Left
+            if (callee.Kind == NodeKind.MEMBER && callee.Left != null && callee.Left.Kind == NodeKind.THIS_EXPR) { return true }
+            if (callee.Kind == NodeKind.IDENTIFIER) {
+                let mc: int = methods.Count()
+                for i in 0..mc {
+                    if (methods.Get(i) == callee.Name) { return true }
+                }
+            }
+        }
+        if (this.AmmThisLeaks(n.Left, methods)) { return true }
+        if (this.AmmThisLeaks(n.Right, methods)) { return true }
+        if (this.AmmThisLeaks(n.Cond, methods)) { return true }
+        if (this.AmmThisLeaks(n.Body, methods)) { return true }
+        if (this.AmmThisLeaks(n.Else, methods)) { return true }
+        let nc: int = n.Children.Count()
+        for i in 0..nc {
+            if (this.AmmThisLeaks(n.Children.Get(i), methods)) { return true }
+        }
+        let na: int = n.Args.Count()
+        for j in 0..na {
+            if (this.AmmThisLeaks(n.Args.Get(j), methods)) { return true }
+        }
+        return false
+    }
+
+    // `<Name>* <Name>_new__amm(AmcRegion* _amm_r, params...)`, or "" when
+    // the class is not eligible.
+    private string AmmCtorSig(AstNode cls) {
+        if (!this.AmmCtorEligible(cls)) { return "" }
+        let name: string = this.SymName(cls.Name)
+        var sig: string = name + "* " + name + "_new__amm(AmcRegion* _amm_r"
+        let members: int = cls.Children.Count()
+        for j in 0..members {
+            let m: AstNode = cls.Children.Get(j)
+            if (m.Kind == NodeKind.METHOD_DECL && m.Name == cls.Name) {
+                let pc: int = m.Params.Count()
+                for pi in 0..pc {
+                    let p: AstNode = m.Params.Get(pi)
+                    sig = sig + ", " + this.TypeToC(p.Str) + " " + p.Name
+                }
+            }
+        }
+        return sig + ")"
+    }
+
+    // Forward-declare the region constructors of an @amm file's classes
+    // (pass 2a, so a `new` in any file can reach them).
+    private void AmmEmitCtorForwards(AstNode prog) {
+        let decls: int = prog.Children.Count()
+        for i in 0..decls {
+            let decl: AstNode = prog.Children.Get(i)
+            if (decl.Kind != NodeKind.CLASS_DECL) { continue }
+            let sig: string = this.AmmCtorSig(decl)
+            if (String_Length(sig) == 0) { continue }
+            this.Out.EmitLine(sig + ";")
+            this.AmmClasses.Add(this.SymName(decl.Name))
+        }
+    }
+
+    // Region constructor body: same as `<Name>_new`, the object itself in
+    // the region given by the caller. Field values keep their own
+    // allocation (the constructor body is not inside a region).
+    private void AmmEmitCtorVariant(AstNode cls, string name) {
+        if (!this.AmmFile || !this.AmmClassHas(name)) { return }
+        let sig: string = this.AmmCtorSig(cls)
+        if (String_Length(sig) == 0) { return }
+        this.Out.EmitLine(sig + " {")
+        this.Out.Indent_()
+        this.Out.EmitLine(name + "* self = (" + name + "*) amc_region_alloc(_amm_r, sizeof(" + name + "));")
+        let members: int = cls.Children.Count()
+        var ctorIdx: int = -1
+        for j in 0..members {
+            let m: AstNode = cls.Children.Get(j)
+            if (m.Kind == NodeKind.METHOD_DECL && m.Name == cls.Name) { ctorIdx = j }
+        }
+        if (ctorIdx >= 0) {
+            let ctor: AstNode = cls.Children.Get(ctorIdx)
+            this.LocalTypeClear()
+            this.LocalTypeSet("self", name + "*")
+            let pc: int = ctor.Params.Count()
+            for pi in 0..pc {
+                let p: AstNode = ctor.Params.Get(pi)
+                this.LocalTypeSet(p.Name, this.TypeToC(p.Str))
+            }
+            if (ctor.Body != null) {
+                this.EmitBlock(ctor.Body)
+            } else {
+                for pj in 0..pc {
+                    let p2: AstNode = ctor.Params.Get(pj)
+                    var hasField = false
+                    for fi in 0..members {
+                        let f: AstNode = cls.Children.Get(fi)
+                        if (f.Kind == NodeKind.VAR_DECL && f.Name == p2.Name) { hasField = true }
+                    }
+                    if (hasField) { this.Out.EmitLine("self->" + p2.Name + " = " + p2.Name + ";") }
+                }
+            }
+            this.LocalTypeClear()
+        }
+        this.Out.EmitLine("return self;")
+        this.Out.Dedent()
+        this.Out.EmitLine("}")
+        this.Out.EmitBlank()
+    }
+
+    // An `await` in a region {} body: the block stays on the GC (the try
+    // frame of the region must not span a fiber switch).
+    private bool AmmHasAwait(AstNode n) {
+        if (n == null) { return false }
+        if (n.Kind == NodeKind.UNARY && n.Str == "await") { return true }
+        if (this.AmmHasAwait(n.Left) || this.AmmHasAwait(n.Right) || this.AmmHasAwait(n.Cond)) { return true }
+        if (this.AmmHasAwait(n.Body) || this.AmmHasAwait(n.Else)) { return true }
+        let nc: int = n.Children.Count()
+        for i in 0..nc {
+            if (this.AmmHasAwait(n.Children.Get(i))) { return true }
+        }
+        let na: int = n.Args.Count()
+        for j in 0..na {
+            if (this.AmmHasAwait(n.Args.Get(j))) { return true }
+        }
+        return false
+    }
+
+    // `region { B }` in an @amm file, after the escape check accepted it:
+    //   { AmcRegion* _amm_rN = amc_region_acquire();
+    //     try { B } finally { amc_region_release(_amm_rN); } }
+    // The try/finally is the one `defer` uses: the region is released on
+    // every exit (end of block, return, break, continue, exception).
+    private void AmmEmitRegion(AstNode block) {
+        this.AmmRegionSeq = this.AmmRegionSeq + 1
+        let rv: string = "_amm_r" + String_FromInt(this.AmmRegionSeq)
+        let inner = new AstNode(NodeKind.BLOCK, block.Line, block.Column)
+        let count: int = block.Children.Count()
+        for i in 0..count {
+            let c: AstNode = block.Children.Get(i)
+            if ((i == 0 || i == count - 1) && c.Kind == NodeKind.INLINE_C) { continue }
+            inner.Children.Add(c)
+        }
+        let fin = new AstNode(NodeKind.BLOCK, block.Line, block.Column)
+        fin.Children.Add(Ast.InlineC("amc_region_release(" + rv + ");", block.Line, block.Column))
+        let tryN = new AstNode(NodeKind.TRY_STMT, block.Line, block.Column)
+        tryN.Body = inner
+        tryN.Cond = fin
+        this.Out.EmitLine("{")
+        this.Out.Indent_()
+        this.Out.EmitLine("AmcRegion* " + rv + " = amc_region_acquire();")
+        // The finally block (also inlined by return / break unwinding)
+        // holds no allocation, so the region can stay on the stack for
+        // the whole try statement.
+        this.AmmRegions.Add(rv)
+        this.EmitTry(tryN)
+        this.AmmRegions.RemoveAt(this.AmmRegions.Count() - 1)
+        this.Out.Dedent()
+        this.Out.EmitLine("}")
     }
 
     public void EmitNetHeader() {
@@ -3735,6 +4010,8 @@ public class CGen {
             this.Out.EmitLine("}")
             this.Out.EmitBlank()
         }
+        // AMM: region constructor of an @amm file's class (no-op otherwise).
+        this.AmmEmitCtorVariant(cls, name)
 
         // Non-constructor methods
         for j in 0..members {
@@ -4058,7 +4335,10 @@ public class CGen {
             }
         }
         if (method.Body != null) {
+            let prevAmmAsync: bool = this.AmmInAsync
+            this.AmmInAsync = true
             this.EmitBlock(method.Body)
+            this.AmmInAsync = prevAmmAsync
         }
         this.LocalTypeClear()
         this.Out.Dedent()
@@ -4684,6 +4964,18 @@ public class CGen {
     }
 
     private void EmitStmt(AstNode stmt) {
+        // AMM: an @lifetime(...) initializer is not a region {} allocation
+        // (its level is not the block's): it stays on the GC.
+        if (this.AmmFile && stmt.Kind == NodeKind.VAR_DECL && String_Length(stmt.Str4) > 0) {
+            this.AmmNoRegion = this.AmmNoRegion + 1
+            this.EmitStmtCore(stmt)
+            this.AmmNoRegion = this.AmmNoRegion - 1
+            return
+        }
+        this.EmitStmtCore(stmt)
+    }
+
+    private void EmitStmtCore(AstNode stmt) {
         this.EmitLineDirective(stmt)
         let k = stmt.Kind
         match k {
@@ -4694,6 +4986,11 @@ public class CGen {
             // own C-scope — siblings can reuse local names without
             // colliding with names from a previous sibling block (fix
             // for the ui-forms r0/r2 ↔ rz0/rz2 workaround).
+            // AMM phase 4: a checked `region { }` of an @amm file.
+            if (this.AmmFile && !this.AmmInAsync && stmt.Str3 == "__region__" && stmt.Str4 == "amm-checked" && !this.AmmHasAwait(stmt)) {
+                this.AmmEmitRegion(stmt)
+                return
+            }
             this.Out.EmitLine("{")
             this.Out.Indent_()
             this.EmitBlock(stmt)
@@ -4753,8 +5050,12 @@ public class CGen {
             // `throw new SomeError(args)` → `_am_throw((void*)(SomeError_new(args)),
             //   "SomeError", first_string_arg_or_empty)`.
             // Falls back to a generic throw for other shapes.
+            // AMM: what a throw allocates goes to the GC (it leaves the
+            // region; decision 1 of amm-escape.md).
+            this.AmmNoRegion = this.AmmNoRegion + 1
             if (stmt.Left == null) {
                 this.Out.EmitLine("_am_throw(NULL, \"Error\", \"\");")
+                this.AmmNoRegion = this.AmmNoRegion - 1
                 return
             }
             let v = stmt.Left
@@ -4775,10 +5076,12 @@ public class CGen {
                 }
                 let symName = this.SymName(typeName)
                 this.Out.EmitLine("_am_throw((void*)(" + symName + "_new(" + argsStr + ")), \"" + typeName + "\", " + msgStr + ");")
+                this.AmmNoRegion = this.AmmNoRegion - 1
                 return
             }
             let valStr = this.EmitExprStr(v)
             this.Out.EmitLine("_am_throw((void*)" + valStr + ", \"Error\", \"\");")
+            this.AmmNoRegion = this.AmmNoRegion - 1
             return
         }
         NodeKind.VAR_DECL => {
@@ -5237,6 +5540,18 @@ public class CGen {
     // ── Expression emission ───────────────────────────
 
     private string EmitExprStr(AstNode expr) {
+        // AMM: `persist(e)` evaluates e with its allocations on the GC.
+        if (this.AmmFile && expr != null && expr.Kind == NodeKind.CALL && expr.Left != null
+            && expr.Left.Kind == NodeKind.IDENTIFIER && expr.Left.Name == "persist") {
+            this.AmmNoRegion = this.AmmNoRegion + 1
+            let ps: string = this.EmitExprStrCore(expr)
+            this.AmmNoRegion = this.AmmNoRegion - 1
+            return ps
+        }
+        return this.EmitExprStrCore(expr)
+    }
+
+    private string EmitExprStrCore(AstNode expr) {
         if (expr == null) { return "NULL" }
         let k = expr.Kind
         match k {
@@ -5499,7 +5814,7 @@ public class CGen {
                     let rtype4 = this.InferTypeFromExpr(expr.Right)
                     if (ltype4 == "void*") { lcast = "(code_string)(" + left + ")" }
                     if (rtype4 == "void*") { rcast = "(code_string)(" + right + ")" }
-                    return "code_string_concat(" + lcast + ", " + rcast + ")"
+                    return this.AmmConcatOpen() + lcast + ", " + rcast + ")"
                 }
             }
             return left + " " + op + " " + right
@@ -5829,14 +6144,19 @@ public class CGen {
         NodeKind.NEW_EXPR => {
             let tname = expr.Name
             var newCall = ""
+            // AMM: region of the enclosing checked region {} ("" = GC).
+            let ammR: string = this.AmmTarget()
             if (String_StartsWith(tname, "List<") || tname == "List") {
                 newCall = "AmalgameList_new()"
+                if (String_Length(ammR) > 0) { newCall = "amc_region_list_new(" + ammR + ")" }
             } else {
                 if (String_StartsWith(tname, "Map<") || tname == "Map") {
                     newCall = "AmalgameMap_new()"
+                    if (String_Length(ammR) > 0) { newCall = "amc_region_map_new(" + ammR + ")" }
                 } else {
                     if (String_StartsWith(tname, "Set<") || tname == "Set") {
                         newCall = "AmalgameSet_new()"
+                        if (String_Length(ammR) > 0) { newCall = "amc_region_set_new(" + ammR + ")" }
                     } else if (tname == "WebSocket") {
                         // WebSocket runtime helper — skip the
                         // namespace-mangled symbol so `new WebSocket(...)`
@@ -5877,6 +6197,14 @@ public class CGen {
                         // path below.
                         let ctorArity = this.MethodVariadicGet(ctorPrefix + "_new")
                         let argc = expr.Args.Count()
+                        if (String_Length(ammR) > 0 && ctorArity < 0 && this.AmmClassHas(ctorPrefix)) {
+                            // AMM: the object goes to the region (region constructor).
+                            newCall = ctorPrefix + "_new__amm(" + ammR
+                            for ai in 0..argc {
+                                newCall = newCall + ", " + this.CoerceArg(ctorPrefix + "_new", ai, expr.Args.Get(ai))
+                            }
+                            return newCall + ")"
+                        }
                         if (ctorArity >= 0) {
                             var cfirst = true
                             for i in 0..argc {
@@ -5926,6 +6254,8 @@ public class CGen {
     // user-written .Add(x) calls and by EmitListComp).
     private string EmitListLiteral(AstNode n) {
         var s: string = "({ AmalgameList* __ll = AmalgameList_new(); "
+        let llR: string = this.AmmTarget()
+        if (String_Length(llR) > 0) { s = "({ AmalgameList* __ll = amc_region_list_new(" + llR + "); " }
         let nc: int = n.Children.Count()
         // A list of floats (declared `List<float>`, or holding a float
         // element): an integer element is converted to double before it
@@ -6093,6 +6423,8 @@ public class CGen {
         }
         this.LocalTypeSet(vn, "")
         var s = "({ AmalgameList* __lc_" + vn + " = AmalgameList_new(); "
+        let lcR: string = this.AmmTarget()
+        if (String_Length(lcR) > 0) { s = "({ AmalgameList* __lc_" + vn + " = amc_region_list_new(" + lcR + "); " }
         s = s + loopHeader
         s = s + guardStr
         s = s + "AmalgameList_add(__lc_" + vn + ", " + this.BoxAsVoid(projStr) + "); "

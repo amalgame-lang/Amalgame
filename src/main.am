@@ -99,6 +99,10 @@ public class AmalgameCompiler {
     // is gated on Target != "" and is a strict no-op when it is empty, so
     // hosted codegen stays byte-identical (guarded by tools/golden-c).
     private Target: string
+    // AMM (amm-spec.md §2): default memory mode of the input files without
+    // @amm / @gc: "gc" or "amm" from --memory=, "" = [memory] mode of
+    // ./amalgame.toml, else gc. Ignored on embedded targets.
+    private MemoryMode: string
 
     public AmalgameCompiler() {
         this.Diag          = new DiagnosticFormatter()
@@ -109,6 +113,7 @@ public class AmalgameCompiler {
         this.ExitCode      = 0
         this.ExternalFiles = new List<string>()
         this.Target        = ""
+        this.MemoryMode    = ""
     }
 
     public void SetLib(bool v)       { this.IsLib     = v }
@@ -118,6 +123,7 @@ public class AmalgameCompiler {
     public void SetColor(bool v)     { this.Diag.EnableColor(v) }
     public void SetExternalFiles(List<string> files) { this.ExternalFiles = files }
     public void SetTarget(string t)  { this.Target    = t }
+    public void SetMemoryMode(string m) { this.MemoryMode = m }
     public bool IsEmbedded()         { return String_Length(this.Target) > 0 }
     public int  GetExitCode()        { return this.ExitCode }
 
@@ -555,6 +561,18 @@ public class AmalgameCompiler {
         // the resulting holes.
         if (!parseOk) {
             return
+        }
+        // AMM: project default memory mode for the files without @amm / @gc.
+        // Hosted only: an embedded build keeps its own arena model.
+        if (!this.IsEmbedded()) {
+            var defMode: string = this.MemoryMode
+            if (String_Length(defMode) == 0) { defMode = PackageRegistry.MemoryModeOf(".") }
+            if (defMode == "amm") {
+                for mi in 0..inputCount {
+                    let mprog: AstNode = progs.Get(mi)
+                    if (String_Length(mprog.Str4) == 0) { mprog.Str4 = "amm" }
+                }
+            }
         }
         if (this.Verbose) {
             Console.WriteError("  parse:     " + phaseSw.Reset())
@@ -1356,6 +1374,7 @@ public class Program {
         Console.WriteError("  -o <output>   Output file (default: a.out)")
         Console.WriteError("  --lib         Compile as library (no main() emitted)")
         Console.WriteError("  --check       Type-check only, no code generation")
+        Console.WriteError("  --memory=gc|amm  Memory mode of files without @amm / @gc (default: [memory] mode in amalgame.toml, else gc)")
         Console.WriteError("  --lint        Run static-analysis warnings (in addition to compile)")
         Console.WriteError("  --color       Force ANSI color output")
         Console.WriteError("  --no-color    Disable ANSI color output")
@@ -1775,7 +1794,13 @@ public class Program {
 
             // ── AM path: single combined .o per package ───
             if (amSources.Count() > 0) {
-                let amObj: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + ".o"
+                // AMM: the package's memory mode is part of the cache key
+                // (and is passed explicitly: the consumer's own amalgame.toml
+                // must not change how a package compiles).
+                let pkgMem: string = PackageRegistry.PackageMemoryMode(p.PkgDir)
+                var memSuffix: string = ""
+                if (pkgMem == "amm") { memSuffix = "-amm" }
+                let amObj: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + memSuffix + ".o"
                 let amCacheObj: string = persistentDir + "/" + p.ClassName + ".o"
                 var skipAm: bool = false
                 if (File.Exists(amCacheObj)) {
@@ -1786,7 +1811,7 @@ public class Program {
                 if (!skipAm) {
                     let amCsrc: string = amObj + ".c"
                     let amcSelf: string = Program.ResolveSelfPath()
-                    var amcCmd: string = "\"" + amcSelf + "\" --lib --quiet -o \"" + amObj + "\""
+                    var amcCmd: string = "\"" + amcSelf + "\" --lib --quiet --memory=" + pkgMem + " -o \"" + amObj + "\""
                     let amCount: int = amSources.Count()
                     for ai in 0..amCount {
                         amcCmd = amcCmd + " \"" + amSources.Get(ai) + "\""
@@ -2940,6 +2965,9 @@ public class Program {
         // MCU: --target=<mcu> opts into the freestanding embedded profile
         // (docs/proposals/amc-embedded.md). Empty = hosted, unchanged.
         var target        = ""
+        // AMM (amm-spec.md §2): default memory mode of the files that carry
+        // no @amm / @gc. "" = read [memory] mode from ./amalgame.toml.
+        var memoryMode    = ""
 
         var i = 1
         while (i < argc) {
@@ -2963,6 +2991,13 @@ public class Program {
                 if (!Program.IsKnownTarget(target)) {
                     Console.WriteError("amc: unknown --target '" + target + "'")
                     Console.WriteError("     known: " + Program.KnownTargets())
+                    Exit_Set(1)
+                    return
+                }
+            } else if (String_StartsWith(a, "--memory=")) {
+                memoryMode = String_From(a, 9)
+                if (memoryMode != "gc" && memoryMode != "amm") {
+                    Console.WriteError("amc: unknown --memory '" + memoryMode + "' (expected gc or amm)")
                     Exit_Set(1)
                     return
                 }
@@ -3032,6 +3067,7 @@ public class Program {
         compiler.SetVerbose(verbose)
         compiler.SetExternalFiles(externalFiles)
         compiler.SetTarget(target)
+        compiler.SetMemoryMode(memoryMode)
         compiler.Run(inputFiles, outputName)
         Exit_Set(compiler.GetExitCode())
     }

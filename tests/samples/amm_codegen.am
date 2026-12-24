@@ -1,0 +1,145 @@
+@amm
+namespace AmmCodegen
+
+import Amalgame.Collections
+
+// AMM phase 4 (docs/memory-management/amm-phase4.md): in an @amm file, the
+// allocations of a checked region { } go to a real region, released on
+// every exit of the block (end, return, break, continue, exception).
+
+public class Item {
+    public Name: string
+    public Qty: int
+
+    public Item(string name, int qty) {
+        this.Name = name
+        this.Qty = qty
+    }
+}
+
+public class Holder {
+    public Last: Tracked?
+    public Holder() { this.Last = null }
+}
+
+// Its constructor lets `this` escape: never allocated in a region.
+public class Tracked {
+    public Label: string
+
+    public Tracked(string label, Holder h) {
+        this.Label = label
+        h.Last = this
+    }
+}
+
+public class TooBig {
+    public Message: string
+    public TooBig(string msg) { this.Message = msg }
+}
+
+public class Program {
+    public static int RegionsOpen() {
+        @c {
+            AmcRegionStats s;
+            amc_region_stats_get(&s);
+            return (i64) (s.regions_acquired - s.regions_released);
+        }
+        return -1
+    }
+
+    public static int BlocksLive() {
+        @c {
+            AmcRegionStats s;
+            amc_region_stats_get(&s);
+            return (i64) s.blocks_live;
+        }
+        return -1
+    }
+
+    public static int Weight(Item it) {
+        return it.Qty * 2
+    }
+
+    // return from inside a region: released before the method returns
+    public static int FindFirst(int limit) {
+        region {
+            let items = new List<Item>()
+            items.Add(new Item("a", 1))
+            items.Add(new Item("b", 5))
+            items.Add(new Item("c", 9))
+            let qtys = [1, 5, 9]
+            for i in 0..items.Count() {
+                let it: Item = items.Get(i)
+                if (it.Qty > limit && qtys.Count() == 3) {
+                    return it.Qty
+                }
+            }
+        }
+        return -1
+    }
+
+    // exception thrown inside a region, caught outside
+    public static string Risky(int n) {
+        try {
+            region {
+                let tmp = new Item("tmp-" + String_FromInt(n), n)
+                if (tmp.Qty > 2) {
+                    throw new TooBig("too big: " + String_FromInt(n))
+                }
+            }
+        } catch e {
+            return "caught"
+        }
+        return "ok"
+    }
+
+    public static void Main() {
+        let kept = new List<string>()
+        var total: int = 0
+        var inside: int = 0
+        for i in 0..20 {
+            region {
+                let it = new Item("item-" + String_FromInt(i), i)
+                let bag = new List<Item>()
+                bag.Add(it)
+                bag.Add(new Item("x", 1))
+                let names = new Map<string, int>()
+                names.Set(it.Name, i)
+                let label = "{it.Name}/{i}"
+                total = total + Program.Weight(it) + bag.Count() + String_Length(label)
+                if (names.Get(it.Name) != i) { total = -1000 }
+                region {
+                    let inner = it.Name + "!"
+                    total = total + String_Length(inner)
+                    inside = Program.BlocksLive()
+                }
+                if (i % 5 == 0) {
+                    kept.Add(persist("kept-" + String_FromInt(i)))
+                }
+                if (i == 3) { continue }
+                if (i == 17) { break }
+            }
+        }
+        if (Program.RegionsOpen() == 0) { Console.WriteLine("[PASS] regions released") } else { Console.WriteLine("[FAIL] regions released: " + String_FromInt(Program.RegionsOpen())) }
+        if (inside > 0 && Program.BlocksLive() == 0) { Console.WriteLine("[PASS] allocations in regions") } else { Console.WriteLine("[FAIL] allocations in regions: " + String_FromInt(inside)) }
+        if (total == 636) { Console.WriteLine("[PASS] region values") } else { Console.WriteLine("[FAIL] region values: " + String_FromInt(total)) }
+        if (kept.Count() == 4 && kept.Get(3) == "kept-15") { Console.WriteLine("[PASS] persist") } else { Console.WriteLine("[FAIL] persist") }
+
+        let f = Program.FindFirst(4)
+        if (f == 5 && Program.RegionsOpen() == 0) { Console.WriteLine("[PASS] return inside region") } else { Console.WriteLine("[FAIL] return inside region") }
+
+        let r1 = Program.Risky(1)
+        let r2 = Program.Risky(7)
+        if (r1 == "ok" && r2 == "caught" && Program.RegionsOpen() == 0) { Console.WriteLine("[PASS] throw inside region") } else { Console.WriteLine("[FAIL] throw inside region") }
+
+        let holder = new Holder()
+        region {
+            let t = new Tracked(persist("t-" + String_FromInt(1)), holder)
+            Console.WriteLine("tracked " + t.Label)
+        }
+        // Tracked keeps itself in the holder: it was not region-allocated.
+        let last: Tracked = holder.Last
+        if (last.Label == "t-1") { Console.WriteLine("[PASS] escaping constructor stays on the GC") } else { Console.WriteLine("[FAIL] escaping constructor stays on the GC") }
+        Console.WriteLine("done")
+    }
+}

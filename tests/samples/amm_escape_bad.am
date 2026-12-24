@@ -97,4 +97,21 @@ public class Program {
             let fut = Program.Background(n)
         }
     }
+
+    // phase 4: a constructor that keeps `this` takes its arguments along.
+    public static void SelfRegister() {
+        region {
+            let label = "x" + String_FromInt(1)
+            let s = new SelfReg(label)
+        }
+    }
+}
+
+public class SelfReg {
+    public static Regs: List<SelfReg> = new List<SelfReg>()
+    public Label: string
+    public SelfReg(string label) {
+        this.Label = label
+        SelfReg.Regs.Add(this)
+    }
 }

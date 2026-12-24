@@ -543,7 +543,73 @@ public class PackageRegistry {
     public static string PrecompileCacheDir(string pkgDir) {
         let p: string = PackageRegistry.PlatformTag()
         let buildDir: string = Path_Combine(pkgDir, "build")
+        // AMM: the memory mode is part of the cache key (amm-spec.md
+        // §1 bis.3). A GC package keeps today's directory; an AMM one
+        // gets its own, so objects of the two modes never mix.
+        if (PackageRegistry.PackageMemoryMode(pkgDir) == "amm") {
+            return Path_Combine(buildDir, p + "-amm")
+        }
         return Path_Combine(buildDir, p)
+    }
+
+    // AMM: `[memory] mode` of the amalgame.toml in `dir` ("amm" or "gc";
+    // "gc" when the file, the section or the key is absent).
+    public static string MemoryModeOf(string dir) {
+        let path: string = Path_Combine(dir, "amalgame.toml")
+        if (!File.Exists(path)) { return "gc" }
+        let lines: List<string> = String_Split(File.ReadAll(path), "\n")
+        var inMemory: bool = false
+        let n: int = lines.Count()
+        for i in 0..n {
+            let t: string = String_Trim(lines.Get(i))
+            if (String_StartsWith(t, "[")) {
+                inMemory = t == "[memory]"
+                continue
+            }
+            if (!inMemory || !String_StartsWith(t, "mode")) { continue }
+            let after: string = String_Trim(String_From(t, 4))
+            if (!String_StartsWith(after, "=")) { continue }
+            if (String_Contains(after, "\"amm\"")) { return "amm" }
+            return "gc"
+        }
+        return "gc"
+    }
+
+    // AMM: memory mode of a package for its precompiled objects: "amm"
+    // when its manifest says `[memory] mode = "amm"` or one of the .am
+    // files it declares (facade, sources) starts with `@amm`.
+    public static string PackageMemoryMode(string pkgDir) {
+        if (PackageRegistry.MemoryModeOf(pkgDir) == "amm") { return "amm" }
+        let path: string = Path_Combine(pkgDir, "amalgame.toml")
+        if (!File.Exists(path)) { return "gc" }
+        let lines: List<string> = String_Split(File.ReadAll(path), "\n")
+        let n: int = lines.Count()
+        for i in 0..n {
+            let t: string = String_Trim(lines.Get(i))
+            if (!String_StartsWith(t, "facade") && !String_StartsWith(t, "sources")) { continue }
+            let parts: List<string> = String_Split(t, "\"")
+            let pn: int = parts.Count()
+            for j in 0..pn {
+                let rel: string = parts.Get(j)
+                if (String_EndsWith(rel, ".am") && PackageRegistry.SourceIsAmm(pkgDir + "/" + rel)) { return "amm" }
+            }
+        }
+        return "gc"
+    }
+
+    // True when the file's first code line (comments and blank lines
+    // skipped, `namespace` allowed before it) is `@amm`.
+    public static bool SourceIsAmm(string path) {
+        if (!File.Exists(path)) { return false }
+        let lines: List<string> = String_Split(File.ReadAll(path), "\n")
+        let n: int = lines.Count()
+        for i in 0..n {
+            let t: string = String_Trim(lines.Get(i))
+            if (String_Length(t) == 0 || String_StartsWith(t, "//")) { continue }
+            if (String_StartsWith(t, "namespace ")) { continue }
+            return t == "@amm"
+        }
+        return false
     }
 
     // Lowercased `<os>-<arch>` triple. Used as a directory name

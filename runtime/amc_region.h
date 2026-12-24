@@ -533,6 +533,62 @@ static inline void amc_region_thread_shutdown(void) {
     t->free_regions = NULL;
 }
 
+/* ─── Generated-code helpers (phase 4) ────────────── */
+
+/* Used by the C that amc generates for `@amm` files: allocation sites
+ * that the escape check placed in a `region { }` call these with the
+ * block's region. Same layout and contents as the GC versions in
+ * _runtime.h / Amalgame_Collections.h; only the storage differs. A list
+ * or map that grows later takes its new storage from the GC (the old
+ * one stays in the region until release): GC memory referenced from a
+ * region is kept alive by the collector, which scans region blocks.
+ * Only compiled when the runtime header came first (generated code);
+ * the standalone tests of this header do not need them. */
+#ifdef CODE_RUNTIME_H
+
+static inline code_string amc_region_concat(AmcRegion* r, code_string a, code_string b) {
+    if (!a) a = "";
+    if (!b) b = "";
+    size_t la = strlen(a), lb = strlen(b);
+    char*  s  = (char*) amc_region_alloc(r, la + lb + 1);
+    if (!s) return code_string_concat(a, b);   /* region out of memory: GC */
+    memcpy(s, a, la);
+    memcpy(s + la, b, lb + 1);
+    return s;
+}
+
+static inline AmalgameList* amc_region_list_new(AmcRegion* r) {
+    AmalgameList* l = (AmalgameList*) amc_region_alloc(r, sizeof(AmalgameList));
+    void** d = (void**) amc_region_alloc(r, sizeof(void*) * 64);
+    if (!l || !d) return AmalgameList_new();
+    l->capacity = 64;
+    l->size     = 0;
+    l->data     = d;
+    return l;
+}
+
+#ifdef AMALGAME_COLLECTIONS_H
+static inline AmalgameMap* amc_region_map_new(AmcRegion* r) {
+    AmalgameMap* m = (AmalgameMap*) amc_region_alloc(r, sizeof(AmalgameMap));
+    AmalgameMapEntry* e = (AmalgameMapEntry*) amc_region_alloc(r, sizeof(AmalgameMapEntry) * AMMAP_INITIAL_CAP);
+    if (!m || !e) return AmalgameMap_new();
+    m->capacity   = AMMAP_INITIAL_CAP;
+    m->size       = 0;
+    m->tombstones = 0;
+    m->entries    = e;   /* zeroed by the region: every slot AMMAP_EMPTY */
+    return m;
+}
+
+static inline AmalgameSet* amc_region_set_new(AmcRegion* r) {
+    AmalgameSet* s = (AmalgameSet*) amc_region_alloc(r, sizeof(AmalgameSet));
+    if (!s) return AmalgameSet_new();
+    s->map = amc_region_map_new(r);
+    return s;
+}
+#endif /* AMALGAME_COLLECTIONS_H */
+
+#endif /* CODE_RUNTIME_H */
+
 #ifdef __cplusplus
 }
 #endif

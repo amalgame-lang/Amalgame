@@ -1,0 +1,24 @@
+@amm
+namespace AmmUaf
+
+// Negative control for tools/amm-check/asan.sh: a region string kept past
+// its region through raw C (outside the escape check). The ASan build
+// must report the read after release (use-after-poison).
+
+@c {
+static const char* amm_uaf_saved = 0;
+}
+
+public class Program {
+    public static void Main() {
+        region {
+            let s = "kept-" + String_FromInt(42)
+            @c {
+                amm_uaf_saved = s;
+            }
+        }
+        @c {
+            printf("%c\n", amm_uaf_saved[0]);
+        }
+    }
+}

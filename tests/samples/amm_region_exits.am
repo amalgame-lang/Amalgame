@@ -1,0 +1,130 @@
+@amm
+namespace AmmExits
+
+import Amalgame.Collections
+
+// AMM phase 4: nested regions and every way out of them. Each exit must
+// release the regions it leaves, innermost first, and nothing allocated
+// in a region may be read after it (checked under ASan with
+// -DAMC_REGION_DEBUG by tools/amm-check/asan.sh).
+
+public class Cell {
+    public Text: string
+    public Cell(string text) { this.Text = text }
+}
+
+public class Fail {
+    public Message: string
+    public Fail(string m) { this.Message = m }
+}
+
+public class Counter {
+    public Total: int
+    public Counter() { this.Total = 0 }
+
+    // region in an instance method; the object itself is older (GC)
+    public void Add(string s) {
+        region {
+            let c = new Cell(s + s)
+            this.Total = this.Total + String_Length(c.Text)
+        }
+    }
+}
+
+public class Program {
+    public static int Open() {
+        @c {
+            AmcRegionStats s;
+            amc_region_stats_get(&s);
+            return (i64) (s.regions_acquired - s.regions_released);
+        }
+        return -1
+    }
+
+    // return from the inner of two nested regions
+    public static int NestedReturn(int k) {
+        region {
+            let a = new Cell("outer-" + String_FromInt(k))
+            region {
+                let b = new Cell(a.Text + "-inner")
+                if (k > 0) {
+                    return String_Length(b.Text)
+                }
+            }
+            return String_Length(a.Text)
+        }
+        return -1
+    }
+
+    // exception from the inner region, caught between the two regions
+    public static int NestedThrow(int k) {
+        var got: int = 0
+        region {
+            let a = new Cell("a" + String_FromInt(k))
+            try {
+                region {
+                    let b = new Cell(a.Text + "b")
+                    if (String_Length(b.Text) > 0) {
+                        throw new Fail("inner " + String_FromInt(k))
+                    }
+                }
+            } catch e {
+                got = String_Length(a.Text)
+            }
+        }
+        return got
+    }
+
+    // break / continue out of a region inside loops, while loop
+    public static int Loops() {
+        var sum: int = 0
+        var i: int = 0
+        while (i < 50) {
+            i = i + 1
+            region {
+                let parts = new List<string>()
+                parts.Add("p" + String_FromInt(i))
+                for j in 0..3 {
+                    region {
+                        let s = parts.Get(0) + "/" + String_FromInt(j)
+                        if (j == 1) { continue }
+                        sum = sum + String_Length(s)
+                        if (j == 2 && i == 40) { break }
+                    }
+                }
+                if (i % 7 == 0) { continue }
+                if (i == 45) { break }
+                sum = sum + parts.Count()
+            }
+        }
+        return sum
+    }
+
+    // region inside a lambda body
+    public static int InLambda() {
+        let f = (n: int) => {
+            var r: int = 0
+            region {
+                let c = new Cell("lam" + String_FromInt(n))
+                r = String_Length(c.Text)
+            }
+            return r
+        }
+        return f(12) + f(3)
+    }
+
+    public static void Main() {
+        let a = Program.NestedReturn(1)
+        let b = Program.NestedReturn(0)
+        if (a == 13 && b == 7 && Program.Open() == 0) { Console.WriteLine("[PASS] nested return") } else { Console.WriteLine("[FAIL] nested return " + String_FromInt(a) + " " + String_FromInt(b)) }
+        let t = Program.NestedThrow(5)
+        if (t == 2 && Program.Open() == 0) { Console.WriteLine("[PASS] nested throw") } else { Console.WriteLine("[FAIL] nested throw " + String_FromInt(t)) }
+        let l = Program.Loops()
+        if (l == 470 && Program.Open() == 0) { Console.WriteLine("[PASS] loop exits released") } else { Console.WriteLine("[FAIL] loop exits released " + String_FromInt(l)) }
+        let m = Program.InLambda()
+        if (m == 9 && Program.Open() == 0) { Console.WriteLine("[PASS] region in lambda") } else { Console.WriteLine("[FAIL] region in lambda " + String_FromInt(m)) }
+        let c = new Counter()
+        for k in 0..100 { c.Add("ab") }
+        if (c.Total == 400 && Program.Open() == 0) { Console.WriteLine("[PASS] region in instance method") } else { Console.WriteLine("[FAIL] region in instance method") }
+    }
+}

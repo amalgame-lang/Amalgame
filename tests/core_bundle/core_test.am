@@ -1139,6 +1139,26 @@ class Program {
         g_amm_ok.Add(new CoreCase("amm: lifetime levels", "[PASS] lifetime levels"))
         Program.RunGroup("./tests/samples/amm_region_ok.am", "amm_region_ok", g_amm_ok)
 
+        // ── amm_codegen (7 cases): AMM phase 4, @amm region allocation ──
+        let g_amm_cg: List<CoreCase> = new List<CoreCase>()
+        g_amm_cg.Add(new CoreCase("amm4: regions released on every exit", "[PASS] regions released"))
+        g_amm_cg.Add(new CoreCase("amm4: allocations in regions", "[PASS] allocations in regions"))
+        g_amm_cg.Add(new CoreCase("amm4: region values", "[PASS] region values"))
+        g_amm_cg.Add(new CoreCase("amm4: persist", "[PASS] persist"))
+        g_amm_cg.Add(new CoreCase("amm4: return inside region", "[PASS] return inside region"))
+        g_amm_cg.Add(new CoreCase("amm4: throw inside region", "[PASS] throw inside region"))
+        g_amm_cg.Add(new CoreCase("amm4: escaping constructor stays on the GC", "[PASS] escaping constructor stays on the GC"))
+        Program.RunGroup("./tests/samples/amm_codegen.am", "amm_codegen", g_amm_cg)
+
+        // ── amm_region_exits (5 cases): nested regions, every exit path ──
+        let g_amm_ex: List<CoreCase> = new List<CoreCase>()
+        g_amm_ex.Add(new CoreCase("amm4: nested return", "[PASS] nested return"))
+        g_amm_ex.Add(new CoreCase("amm4: nested throw", "[PASS] nested throw"))
+        g_amm_ex.Add(new CoreCase("amm4: loop exits released", "[PASS] loop exits released"))
+        g_amm_ex.Add(new CoreCase("amm4: region in lambda", "[PASS] region in lambda"))
+        g_amm_ex.Add(new CoreCase("amm4: region in instance method", "[PASS] region in instance method"))
+        Program.RunGroup("./tests/samples/amm_region_exits.am", "amm_region_exits", g_amm_ex)
+
         // ── if_expr (4 cases) ──
         let g_if_expr: List<CoreCase> = new List<CoreCase>()
         g_if_expr.Add(new CoreCase("if-expr basic", "label: big"))
@@ -1302,6 +1322,7 @@ class Program {
         Program.RunCheckFail("amm: region inside a lambda", ammBad, "escapes into the collection of 'sink'")
         Program.RunCheckFail("amm: .call value into a param collection", ammBad, "AMM003: 'tmp' is allocated in the region of @lifetime(.call) (freed when the method returns) but escapes into the collection of 'sink'")
         Program.RunCheckFail("amm: .call value returned", ammBad, "AMM004: 'tmp' is allocated in the region of @lifetime(.call) (freed when the method returns) but escapes into the caller")
+        Program.RunCheckFail("amm: constructor keeps this", ammBad, "escapes into the constructor of 'SelfReg'")
         Program.RunCheckFail("amm: .loop value into outer local", ammBad, "AMM004: 'row' is allocated in the @lifetime(.loop) region of the loop at line 78 (reset at every iteration) but escapes into the variable 'last'")
         Program.RunCheckFail("amm: .loop field into collection", ammBad, "AMM003: 'row.Title' is allocated in the @lifetime(.loop) region of the loop at line 78")
         Program.RunCheckFail("amm: object owner not yet", ammBad, "@lifetime(ws) on 'h': an object owner is not implemented yet (AMM phase 6)")
