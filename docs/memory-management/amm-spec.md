@@ -43,7 +43,8 @@
 3. **Une valeur de région ne s'échappe pas** de sa région : ni vers le
    tas GC, ni vers une variable statique, ni vers un autre thread, ni
    dans une lambda qui survit à la région. Le compilateur le vérifie ;
-   `persist(...)` ou `.copy()` est l'échappatoire explicite.
+   `persist(...)` est l'échappatoire explicite (`.copy()` n'est pas
+   générée : décision de la phase 5, voir `amm-phase5.md`).
 4. **Le contrôle est conservateur** : il signale une erreur seulement
    quand il est *sûr* qu'une valeur de région s'échappe. Dans le doute,
    l'allocation va au GC (jamais d'erreur à tort, au pire un gain perdu).
@@ -137,7 +138,8 @@ place selon son propre lifetime (un WebSocket ouvert pendant une requête
 est `< .request` ; une session stockée au GC est `< .app`).
 
 Stocker plus long que permis : **AMM003**. Sortir une valeur vers plus
-long : `persist(...)` (vers `.app`) ou `.copy()`.
+long : `persist(...)` (vers `.app`), ou allouer la valeur hors de la
+région (au GC). `.copy()` n'est pas générée (phase 5).
 
 ### 3.3 `@lifetime(objet)` — un lifetime métier
 
@@ -151,7 +153,7 @@ public static void OnConnect(WsConn ws) {
     @lifetime(ws) let history = new List<string>()
     while (!ws.IsClosed()) {
         @lifetime(.loop) let msg = ws.ReceiveText()
-        history.Add(msg.copy())     // copie dans la région de ws
+        history.Add(msg)            // (phase 6 : objet propriétaire)
     }
 }   // fin du handler de ws → la région de history est libérée
 ```
@@ -183,8 +185,9 @@ est un objet comme un autre.
 namespace App.Handlers
 
 public class Notes {
-    // Toute allocation de ce handler va dans la région de la requête,
-    // ouverte et libérée par Mosaic. Rien à écrire.
+    // Les allocations de ce handler qui ne lui survivent pas vont dans
+    // la région de la requête, ouverte et libérée par le serveur ; le
+    // reste au GC (phase 5 : amm-phase5.md). Rien à écrire.
     public static HttpResponse Get(HttpRequest req) {
         let id   = req.Param("id")
         let note = Db.QueryOne("select * from note where id = $1", id)
@@ -214,14 +217,16 @@ Une valeur qui doit survivre à sa région est allouée hors région :
 ```amalgame
 public static HttpResponse Login(HttpRequest req) {
     let user = Auth.Check(req)                  // région de la requête
-    Sessions.Put(token, user.Profile.copy())    // copie au GC : survit
+    Sessions.Put(token, persist(new Profile(user.Name)))   // au GC : survit
     return HttpResponse.Ok()
 }
 ```
 
 `persist(expr)` évalue `expr` avec l'allocation redirigée vers le GC.
-Pour une valeur déjà construite en région : `.copy()` (copie profonde
-vers le GC).
+Une valeur déjà construite en région ne peut pas en sortir : il faut
+l'allouer avec `persist(...)` ou hors de la région. La copie profonde
+`x.copy()` n'est pas générée (décision de la phase 5) ; amc refuse
+`x.copy()` sur une valeur de région avec un message clair.
 
 ---
 
@@ -235,7 +240,7 @@ vers le GC).
 | `@lifetime(...)` | **Quand** libérer : `.call`, `.loop`, `.request`, `.app`, `objet` | devant un `let` / `var` |
 | `region { }` | Région de bloc explicite | bloc |
 | `persist(expr)` | Allouer `expr` au GC (sortir d'une région) | expression |
-| `.copy()` | Copie profonde d'une valeur de région vers le GC, ou vers la région d'un `@lifetime(objet)` cible | expression |
+| `.copy()` | *Non générée (décision de la phase 5)* : amc refuse `x.copy()` sur une valeur de région et propose `persist(...)` | expression |
 | `@unsafe { }` | FFI : pointeurs C bruts, aucun contrôle AMM | bloc |
 
 ### 4.2 Optionnelles : aider le contrôle d'échappement
@@ -313,7 +318,7 @@ public class Handlers {
         Handlers.Cache.Set(note.Id, note)
         // ❌ AMM003 : valeur de la région de la requête stockée dans
         //    une statique ; elle serait libérée à la fin de la requête.
-        //    → Handlers.Cache.Set(note.Id, persist(note))  ou  note.copy()
+        //    → let note = persist(new Note(req.Param("id")))
         return HttpResponse.Ok()
     }
 }
@@ -390,11 +395,11 @@ compris une exception : `amc` émet le même mécanisme que `defer` /
 
 | Code | Message | Solution |
 |------|---------|----------|
-| `AMM003` | `region value escapes into long-lived state` | `persist(...)` à l'allocation, ou `.copy()` |
+| `AMM003` | `region value escapes into long-lived state` | `persist(...)` à l'allocation, ou allouer hors de la région (au GC) |
 | `AMM004` | `region value used after its region ended` | Sortir la valeur avec `persist`, ou élargir le `region {}` |
 | `AMM009` | `unsafe value cannot escape unsafe block` | `.fromPtr()` |
-| `AMM010` | `lambda capturing a region value outlives the region` | Capturer une copie (`.copy()`), ou ne pas stocker la lambda |
-| `AMM011` | `region value sent to another thread` | `persist(...)` ou `.copy()` |
+| `AMM010` | `lambda capturing a region value outlives the region` | Ne capturer que des valeurs allouées avec `persist(...)` ou hors de la région, ou ne pas stocker la lambda |
+| `AMM011` | `region value sent to another thread` | `persist(...)`, ou allouer hors de la région (au GC) |
 | `AMM012` | `@lifetime owner must be a local, a parameter, a using resource or IDisposable` | Choisir un propriétaire qui a une fin connue |
 | `AMM013` | `@borrow parameter is stored` | Remplacer par `@stores`, ou ne pas stocker |
 
@@ -403,7 +408,8 @@ Réservés à la phase *ownership* (§11), non utilisés en v0.5 :
 Supprimés : `AMM007` / `AMM008` (lifetime lambda).
 
 Émis depuis la phase 3 (blocs `region { }` hébergés) : AMM003 (aussi pour
-`persist(x)` sur une valeur déjà en région : utiliser `.copy()`), AMM004
+`persist(x)` sur une valeur déjà en région : mettre `persist` sur
+l'allocation elle-même), AMM004
 (`return`, variable externe, `throw` d'une valeur de région), AMM010,
 AMM011. Format : `AMMxxx: <valeur> is allocated in the region {} opened
 at line N but escapes into <destination>; ... Fix: ...`
@@ -417,9 +423,13 @@ at line N but escapes into <destination>; ... Fix: ...`
   `region { }` n'est rangée dans un état qui lui survit, si le code hors
   programme respecte la liste « lecture seule » et hors `@c` / FFI
   (`amm-escape.md` §4). Depuis la phase 4, ces valeurs sont réellement
-  allouées en région dans un fichier `@amm` (`amm-phase4.md`). Pas
-  encore : méthodes appelées en région, `@lifetime` à l'exécution
-  (phases 5-6), région de requête implicite, `.copy()`.
+  allouées en région dans un fichier `@amm` (`amm-phase4.md`).
+- ✅ (phase 5) `@lifetime(.call / .loop / .request)` à l'exécution et
+  région de requête implicite pour les méthodes et lambdas d'un fichier
+  `@amm` : seules les valeurs dont le contrôle prouve qu'elles ne
+  survivent pas à l'appel y sont allouées, le reste va au GC
+  (`amm-phase5.md`). Pas encore : objet propriétaire (phase 6),
+  `.copy()` (non générée, décision de la phase 5).
 - 🎯 Objectif v0.5 : aucun accès à une valeur de région libérée **quand le contrôle
   d'échappement accepte le programme** (hors `@unsafe` et FFI).
 - ✅ Aucun changement de comportement pour le code `@gc`.

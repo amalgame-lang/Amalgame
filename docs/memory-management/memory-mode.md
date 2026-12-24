@@ -203,7 +203,8 @@ let c3 = Container<@lifetime(.app) Config>() // T lifetime explicite
 ```amalgame
 let buf = Buffer.new(512)
 gcFunction(buf)         // ❌ AMM003
-gcFunction(buf.copy())  // ✅
+let kept = persist(Buffer.new(512))
+gcFunction(kept)        // ✅ alloué au GC (`.copy()` n'est pas générée)
 ```
 
 ---
@@ -214,7 +215,7 @@ gcFunction(buf.copy())  // ✅
 |------|---------|----------|
 | `AMM001` | `value already moved` | Ne plus utiliser après move |
 | `AMM002` | `cannot share non-shared value` | Déclarer `shared` |
-| `AMM003` | `AMM value leaked into GC zone` | Utiliser `.copy()` |
+| `AMM003` | `AMM value leaked into GC zone` | Allouer avec `persist(...)` ou hors de la région |
 | `AMM004` | `use after free` | Vérifier le lifetime |
 | `AMM005` | `weak ref must be null-checked` | Ajouter `if x != null` |
 | `AMM006` | `weak requires shared value` | Déclarer `shared` |

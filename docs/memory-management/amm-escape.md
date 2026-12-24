@@ -68,8 +68,9 @@ Une valeur de type scalaire (`int`, `bool`, `float`…) est toujours de
 niveau 0.
 
 Sorties : `persist(e)` (si `e` ne lit aucune valeur de région : toutes ses
-allocations iront au GC) et `x.copy()` (copie profonde vers le GC,
-générée en phase 4) donnent une valeur de niveau 0.
+allocations iront au GC) donne une valeur de niveau 0. `x.copy()` n'est
+pas générée (décision de la phase 5) : amc la refuse sur une valeur de
+région avec un message qui propose `persist(...)`.
 
 ## 3. Destinations contrôlées et erreurs
 
@@ -79,7 +80,7 @@ générée en phase 4) donnent une valeur de niveau 0.
 | collection qui peut survivre à la région (`Add`, `Set`, `Push`, `Insert`, `Put`, `Append`…) | AMM003 | `list.Add(a)` avec `list` déclarée hors de la région |
 | argument d'un appel qui peut garder sa valeur | AMM003 | `Store.Keep(a)` (méthode qui range son paramètre), appel d'interface, de fermeture, de méthode inconnue |
 | constructeur inconnu qui peut garder un argument | AMM003 | `new Ext(a)` avec `Ext` hors du programme |
-| `persist(x)` où `x` vit déjà dans la région | AMM003 | `persist(a)` → utiliser `a.copy()` |
+| `persist(x)` où `x` vit déjà dans la région | AMM003 | `persist(a)` → mettre `persist` sur l'allocation de `a` |
 | variable déclarée hors de la région | AMM004 | `outer = a` |
 | `return` hors de la région | AMM004 | `region { return n }` |
 | `throw` d'une valeur déjà dans la région | AMM004 | `let e = new Err(); throw e` |
@@ -96,7 +97,7 @@ line N »), où elle va (la destination) et comment corriger :
 error[typechecker]: AMM003: 'a' is allocated in the region {} opened at line 40
 but escapes into a field of 'Store' (static or field: outlives the region); it
 would be used after the region is freed. Fix: allocate it with persist(...) or
-store a .copy(), or move the allocation out of the region
+outside the region (the value then stays on the GC)
 ```
 
 ### Appels : ce qui est accepté sans erreur
@@ -129,7 +130,8 @@ store a .copy(), or move the allocation out of the region
    d'une valeur qui vit déjà dans la région est refusé (AMM004).
 2. **`persist(x)` sur une valeur existante** est refusé (AMM003) : il ne
    déplace rien. La spécification (§3.6) utilisait `persist(user.Profile)`
-   sur une valeur existante ; l'exemple est corrigé en `.copy()`.
+   sur une valeur existante ; l'exemple est corrigé (phase 5 : `persist`
+   sur l'allocation, `.copy()` n'étant pas générée).
 3. **Méthodes d'instance** : une méthode d'instance peut être redéfinie
    dans une sous-classe que le contrôle ne voit pas ; un argument de
    région passé à une méthode d'instance d'un objet de niveau 0 est donc
@@ -140,7 +142,8 @@ store a .copy(), or move the allocation out of the region
    un `region { }` ne peut pas être redirigée vers le GC sans que le
    développeur le dise (il a demandé la région) : quand le contrôle ne
    peut pas prouver qu'un appel ne garde pas l'argument, il refuse avec
-   un message qui propose `persist(...)` ou `.copy()`.
+   un message qui propose `persist(...)` ou une allocation hors de la
+   région (au GC).
 5. **`await` dans un `region { }`** : accepté. La région courante est
    sauvée / restaurée à chaque changement de fibre ; les valeurs qui
    passent à une autre fibre sont contrôlées (AMM011, y compris l'appel

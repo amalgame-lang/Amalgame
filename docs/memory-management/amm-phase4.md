@@ -6,6 +6,10 @@
 > `@lifetime` à l'exécution, allocation en région dans les méthodes
 > appelées. Spécification : `amm-spec.md` ; contrôle : `amm-escape.md` ;
 > runtime : `amm-runtime.md`.
+>
+> Suite : `amm-phase5.md` (`@lifetime` à l'exécution, région de
+> requête implicite ; `.copy()` abandonnée, les messages ne la proposent
+> plus).
 
 ## 1. Activer le mode AMM
 

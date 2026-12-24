@@ -133,6 +133,7 @@ Généraliser le contrôle *arena ↛ persistent* de l'embarqué
       `region { }` et `@lifetime(.call|.loop|.request|.app)` (niveaux,
       `amm-escape.md` §1-2) ; `@lifetime(objet)` (phase 6) et région de
       requête implicite d'un fichier `@amm` (phase 4) à faire
+      (région de requête implicite : faite en phase 5)
 - [x] Destinations longues : statique, champ d'objet GC, collection GC,
       lambda stockée, autre thread, `return` hors d'un `region {}` — toutes
       contrôlées pour `region { }` et `@lifetime`
@@ -159,11 +160,11 @@ Généraliser le contrôle *arena ↛ persistent* de l'embarqué
       (phase 7)
 - [x] `region { }` hébergé (`acquire` / `release`) et `persist(...)`
       (allocations de l'argument au GC) dans les fichiers `@amm`
-- [ ] `.copy()` profonde générée par classe — **non faite** : `x.copy()`
-      est une erreur amc claire en attendant
+- [x] `.copy()` — **non générée, par décision** (phase 5) : `x.copy()`
+      est une erreur amc claire, les messages proposent `persist(...)`
 - [x] Libération sur toutes les sorties (même `try/finally` que `defer` :
       fin de bloc, `return`, `break`, `continue`, exception)
-- [ ] Région de requête implicite d'un fichier `@amm` (avec la phase 5)
+- [x] Région de requête implicite d'un fichier `@amm` (fait en phase 5)
 
 **Résultat (2026-12-24, `amm-phase4.md`) :** suite 810 PASS / 0 FAIL /
 8 SKIP, golden-c 15/15, C identique à amc 0.9.3 pour les 118 exemples
@@ -181,8 +182,31 @@ Taille de bloc par défaut passée à 16 Kio.
 - [x] Règle d'ordre `.call < .loop < .request < objet < .app` dans le
       contrôle d'échappement (phase 3, sauf `objet` : refusé jusqu'à la
       phase 6 ; `amm-escape.md` §1)
+- [x] `@lifetime(.call)` à l'exécution : une région par appel, libérée sur
+      toutes les sorties (`amm-phase5.md` §2.1)
+- [x] `@lifetime(.loop)` : une région par boucle, remise à zéro à chaque
+      tour (§2.2)
+- [x] `@lifetime(.request)` et région de requête implicite : méthodes et
+      lambdas d'un fichier `@amm`, seulement ce que le contrôle prouve ne
+      pas survivre à l'appel, par pointeur explicite ; le reste au GC
+      (§2.3-2.4)
+- [x] Fournisseur de région de requête dans net-http (`ServeAsync`,
+      branche `feature/amm-proto`, non publiée) ; Mosaic inchangé (§3)
+- [ ] Méthodes appelées dans la région de requête (variantes `__amm`,
+      résumés « résultat frais, ne garde rien ») — sans elles, pas de gain
+      mesurable (§6)
+- [ ] Libération sans `setjmp` quand rien ne peut lever
 - [ ] Mosaic : la région de requête devient officielle (fin du drapeau
       expérimental)
+
+**Résultat (2026-12-24, `amm-phase5.md`) :** suite 845 PASS / 0 FAIL /
+8 SKIP, golden-c 15/15, C identique à amc 0.9.3 sans `@amm` (hébergé et
+embarqué), exemples `@amm` verts sous ASan + UBSan ; serveur de
+référence : réponses identiques au build GC, 2,7 M de requêtes vérifiées.
+Mesure : 5 allocations sur ≈ 62 en région en lecture, 1 sur ≈ 132 en
+écriture ; **pas de gain mesurable** (collections −3 % par requête,
+débit −3 % en lecture dans le bruit). Le gain de la phase 2 demande que
+les méthodes appelées allouent aussi dans la région.
 
 ---
 
