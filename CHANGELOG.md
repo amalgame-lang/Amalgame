@@ -7,6 +7,36 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.5] — 2026-12-24
+
+amc now builds and runs on FreeBSD without gcc, a lambda can be assigned to an existing variable or field, and the result of a call returning a closure can be called directly.
+
+### Fixed
+- FreeBSD : amc ne trouvait pas son propre exécutable (`/proc` n'est
+  pas monté par défaut), donc ni la bibliothèque standard intégrée ni
+  le registre de paquets. Il interroge maintenant le noyau
+  (`sysctl KERN_PROC_PATHNAME`) (#755, #754).
+- FreeBSD : `amc build`, `amc test` et la précompilation des paquets
+  appellent `cc` / `c++` (FreeBSD n'a pas `gcc`), et `amc build`
+  ajoute `/usr/local` quand `gc.h` s'y trouve. Les commandes ne
+  changent pas sur Linux, macOS et Windows (#755, #758).
+- Une lambda à droite d'une affectation simple (`h = n => n + 2`,
+  `this.Champ = n => …`) était refusée (« symbole `n` inconnu ») ;
+  elle est maintenant lue comme une lambda (#757, #759).
+- Appeler directement le résultat d'un appel qui retourne une closure
+  (`Maker.Adder(2)(5)`, `m.Times(3)(5)`, `this.M(a)(b)`) générait du
+  C invalide (#756, #759).
+
+### Changed
+- `build_amc.sh` et `tools/build-stdlib.sh` utilisent `gcc` s'il est
+  présent, sinon `cc`. Les scripts commencent par
+  `#!/usr/bin/env bash` au lieu de `#!/bin/bash` (#755, #758).
+- La CI construit et teste amc sur FreeBSD (VM), sans `gcc` pour la
+  construction et `amc build` (#754, #758).
+
+### Tests
+- `closure_assign_call.am` (11 cas).
+
 ## [v0.9.4] — 2026-12-24
 
 String `+=`, static fields, methods returning closures and subclass-to-base conversions now compile; calling a redefined method through a base reference is reported instead of silently calling the base version.
@@ -6064,3 +6094,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.9.2]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.2
 [v0.9.3]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.3
 [v0.9.4]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.4
+[v0.9.5]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.5

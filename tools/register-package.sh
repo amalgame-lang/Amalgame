@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ─────────────────────────────────────────────────────
 #  tools/register-package.sh — manually register a new
 #  package version on amalgame-lang/packages-index.

@@ -832,6 +832,22 @@ class Program {
         g_closure_ret.Add(new CoreCase("closure return: closure values yield R", "[PASS] closure values still yield R"))
         Program.RunGroup("./tests/samples/static_closure_return.am", "static_closure_return", g_closure_ret)
 
+        // ── closure_assign_call (11 cases): lambda in a plain assignment (#757),
+        //    calling a call's closure result (#756) ──
+        let g_closure_ac: List<CoreCase> = new List<CoreCase>()
+        g_closure_ac.Add(new CoreCase("closure assign: field", "[PASS] assign lambda to field"))
+        g_closure_ac.Add(new CoreCase("closure assign: local", "[PASS] assign lambda to local"))
+        g_closure_ac.Add(new CoreCase("closure assign: paren + capture", "[PASS] assign parenthesized lambda with capture"))
+        g_closure_ac.Add(new CoreCase("closure assign: block body", "[PASS] assign block lambda"))
+        g_closure_ac.Add(new CoreCase("closure call: static result", "[PASS] static call result called"))
+        g_closure_ac.Add(new CoreCase("closure call: instance result", "[PASS] instance call result called"))
+        g_closure_ac.Add(new CoreCase("closure call: string result", "[PASS] call result returning string"))
+        g_closure_ac.Add(new CoreCase("closure call: two arguments", "[PASS] call result with two arguments"))
+        g_closure_ac.Add(new CoreCase("closure call: this result", "[PASS] this call result called"))
+        g_closure_ac.Add(new CoreCase("closure call: unqualified result", "[PASS] unqualified call result called"))
+        g_closure_ac.Add(new CoreCase("closure call: local unchanged", "[PASS] closure local unchanged"))
+        Program.RunGroup("./tests/samples/closure_assign_call.am", "closure_assign_call", g_closure_ac)
+
         // ── generic_classes (5 cases) ──
         let g_generic_classes: List<CoreCase> = new List<CoreCase>()
         g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))

@@ -29,6 +29,11 @@ import Amalgame.Process
         #include <mach-o/dyld.h>
         #include <stdlib.h>
     #endif
+    #ifdef __FreeBSD__
+        // FreeBSD: sysctl(KERN_PROC_PATHNAME) for ResolveSelfPath.
+        #include <sys/types.h>
+        #include <sys/sysctl.h>
+    #endif
 }
 
 public class MonoTimer {
@@ -1110,6 +1115,18 @@ public class Program {
         }
     }
 
+    // True on FreeBSD, where ports/pkg install into /usr/local, which
+    // the base clang does not search (#755).
+    public static bool IsFreeBSD() {
+        @c {
+        #ifdef __FreeBSD__
+            return 1;
+        #else
+            return 0;
+        #endif
+        }
+    }
+
     // Include/library flags for a package-manager prefix that the C
     // compiler does not search by default. Apple Silicon Homebrew lives
     // in /opt/homebrew (not on clang's default paths), MacPorts in
@@ -1123,6 +1140,7 @@ public class Program {
         if (String_Length(hb) > 0) { cands.Add(hb) }
         cands.Add("/opt/homebrew")
         cands.Add("/opt/local")
+        if (Program.IsFreeBSD()) { cands.Add("/usr/local") }
         let n: int = cands.Count()
         for i in 0..n {
             let p: string = cands.Get(i)
@@ -1257,6 +1275,16 @@ public class Program {
                 size_t n = strlen(src);
                 char* out = (char*) GC_MALLOC(n + 1);
                 memcpy(out, src, n + 1);
+                return (code_string) out;
+            #elif defined(__FreeBSD__)
+                /* FreeBSD does not mount /proc by default: ask the kernel. */
+                char buf[4096];
+                int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1 };
+                size_t len = sizeof(buf);
+                if (sysctl(mib, 4, buf, &len, NULL, 0) != 0 || len <= 1) { return (code_string) ""; }
+                size_t n = strlen(buf);
+                char* out = (char*) GC_MALLOC(n + 1);
+                memcpy(out, buf, n + 1);
                 return (code_string) out;
             #else
                 char buf[4096];
@@ -1583,7 +1611,7 @@ public class Program {
             var gccCmd: string = ""
             if (hasCxx) {
                 // Stage (a): gcc -c to .o
-                var compileCmd: string = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
+                var compileCmd: string = AddCommand.CCompiler() + " -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
                 if (String_Length(amcRuntime) > 0) {
                     compileCmd = compileCmd + " -I\"" + amcRuntime + "\""
                 }
@@ -1599,9 +1627,9 @@ public class Program {
                     continue
                 }
                 // Stage (b): g++ link
-                gccCmd = "g++ -O2" + Program.HostPrefixFlags() + " " + objOut
+                gccCmd = AddCommand.CxxCompiler() + " -O2" + Program.HostPrefixFlags() + " " + objOut
             } else {
-                gccCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
+                gccCmd = AddCommand.CCompiler() + " -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
                 if (String_Length(amcRuntime) > 0) {
                     gccCmd = gccCmd + " -I\"" + amcRuntime + "\""
                 }
@@ -1791,7 +1819,7 @@ public class Program {
                         Console.WriteError("amc precompile: amc --lib failed for " + p.ClassName)
                         Console.WriteError(amcRes.Stdout)
                     } else {
-                        var cmd: string = "gcc -O2"
+                        var cmd: string = AddCommand.CCompiler() + " -O2"
                         if (String_Length(amcRuntime) > 0) {
                             cmd = cmd + " -I\"" + amcRuntime + "\""
                         }
@@ -1854,9 +1882,9 @@ public class Program {
                 let isCxx: bool = PackageRegistry.IsCxxSource(srcPath)
                 var cmd: string = ""
                 if (isCxx) {
-                    cmd = "g++ -O2"
+                    cmd = AddCommand.CxxCompiler() + " -O2"
                 } else {
-                    cmd = "gcc -O2"
+                    cmd = AddCommand.CCompiler() + " -O2"
                 }
                 if (String_Length(amcRuntime) > 0) {
                     cmd = cmd + " -I\"" + amcRuntime + "\""
@@ -2360,7 +2388,7 @@ public class Program {
             // void* casts and string-literal-to-char* coercions that
             // g++ rejects with -fpermissive warnings as errors, so
             // we compile as C first.
-            var compileCmd: string = "gcc " + optFlag + " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
+            var compileCmd: string = AddCommand.CCompiler() + " " + optFlag + " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
             if (String_Length(amcRuntime) > 0) {
                 compileCmd = compileCmd + " -I\"" + amcRuntime + "\""
             }
@@ -2373,9 +2401,9 @@ public class Program {
                 Console.Write(stageA.Stdout)
                 return 1
             }
-            gccCmd = "g++ " + optFlag + Program.HostPrefixFlags() + " " + objOut
+            gccCmd = AddCommand.CxxCompiler() + " " + optFlag + Program.HostPrefixFlags() + " " + objOut
         } else {
-            gccCmd = "gcc " + optFlag + " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
+            gccCmd = AddCommand.CCompiler() + " " + optFlag + " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
             if (String_Length(amcRuntime) > 0) {
                 gccCmd = gccCmd + " -I\"" + amcRuntime + "\""
             }

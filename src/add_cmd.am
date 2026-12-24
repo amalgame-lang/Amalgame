@@ -55,6 +55,11 @@ import Amalgame.Formats.Toml
     #include <string.h>
     #include <stdlib.h>
     #include <sys/stat.h>
+    #ifdef __FreeBSD__
+        // sysctl(KERN_PROC_PATHNAME) for ResolveSelfPath.
+        #include <sys/types.h>
+        #include <sys/sysctl.h>
+    #endif
     #include <errno.h>
     #include <time.h>
     #ifdef _WIN32
@@ -901,9 +906,9 @@ public class AddCommand {
             // as Program.PreCompilePackageSources for consistency.
             var cmd: string = ""
             if (isCxx) {
-                cmd = "g++ -O2"
+                cmd = AddCommand.CxxCompiler() + " -O2"
             } else {
-                cmd = "gcc -O2"
+                cmd = AddCommand.CCompiler() + " -O2"
             }
             if (String_Length(amcRuntime) > 0) {
                 cmd = cmd + " -I\"" + amcRuntime + "\""
@@ -1140,7 +1145,7 @@ public class AddCommand {
         // Plus any system -I supplied by `[stdlib].cflags` in the
         // package manifest (used by SDL-based packages to splice
         // `$(pkg-config --cflags sdl2 SDL2_ttf)`).
-        var gccCmd: string = "gcc -O2 -Iruntime -I\"" + pkgDir + "/runtime\""
+        var gccCmd: string = AddCommand.CCompiler() + " -O2 -Iruntime -I\"" + pkgDir + "/runtime\""
         if (String_Length(amcRuntime) > 0) {
             gccCmd = gccCmd + " -I\"" + amcRuntime + "\""
         }
@@ -1193,6 +1198,29 @@ public class AddCommand {
         Console.WriteLine("  ✓ libamalgame-pkg-" + className + ".a (" + String_FromInt(arSize) + " bytes)")
     }
 
+    // C and C++ compiler commands used by `amc build`, `amc test` and
+    // package precompiles. FreeBSD ships clang as `cc` / `c++` and no
+    // `gcc` (#755); every other platform keeps `gcc` / `g++`.
+    public static string CCompiler() {
+        @c {
+        #ifdef __FreeBSD__
+            return (code_string) "cc";
+        #else
+            return (code_string) "gcc";
+        #endif
+        }
+    }
+
+    public static string CxxCompiler() {
+        @c {
+        #ifdef __FreeBSD__
+            return (code_string) "c++";
+        #else
+            return (code_string) "g++";
+        #endif
+        }
+    }
+
     // Wall-clock seconds via `date +%s`. Coarse but enough for
     // compile-time tracking — multi-second resolution is well
     // below the typical compile durations we care about (>10s).
@@ -1211,6 +1239,16 @@ public class AddCommand {
                 for (DWORD i = 0; i < n; i++) { if (buf[i] == '\\') buf[i] = '/'; }
                 char* out = (char*) GC_MALLOC((size_t)(n + 1));
                 memcpy(out, buf, (size_t)(n + 1));
+                return (code_string) out;
+            #elif defined(__FreeBSD__)
+                /* FreeBSD does not mount /proc by default: ask the kernel. */
+                char buf[4096];
+                int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1 };
+                size_t len = sizeof(buf);
+                if (sysctl(mib, 4, buf, &len, NULL, 0) != 0 || len <= 1) { return (code_string) ""; }
+                size_t n = strlen(buf);
+                char* out = (char*) GC_MALLOC(n + 1);
+                memcpy(out, buf, n + 1);
                 return (code_string) out;
             #else
                 char buf[4096];

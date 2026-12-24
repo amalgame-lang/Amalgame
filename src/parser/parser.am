@@ -1536,7 +1536,7 @@ public class Parser {
             // statement). Without this, `x =\n  expr` parsed the RHS as
             // empty and cgen emitted `_unknown_`.
             this.SkipNewlines()
-            let right = this.ParseAssign()
+            let right = this.ParseExpr()
             return Ast.Binary(left, tok.Value, right, tok.Line, tok.Column)
         }
         return left
