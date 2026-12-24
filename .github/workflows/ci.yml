@@ -228,6 +228,8 @@ jobs:
             # amc and build_amc.sh call `gcc` by name (#755);
             # FreeBSD only ships clang as `cc`.
             ln -sf /usr/local/bin/gcc14 /usr/local/bin/gcc
+            # Scripts use #!/bin/bash; FreeBSD installs bash under /usr/local (#755).
+            ln -sf /usr/local/bin/bash /bin/bash
           run: |
             set -e
             # clang on FreeBSD does not search /usr/local by default,
