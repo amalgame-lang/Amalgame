@@ -112,6 +112,15 @@ public class Program {
             Console.WriteLine("[FAIL] list of base class")
         }
 
+        // Hello is not redefined by any subclass: calling it through a
+        // Shape reference is fine (static binding gives the right method).
+        let viaBase: Shape = new Square(5)
+        if (viaBase.Hello() == "hello square") {
+            Console.WriteLine("[PASS] non-redefined method through a base reference")
+        } else {
+            Console.WriteLine("[FAIL] non-redefined method through a base reference")
+        }
+
         let tg = new Tag("pink")
         let lb: Labeled = tg
         if (sq.Hello() == "hello square" && sq.Greet() == "hello square!" && sq.Kind() == "shape" && tg.Kind() == "labeled" && tg.Hello() == "hello tag" && lb.Name == "tag" && sq.SideArea() == 9) {

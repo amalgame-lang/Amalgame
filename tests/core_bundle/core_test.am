@@ -1176,12 +1176,13 @@ class Program {
         g_foreach.Add(new CoreCase("for-in list", "list total: 3"))
         Program.RunGroup("./tests/samples/foreach.am", "foreach", g_foreach)
 
-        // ── subclass_upcast (5 cases): subclass where the base is expected (#748) ──
+        // ── subclass_upcast (6 cases): subclass where the base is expected (#748) ──
         let g_upcast: List<CoreCase> = new List<CoreCase>()
         g_upcast.Add(new CoreCase("upcast: subclass argument", "[PASS] subclass argument"))
         g_upcast.Add(new CoreCase("upcast: annotated local and assignment", "[PASS] annotated local and assignment"))
         g_upcast.Add(new CoreCase("upcast: field, constructor argument and return", "[PASS] field, constructor argument and return"))
         g_upcast.Add(new CoreCase("upcast: list of base class", "[PASS] list of base class"))
+        g_upcast.Add(new CoreCase("upcast: non-redefined method through a base reference", "[PASS] non-redefined method through a base reference"))
         g_upcast.Add(new CoreCase("upcast: inherited methods", "[PASS] inherited methods"))
         Program.RunGroup("./tests/samples/subclass_upcast.am", "subclass_upcast", g_upcast)
 
@@ -1324,6 +1325,13 @@ class Program {
         Program.RunCheckFail("upcast with incompatible layout rejected",
             "./tests/samples/subclass_upcast_bad.am",
             "Cannot assign 'Cube' to 's' of type 'Shape'")
+        // #748: a redefined method called through a base-class reference.
+        Program.RunCheckFail("redefined method through a base reference rejected",
+            "./tests/samples/subclass_dispatch_bad.am",
+            "Shape.Area() is called through a 'Shape' reference, but Square redefines Area; amc does not dispatch on the runtime type yet (#748). Call it on a 'Square', or use an interface.")
+        Program.RunCheckFail("redefined method through an intermediate class rejected",
+            "./tests/samples/subclass_dispatch_bad.am",
+            "Polygon.Area() is called through a 'Polygon' reference, but Square redefines Area")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

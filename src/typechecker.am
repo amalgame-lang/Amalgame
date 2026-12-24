@@ -78,6 +78,9 @@ public class TypeChecker {
     private Filename:      string
     // Symbol table (from Resolver)
     private Symbols:       FullResolver
+    // #748: "<Class>.<Method>" -> name of a subclass of Class that
+    // redefines Method (instance methods). Rebuilt by Check().
+    private RedefinedBy:   Map<string, string>
     // Local symbol stack — owned by the TypeChecker (Resolver scopes are popped after resolution)
     private LocalNames:    List<string>
     private LocalTypes:    List<string>
@@ -111,6 +114,7 @@ public class TypeChecker {
         this.Errors        = new List<TypeError>()
         this.Filename      = filename
         this.Symbols       = symbols
+        this.RedefinedBy   = new Map<string, string>()
         this.LocalNames    = new List<string>()
         this.LocalTypes    = new List<string>()
         this.ScopeStarts   = new List<int>()
@@ -158,6 +162,7 @@ public class TypeChecker {
     // ── Public entry point ────────────────────────────
 
     public TypeCheckResult Check(AstNode program) {
+        this.BuildRedefinedIndex()
         this.CheckProgram(program)
         let result = new TypeCheckResult()
         let ec = this.Errors.Count()
@@ -239,6 +244,86 @@ public class TypeChecker {
         // upcast is a pointer cast); see LayoutOf.
         if (this.IsSubclassOf(aBase, eBase) && this.LayoutIsPrefix(aBase, eBase)) { return true }
         return false
+    }
+
+    // #748: methods are bound to the receiver's declared class (no
+    // dispatch on the runtime type). Index, for every class C and
+    // instance method M, a subclass of C that declares M: a call
+    // `c.M()` through a C reference would then silently run C's (or
+    // C's ancestor's) M on a subclass instance. Classes considered:
+    // every class of the programs the resolver knows in this
+    // compilation (the sources being compiled and the package facades
+    // they load). A subclass declared in a compilation that this one
+    // cannot see (a consumer extending a package class) is not known
+    // here, so the package's own calls are not checked against it.
+    private void BuildRedefinedIndex() {
+        this.RedefinedBy = new Map<string, string>()
+        let pn: int = this.Symbols.ProgramCount()
+        for ip in 0..pn {
+            let prog = this.Symbols.ProgramAt(ip)
+            let cn = prog.Children.Count()
+            for ic in 0..cn {
+                let d: AstNode = prog.Children.Get(ic)
+                if (d.Kind != NodeKind.CLASS_DECL || d.Flag2) { continue }
+                if (String_Length(this.ParentNameOf(d)) == 0) { continue }
+                let mc: int = d.Children.Count()
+                for im in 0..mc {
+                    let m: AstNode = d.Children.Get(im)
+                    if (m.Kind != NodeKind.METHOD_DECL || m.Flag2 || m.Name == d.Name) { continue }
+                    // Every ancestor of d gets "Ancestor.M" -> d.
+                    var anc: string = this.ParentNameOf(d)
+                    var hops: int = 0
+                    while (String_Length(anc) > 0 && hops < 64) {
+                        let key: string = anc + "." + m.Name
+                        if (!this.RedefinedBy.Has(key)) { this.RedefinedBy.Set(key, d.Name) }
+                        let ad = this.FindClassDecl(anc)
+                        if (ad == null) { break }
+                        anc = this.ParentNameOf(ad)
+                        hops = hops + 1
+                    }
+                }
+            }
+        }
+    }
+
+    // The instance method `name` that a `cls` receiver reaches (declared
+    // by cls or inherited), or null.
+    private AstNode? FindInstanceMethodOnChain(string cls, string name) {
+        var cur: string = cls
+        var hops: int = 0
+        while (String_Length(cur) > 0 && hops < 64) {
+            let d = this.FindClassDecl(cur)
+            if (d == null) { return null }
+            let mc: int = d.Children.Count()
+            for im in 0..mc {
+                let m: AstNode = d.Children.Get(im)
+                if (m.Kind == NodeKind.METHOD_DECL && m.Name == name && m.Name != d.Name) {
+                    if (m.Flag2) { return null }
+                    return m
+                }
+            }
+            cur = this.ParentNameOf(d)
+            hops = hops + 1
+        }
+        return null
+    }
+
+    // `recv.M(...)` where recv's static type is class C and a subclass of
+    // C redefines M: refuse rather than run C's M on a subclass instance.
+    private void CheckStaticDispatch(AstNode mem) {
+        if (this.RedefinedBy.Size() == 0) { return }
+        var recv: string = this.GetType(mem.Left)
+        if (String_EndsWith(recv, "?") || String_EndsWith(recv, "*")) { recv = String_Substring(recv, 0, String_Length(recv) - 1) }
+        if (String_Length(recv) == 0 || recv == "?") { return }
+        let key: string = recv + "." + mem.Name
+        if (!this.RedefinedBy.Has(key)) { return }
+        // A static call (`Shape.Make()`) or a name that is not an instance
+        // method of the receiver's class is not a dispatch question.
+        if (this.FindInstanceMethodOnChain(recv, mem.Name) == null) { return }
+        let sub: string = this.RedefinedBy.Get(key)
+        this.Error(recv + "." + mem.Name + "() is called through a '" + recv + "' reference, but "
+            + sub + " redefines " + mem.Name + "; amc does not dispatch on the runtime type yet (#748). "
+            + "Call it on a '" + sub + "', or use an interface.", mem)
     }
 
     // #748: true when class `actual` extends `expected`, directly or not.
@@ -1345,6 +1430,11 @@ public class TypeChecker {
                     this.Error("arena value escapes into a persistent collection (it dies at the next loop tick) — wrap it with persist(...)", expr)
                 }
             }
+        }
+        // #748: a call through a base-class reference to a method that a
+        // subclass redefines would run the base method (static dispatch).
+        if (expr.Left != null && expr.Left.Kind == NodeKind.MEMBER && expr.Left.Left != null) {
+            this.CheckStaticDispatch(expr.Left)
         }
         // object → string argument check on `recv.Method(...)` / `Class.Method(...)`
         if (expr.Left != null && expr.Left.Kind == NodeKind.MEMBER && expr.Left.Left != null) {
