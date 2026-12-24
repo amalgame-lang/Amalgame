@@ -222,10 +222,21 @@ les méthodes appelées allouent aussi dans la région.
 
 ## Phase 7 — `@borrow` / `@stores`
 
+> 7a (validation courte, 2026-12-24) : `amm-phase7a-validation.md`.
+> Résumés inférés et variantes `__amm` des méthodes d'un fichier `@amm` :
+> faits, sûrs dans les tests ; aucun gain sur le serveur de référence
+> (les valeurs de l'application partent dans les paquets). Suite
+> recommandée : coût fixe de la phase 5, contrat à la frontière du
+> framework, annotations des fonctions C, puis variantes des paquets.
+
 - [ ] Balises de paramètre, vérifiées contre le corps (AMM013)
-- [ ] Résumés inter-procéduraux dans un même module
-- [ ] Mesure : part des allocations « dans le doute » envoyées au GC,
-      avant / après
+- [x] Résumés inter-procéduraux dans un même module (7a : inférés, un
+      fichier `@amm`, variantes `__amm`)
+- [ ] Contrat « durée de la requête » sur les gestionnaires (fermetures)
+      du framework
+- [ ] Versions en région des fonctions du runtime qui allouent
+- [x] Mesure : part des allocations « dans le doute » envoyées au GC,
+      avant / après (7a, §5)
 
 ---
 
