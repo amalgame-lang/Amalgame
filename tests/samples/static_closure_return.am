@@ -1,0 +1,57 @@
+namespace Demo
+
+// A method declared to return `Closure<A, R>` is typed as that closure
+// type, not as R, when assigned to an annotated local (#747). Calling a
+// closure value (local or field) still yields R.
+
+public class Maker {
+    public Step: Closure<int, int>
+
+    public Maker() {
+        let s: Closure<int, int> = n => n * 2
+        this.Step = s
+    }
+
+    public static Closure<int, int> Adder(k: int) {
+        return n => n + k
+    }
+
+    public static Closure<int, int> Twice(k: int) {
+        let a: Closure<int, int> = Adder(k)
+        return n => a(a(n))
+    }
+
+    public Closure<int, string> Label() {
+        return n => "n={n}"
+    }
+
+    public int ApplyStep(v: int) {
+        let r: int = this.Step(v)
+        return r
+    }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        let f = Maker.Adder(10)
+        if (f(5) == 15) { Console.WriteLine("[PASS] inferred local") } else { Console.WriteLine("[FAIL] inferred local") }
+
+        let g: Closure<int, int> = Maker.Adder(1)
+        if (g(1) == 2) { Console.WriteLine("[PASS] annotated local") } else { Console.WriteLine("[FAIL] annotated local") }
+
+        let m = new Maker()
+        let h: Closure<int, string> = m.Label()
+        if (h(3) == "n=3") { Console.WriteLine("[PASS] instance method") } else { Console.WriteLine("[FAIL] instance method") }
+
+        let t: Closure<int, int> = Maker.Twice(3)
+        if (t(1) == 7) { Console.WriteLine("[PASS] unqualified call in own class") } else { Console.WriteLine("[FAIL] unqualified call in own class") }
+
+        let viaField: int = m.ApplyStep(4)
+        let viaLocal: int = g(9)
+        if (viaField == 8 && viaLocal == 10) {
+            Console.WriteLine("[PASS] closure values still yield R")
+        } else {
+            Console.WriteLine("[FAIL] closure values still yield R")
+        }
+    }
+}

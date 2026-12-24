@@ -300,6 +300,7 @@ public class Formatter {
     private void EmitField(AstNode n) {
         var s = ""
         if (n.Flag) { s = s + "public " }
+        if (n.Flag3) { s = s + "static " }
         s = s + n.Name
         if (String_Length(n.Str) > 0) {
             s = s + ": " + n.Str

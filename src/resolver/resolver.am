@@ -162,6 +162,9 @@ public class FullResolver {
     // time on c_gen.am (~5k LoC, ~100 classes × 30+ methods) where
     // every CALL/NEW_EXPR triggered a full-AST sweep.
     private MethodNodeIndex: Map<string, AstNode>
+    // #746: `Class.Field` keys of the static fields, so a bare `Field`
+    // inside the class's own methods can be qualified.
+    private StaticFieldIndex: Map<string, AstNode>
     // v0.8.57 perf — O(1) local lookups via a Map keyed on the
     // identifier name → its LocalNames index. The parallel
     // ShadowPrev list tracks, for every LocalNames entry, the
@@ -261,6 +264,7 @@ public class FullResolver {
         this.GlobalTypes   = new List<string>()
         this.GlobalIndex   = new Map<string, int>()
         this.MethodNodeIndex = new Map<string, AstNode>()
+        this.StaticFieldIndex = new Map<string, AstNode>()
         this.LocalIndex    = new Map<string, int>()
         this.ShadowPrev    = new List<int>()
         this.LocalNames    = new List<string>()
@@ -772,6 +776,23 @@ public class FullResolver {
         return -1
     }
 
+    // #746: a bare `Count` inside a method of class Counter, where Count
+    // is one of Counter's static fields, is rewritten in place to the
+    // MEMBER `Counter.Count` (same rule as QualifyOwnMethodCall: a local
+    // of the method wins). Returns true when the node was rewritten.
+    private bool QualifyOwnStaticField(AstNode id) {
+        if (String_Length(this.CurrentClass) == 0) { return false }
+        let key: string = this.CurrentClass + "." + id.Name
+        if (!this.StaticFieldIndex.Has(key)) { return false }
+        let idx: int = this.IndexOfLocal(id.Name)
+        if (idx >= this.MethodScopeStart) { return false }
+        let cls = new AstNode(NodeKind.IDENTIFIER, id.Line, id.Column)
+        cls.Name = this.CurrentClass
+        id.Kind = NodeKind.MEMBER
+        id.Left = cls
+        return true
+    }
+
     // v0.9.1 (#731): `Twice(4)` inside class Program, where Twice is
     // one of Program's own methods, is rewritten to `Program.Twice(4)`
     // (static) or `this.Twice(4)` (instance), so the codegen, type
@@ -1013,6 +1034,7 @@ public class FullResolver {
         let mk = m.Kind
         if (mk == NodeKind.VAR_DECL) {
             this.Members.Set(className, m.Name, m.Str)
+            if (m.Flag3) { this.StaticFieldIndex.Set(className + "." + m.Name, m) }
         }
         if (mk == NodeKind.METHOD_DECL) {
             this.Members.Set(className, m.Name, m.Str)
@@ -1566,6 +1588,10 @@ public class FullResolver {
             // anything" by the codegen; the resolver shouldn't insist on a
             // declared binding for it.
             if (expr.Name == "_") { return }
+            if (this.QualifyOwnStaticField(expr)) {
+                this.ResolveExpr(expr)
+                return
+            }
             if (!this.LookupInScopes(expr.Name)) {
                 this.Error("Unknown symbol '" + expr.Name + "'", expr)
                 return
