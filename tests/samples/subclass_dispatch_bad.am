@@ -1,0 +1,38 @@
+namespace Demo
+
+// amc binds a method call to the receiver's declared class (#748): a
+// call through a base-class reference to a method that a subclass
+// redefines would run the base method on a subclass instance. The
+// typechecker refuses such calls.
+
+public class Shape {
+    public Name: string
+
+    public int Area() {
+        return 0
+    }
+
+    // `this` is a Shape reference too.
+    public string Report() {
+        return this.Name + "=" + String_FromInt(this.Area())
+    }
+}
+
+public class Polygon extends Shape {
+}
+
+public class Square extends Polygon {
+    public int Area() {
+        return 4
+    }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        let s: Shape = new Square()
+        Console.WriteLine(String_FromInt(s.Area()))
+        // Polygon does not declare Area, but its subclass Square does.
+        let p: Polygon = new Square()
+        Console.WriteLine(String_FromInt(p.Area()))
+    }
+}

@@ -38,11 +38,14 @@ public class Acc {
     }
 }
 
-// Make is overridden: calls through a Maker never use a variant.
+// Make is overridden, and Maker has a subclass: a call to a method of
+// Maker never uses a variant (since amc 0.9.4 a call to Make through a
+// Maker reference is refused, #748: Base is the case that remains).
 public class Maker {
     public Tag: string
     public Maker() { this.Tag = "m" }
     public Note Make(List<Note> keep) { return new Note("base-" + this.Tag) }
+    public Note Base() { return new Note("base-" + this.Tag) }
 }
 
 // SubMaker.Make keeps a fresh note in its parameter and returns another.
@@ -288,7 +291,7 @@ public class Program {
         let r6 = sm.Make(k.Notes)
         k.Notes.Add(r6)
         let mk = new Maker()
-        k.Notes.Add(mk.Make(k.Notes))
+        k.Notes.Add(mk.Base())
         let n9 = Program.MakeNote(9)
         Worker.Spawn(k.Q, i => n9.Title)
         Program.Keep(k.Strs, Program.Fresh(10))
@@ -355,7 +358,7 @@ public class Program {
         let n9: Note = k.Notes.Get(4)
         Program.Check("subclass method keeps a fresh value", n8.Title == "a6-kept-s" && n9.Title == "a6-ret-s")
         let n10: Note = k.Notes.Get(5)
-        Program.Check("overridden method (no variant)", n10.Title == "base-m")
+        Program.Check("method of a class with a subclass (no variant)", n10.Title == "base-m")
         let f9: Closure<int, string> = k.Q.Get(0)
         let t9: string = f9(0)
         Program.Check("callee result captured by a kept lambda", t9 == "note-9")

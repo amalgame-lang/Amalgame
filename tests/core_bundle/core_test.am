@@ -823,6 +823,15 @@ class Program {
         g_bug13.Add(new CoreCase("bug13: int params unchanged", "[PASS] bug13 — int parameters unchanged"))
         Program.RunGroup("./tests/samples/bug13_lambda_param.am", "bug13_lambda_param", g_bug13)
 
+        // ── static_closure_return (5 cases): methods returning Closure<A, R> (#747) ──
+        let g_closure_ret: List<CoreCase> = new List<CoreCase>()
+        g_closure_ret.Add(new CoreCase("closure return: inferred local", "[PASS] inferred local"))
+        g_closure_ret.Add(new CoreCase("closure return: annotated local", "[PASS] annotated local"))
+        g_closure_ret.Add(new CoreCase("closure return: instance method", "[PASS] instance method"))
+        g_closure_ret.Add(new CoreCase("closure return: unqualified call", "[PASS] unqualified call in own class"))
+        g_closure_ret.Add(new CoreCase("closure return: closure values yield R", "[PASS] closure values still yield R"))
+        Program.RunGroup("./tests/samples/static_closure_return.am", "static_closure_return", g_closure_ret)
+
         // ── generic_classes (5 cases) ──
         let g_generic_classes: List<CoreCase> = new List<CoreCase>()
         g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))
@@ -841,6 +850,17 @@ class Program {
         g_let_block_scope.Add(new CoreCase("let_block_scope: nested", "[PASS] nested outer=99"))
         g_let_block_scope.Add(new CoreCase("let_block_scope: post-nested", "[PASS] post-nested outer=7"))
         Program.RunGroup("./tests/samples/let_block_scope.am", "let_block_scope", g_let_block_scope)
+
+        // ── static_fields (7 cases): static fields (#746) ──
+        let g_static_fields: List<CoreCase> = new List<CoreCase>()
+        g_static_fields.Add(new CoreCase("static fields: read and write", "[PASS] read and write"))
+        g_static_fields.Add(new CoreCase("static fields: method call on a static list", "[PASS] method call on a static list"))
+        g_static_fields.Add(new CoreCase("static fields: compound assign", "[PASS] compound assign"))
+        g_static_fields.Add(new CoreCase("static fields: unqualified access", "[PASS] unqualified access in own class"))
+        g_static_fields.Add(new CoreCase("static fields: constant initializers", "[PASS] constant initializers"))
+        g_static_fields.Add(new CoreCase("static fields: lazy initializers", "[PASS] lazy initializers"))
+        g_static_fields.Add(new CoreCase("static fields: assign a new value", "[PASS] assign a new value"))
+        Program.RunGroup("./tests/samples/static_fields.am", "static_fields", g_static_fields)
 
         // ── lambda_v25_nonint (4 cases) ──
         let g_lambda_v25_nonint: List<CoreCase> = new List<CoreCase>()
@@ -1173,9 +1193,19 @@ class Program {
 
         // ── amm_variant (28 cases): AMM phase 7a, region variants of callees ──
         let g_amm_va: List<CoreCase> = new List<CoreCase>()
-        let vaNames = ["callee result used locally goes to the region", "nested callee results go to the region", "list returned by a callee, used locally", "mutual recursion, used locally", "region object passed to a callee that reads its scalars", "callee result stored into a parameter's collection", "callee result stored through a local", "callee stores into a field of its argument", "callee stores into a field of a fresh object", "callee returns its argument", "callee keeps its result in a static", "callee returns a value from a static", "mutual recursion, stored", "subclass method keeps a fresh value", "overridden method (no variant)", "callee result captured by a kept lambda", "callee result passed to a method that keeps it", "callee that stores a lambda", "callee that throws", "callee that throws a local value", "callee building a string in a loop stays off the region", "callee building a string in a loop, stored", "callee result stored into a field of a parameter", "instance method keeps a value in its receiver", "for-in over a callee result, elements kept", "map returned by a callee, value kept", "callee result returned by the unit", "variant keeps a fresh value in its parameter"]
+        let vaNames = ["callee result used locally goes to the region", "nested callee results go to the region", "list returned by a callee, used locally", "mutual recursion, used locally", "region object passed to a callee that reads its scalars", "callee result stored into a parameter's collection", "callee result stored through a local", "callee stores into a field of its argument", "callee stores into a field of a fresh object", "callee returns its argument", "callee keeps its result in a static", "callee returns a value from a static", "mutual recursion, stored", "subclass method keeps a fresh value", "method of a class with a subclass (no variant)", "callee result captured by a kept lambda", "callee result passed to a method that keeps it", "callee that stores a lambda", "callee that throws", "callee that throws a local value", "callee building a string in a loop stays off the region", "callee building a string in a loop, stored", "callee result stored into a field of a parameter", "instance method keeps a value in its receiver", "for-in over a callee result, elements kept", "map returned by a callee, value kept", "callee result returned by the unit", "variant keeps a fresh value in its parameter"]
         for van in vaNames { g_amm_va.Add(new CoreCase("amm7a: " + van, "[PASS] " + van)) }
         Program.RunGroup("./tests/samples/amm_variant.am", "amm_variant", g_amm_va)
+        // ── string_plus_assign (7 cases): `s += t` on strings (#745) ──
+        let g_str_plus_assign: List<CoreCase> = new List<CoreCase>()
+        g_str_plus_assign.Add(new CoreCase("string +=: string var", "[PASS] string var"))
+        g_str_plus_assign.Add(new CoreCase("string +=: string literal", "[PASS] string literal"))
+        g_str_plus_assign.Add(new CoreCase("string +=: inferred local", "[PASS] inferred local"))
+        g_str_plus_assign.Add(new CoreCase("string +=: in loop", "[PASS] in loop"))
+        g_str_plus_assign.Add(new CoreCase("string +=: fields", "[PASS] fields"))
+        g_str_plus_assign.Add(new CoreCase("string +=: interpolated rhs", "[PASS] interpolated rhs"))
+        g_str_plus_assign.Add(new CoreCase("string +=: int unchanged", "[PASS] int unchanged"))
+        Program.RunGroup("./tests/samples/string_plus_assign.am", "string_plus_assign", g_str_plus_assign)
 
         // ── if_expr (4 cases) ──
         let g_if_expr: List<CoreCase> = new List<CoreCase>()
@@ -1190,6 +1220,16 @@ class Program {
         g_foreach.Add(new CoreCase("for-in range", "sum 0..5: 10"))
         g_foreach.Add(new CoreCase("for-in list", "list total: 3"))
         Program.RunGroup("./tests/samples/foreach.am", "foreach", g_foreach)
+
+        // ── subclass_upcast (6 cases): subclass where the base is expected (#748) ──
+        let g_upcast: List<CoreCase> = new List<CoreCase>()
+        g_upcast.Add(new CoreCase("upcast: subclass argument", "[PASS] subclass argument"))
+        g_upcast.Add(new CoreCase("upcast: annotated local and assignment", "[PASS] annotated local and assignment"))
+        g_upcast.Add(new CoreCase("upcast: field, constructor argument and return", "[PASS] field, constructor argument and return"))
+        g_upcast.Add(new CoreCase("upcast: list of base class", "[PASS] list of base class"))
+        g_upcast.Add(new CoreCase("upcast: non-redefined method through a base reference", "[PASS] non-redefined method through a base reference"))
+        g_upcast.Add(new CoreCase("upcast: inherited methods", "[PASS] inherited methods"))
+        Program.RunGroup("./tests/samples/subclass_upcast.am", "subclass_upcast", g_upcast)
 
         // ── map_int_keys (14 cases, issue #662) ──
         let g_map_int_keys: List<CoreCase> = new List<CoreCase>()
@@ -1350,6 +1390,17 @@ class Program {
         Program.RunCheckFail("amm: region value to an async method", ammBad, "AMM011: 'n' is allocated in the region {} opened at line 95 but is sent to another thread or fiber by 'Program.Background'")
         Program.RunCheckFail("amm: method keeps its receiver", ammBad, "escapes into a call to 'r.Register', which may keep the object it is called on beyond the region")
         Program.RunCheckFail("amm: method overridden by a subclass", ammBad, "AMM003: 'n' is allocated in the region {} opened at line 134 but escapes into a call to 'p.Take'")
+        // #748: a grandchild whose struct does not start with the base's.
+        Program.RunCheckFail("upcast with incompatible layout rejected",
+            "./tests/samples/subclass_upcast_bad.am",
+            "Cannot assign 'Cube' to 's' of type 'Shape'")
+        // #748: a redefined method called through a base-class reference.
+        Program.RunCheckFail("redefined method through a base reference rejected",
+            "./tests/samples/subclass_dispatch_bad.am",
+            "Shape.Area() is called through a 'Shape' reference, but Square redefines Area; amc does not dispatch on the runtime type yet (#748). Call it on a 'Square', or use an interface.")
+        Program.RunCheckFail("redefined method through an intermediate class rejected",
+            "./tests/samples/subclass_dispatch_bad.am",
+            "Polygon.Area() is called through a 'Polygon' reference, but Square redefines Area")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

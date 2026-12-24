@@ -1,0 +1,104 @@
+namespace Demo
+
+import Amalgame.Collections
+
+// Static fields: one storage per class (#746). Constant initializers
+// are C static initializers; other initializers (`new List<string>()`)
+// run once, on the first access to the field.
+
+public class Counter {
+    public static Count: int = 0
+    public static Names: List<string> = new List<string>()
+    public static Label: string = "counter"
+    public static Ratio: float = 1.5
+    public static Enabled: bool = true
+    public static Offset: int = -3
+    public static Last: string
+    public Id: int
+
+    public Counter(int id) {
+        this.Id = id
+    }
+
+    public static void Bump(n: string) {
+        Counter.Count = Counter.Count + 1
+        Counter.Names.Add(n)
+    }
+
+    // Unqualified access from the class's own methods.
+    public static int BumpBare(n: string) {
+        Count += 10
+        Names.Add(n)
+        Last = n
+        return Count
+    }
+
+    public int Total() {
+        return this.Id + Count
+    }
+}
+
+public class Registry {
+    public static Seen: Map<string, int> = new Map<string, int>()
+    public static First: Counter = new Counter(7)
+    public static Size: int = Registry.Seen.Size()
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        Counter.Bump("a")
+        Counter.Bump("b")
+        if (Counter.Count == 2 && Counter.Names.Count() == 2) {
+            Console.WriteLine("[PASS] read and write")
+        } else {
+            Console.WriteLine("[FAIL] read and write count=" + String_FromInt(Counter.Count))
+        }
+
+        if (Counter.Names.Get(1) == "b") {
+            Console.WriteLine("[PASS] method call on a static list")
+        } else {
+            Console.WriteLine("[FAIL] method call on a static list")
+        }
+
+        Counter.Count += 3
+        Counter.Count -= 1
+        Counter.Label = Counter.Label + "!"
+        if (Counter.Count == 4 && Counter.Label == "counter!") {
+            Console.WriteLine("[PASS] compound assign")
+        } else {
+            Console.WriteLine("[FAIL] compound assign")
+        }
+
+        let r: int = Counter.BumpBare("c")
+        let c = new Counter(100)
+        if (r == 14 && Counter.Names.Count() == 3 && Counter.Last == "c" && c.Total() == 114) {
+            Console.WriteLine("[PASS] unqualified access in own class")
+        } else {
+            Console.WriteLine("[FAIL] unqualified access in own class r=" + String_FromInt(r))
+        }
+
+        if (Counter.Ratio > 1.4 && Counter.Enabled && Counter.Offset == -3) {
+            Console.WriteLine("[PASS] constant initializers")
+        } else {
+            Console.WriteLine("[FAIL] constant initializers")
+        }
+
+        // Size is first read after the Set: its initializer runs then.
+        Registry.Seen.Set("x", 1)
+        if (Registry.Seen.Get("x") == 1 && Registry.First.Id == 7 && Registry.Size == 1) {
+            Console.WriteLine("[PASS] lazy initializers")
+        } else {
+            Console.WriteLine("[FAIL] lazy initializers")
+        }
+
+        Counter.Names = new List<string>()
+        for i in 0..20000 {
+            Counter.Names.Add("item{i}")
+        }
+        if (Counter.Names.Count() == 20000 && Counter.Names.Get(19999) == "item19999") {
+            Console.WriteLine("[PASS] assign a new value")
+        } else {
+            Console.WriteLine("[FAIL] assign a new value")
+        }
+    }
+}
