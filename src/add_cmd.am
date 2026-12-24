@@ -1212,6 +1212,16 @@ public class AddCommand {
                 char* out = (char*) GC_MALLOC((size_t)(n + 1));
                 memcpy(out, buf, (size_t)(n + 1));
                 return (code_string) out;
+            #elif defined(__FreeBSD__)
+                /* FreeBSD does not mount /proc by default: ask the kernel. */
+                char buf[4096];
+                int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1 };
+                size_t len = sizeof(buf);
+                if (sysctl(mib, 4, buf, &len, NULL, 0) != 0 || len <= 1) { return (code_string) ""; }
+                size_t n = strlen(buf);
+                char* out = (char*) GC_MALLOC(n + 1);
+                memcpy(out, buf, n + 1);
+                return (code_string) out;
             #else
                 char buf[4096];
                 ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
