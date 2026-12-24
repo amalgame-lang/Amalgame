@@ -229,11 +229,19 @@ les méthodes appelées allouent aussi dans la région.
 > recommandée : coût fixe de la phase 5, contrat à la frontière du
 > framework, annotations des fonctions C, puis variantes des paquets.
 
+> 7b (2026-12-24) : `amm-phase7b.md`. Pas de coût fixe de `@amm` par
+> requête (≈ 0,2 µs ; l'écart des phases 5 / 7a était du bruit).
+> Contrat « durée de la requête » prototypé à la main (Mosaic, net-http,
+> C de l'application) : −74 % d'allocations GC en lecture, collections
+> ÷ 4,6, CPU −2 à −4 %, RSS égal (c20) ou plus haut (c128). Version
+> vérifiée par le compilateur : conçue, non faite, décision demandée.
+
 - [ ] Balises de paramètre, vérifiées contre le corps (AMM013)
 - [x] Résumés inter-procéduraux dans un même module (7a : inférés, un
       fichier `@amm`, variantes `__amm`)
 - [ ] Contrat « durée de la requête » sur les gestionnaires (fermetures)
-      du framework
+      du framework (7b : prototype mesuré, conception de la version
+      vérifiée dans `amm-phase7b.md` §4)
 - [ ] Versions en région des fonctions du runtime qui allouent
 - [x] Mesure : part des allocations « dans le doute » envoyées au GC,
       avant / après (7a, §5)
