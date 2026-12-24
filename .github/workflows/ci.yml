@@ -204,6 +204,41 @@ jobs:
             src/amc_lib.c
           retention-days: 3
 
+  # ── FreeBSD: a BSD userland (sed, mktemp, make…), clang as the system
+  #    compiler, kqueue, and packages under /usr/local. Catches most of
+  #    the BSD-side portability bugs quickly, in a VM on a Linux runner,
+  #    without waiting for a macOS runner. It does not replace the macOS
+  #    job (Mach-O, libSystem, Apple arm64 ABI, Homebrew paths). ──
+  freebsd:
+    name: Build & test (FreeBSD)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build and test in a FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.3"
+          usesh: true
+          prepare: |
+            pkg install -y bash boehm-gc
+          run: |
+            set -e
+            # clang on FreeBSD does not search /usr/local by default,
+            # where pkg puts gc.h and libgc.
+            export CPATH=/usr/local/include
+            export LIBRARY_PATH=/usr/local/lib
+            export LD_LIBRARY_PATH=/usr/local/lib
+            freebsd-version
+            cc --version | head -1
+            cc -O2 -w -Iruntime snapshot/amc_lib.c -lgc -lm -o snapshot/amc
+            bash ./build_amc.sh
+            ./amc --version
+            bash ./tests/run_all_tests.sh
+
   # ── Windows: build via MSYS2 (gcc + libgc + libcurl available). The
   #    tracked amc_lib.c is the canonical cross-platform snapshot. ──
   windows:
