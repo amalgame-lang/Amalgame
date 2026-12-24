@@ -7,6 +7,43 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.4] — 2026-12-24
+
+String `+=`, static fields, methods returning closures and subclass-to-base conversions now compile; calling a redefined method through a base reference is reported instead of silently calling the base version.
+
+### Fixed
+- `s += t` sur des chaînes générait une addition de pointeurs C, refusée
+  par gcc ; c'est maintenant une concaténation (variable, littéral,
+  champ, boucle). Les autres `+=` ne changent pas (#745, #749).
+- Champs `static` : ils n'étaient pas générés (`Counter.Count`
+  inconnu à la compilation C). Une valeur constante est prête avant
+  `Main` ; un initialiseur calculé (`new List<string>()`, appel…)
+  s'exécute une fois, au premier accès (accès non synchronisé entre
+  threads). Accès qualifié et non qualifié depuis la classe ;
+  `amc fmt` garde `static` (#746, #751).
+- Une méthode (statique ou d'instance) qui retourne `Closure<A, R>`
+  était typée `R` : `let g: Closure<int, int> = Maker.Adder(1)` était
+  refusé (#747, #750).
+- Une instance de sous-classe est acceptée là où la classe de base est
+  attendue (variable annotée, paramètre, champ, `return`), et une
+  méthode seulement héritée peut être appelée dessus (#748, #752).
+
+### Changed
+- amc lie les méthodes statiquement (pas encore d'appel virtuel,
+  #748). Appeler, à travers une référence du type de base (y compris
+  `this` dans la classe de base), une méthode qu'une sous-classe
+  redéfinit est désormais une **erreur de compilation**, au lieu
+  d'appeler la version de base sans rien dire. Appeler la méthode sur
+  le type de la sous-classe ou passer par une interface.
+- Une hiérarchie à trois niveaux dont le niveau intermédiaire ajoute
+  des champs ne peut pas encore être convertie vers la base (refusé,
+  #748).
+
+### Tests
+- `string_plus_assign.am`, `static_fields.am`,
+  `static_closure_return.am`, `subclass_upcast.am`,
+  `subclass_upcast_bad.am`, `subclass_dispatch_bad.am`.
+
 ## [v0.9.3] — 2026-12-24
 
 Exceptions keep local values on macOS and with clang -O2, untyped lambda parameters are inferred, `amc fmt` keeps generic type arguments, and the installers survive the GitHub API rate limit.
@@ -6026,3 +6063,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.9.1]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.1
 [v0.9.2]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.2
 [v0.9.3]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.3
+[v0.9.4]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.4
