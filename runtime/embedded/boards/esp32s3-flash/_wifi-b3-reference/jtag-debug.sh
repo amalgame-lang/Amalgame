@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Run AFTER connecting the ESP32-S3 NATIVE USB port (appears as 303a:1001).
 set -e
 OCD="$HOME/.platformio/packages/tool-openocd/bin/openocd"

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ─────────────────────────────────────────────────────
 #  Amalgame — Full Test Suite
 #  Usage: ./tests/run_all_tests.sh

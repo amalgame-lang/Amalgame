@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────
 #  Fuzzing of src/stdlib/json.am (Json.Parse / Json.Encode)
 #

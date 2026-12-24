@@ -906,9 +906,9 @@ public class AddCommand {
             // as Program.PreCompilePackageSources for consistency.
             var cmd: string = ""
             if (isCxx) {
-                cmd = "g++ -O2"
+                cmd = AddCommand.CxxCompiler() + " -O2"
             } else {
-                cmd = "gcc -O2"
+                cmd = AddCommand.CCompiler() + " -O2"
             }
             if (String_Length(amcRuntime) > 0) {
                 cmd = cmd + " -I\"" + amcRuntime + "\""
@@ -1145,7 +1145,7 @@ public class AddCommand {
         // Plus any system -I supplied by `[stdlib].cflags` in the
         // package manifest (used by SDL-based packages to splice
         // `$(pkg-config --cflags sdl2 SDL2_ttf)`).
-        var gccCmd: string = "gcc -O2 -Iruntime -I\"" + pkgDir + "/runtime\""
+        var gccCmd: string = AddCommand.CCompiler() + " -O2 -Iruntime -I\"" + pkgDir + "/runtime\""
         if (String_Length(amcRuntime) > 0) {
             gccCmd = gccCmd + " -I\"" + amcRuntime + "\""
         }
@@ -1196,6 +1196,29 @@ public class AddCommand {
         }
         let arSize: int = File.Size(archive)
         Console.WriteLine("  ✓ libamalgame-pkg-" + className + ".a (" + String_FromInt(arSize) + " bytes)")
+    }
+
+    // C and C++ compiler commands used by `amc build`, `amc test` and
+    // package precompiles. FreeBSD ships clang as `cc` / `c++` and no
+    // `gcc` (#755); every other platform keeps `gcc` / `g++`.
+    public static string CCompiler() {
+        @c {
+        #ifdef __FreeBSD__
+            return (code_string) "cc";
+        #else
+            return (code_string) "gcc";
+        #endif
+        }
+    }
+
+    public static string CxxCompiler() {
+        @c {
+        #ifdef __FreeBSD__
+            return (code_string) "c++";
+        #else
+            return (code_string) "g++";
+        #endif
+        }
     }
 
     // Wall-clock seconds via `date +%s`. Coarse but enough for

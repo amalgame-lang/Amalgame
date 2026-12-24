@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -e
 export PATH="$HOME/.platformio/packages/toolchain-xtensa-esp-elf/bin:$HOME/.platformio/penv/bin:$PATH"
 RT="$HOME/.local/share/amalgame/runtime/embedded"; BD="$RT/boards/esp32s3-flash"; REF="$BD/_wifi-b2-reference"; B1="$BD/_wifi-b1-reference"
