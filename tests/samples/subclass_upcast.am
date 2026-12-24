@@ -1,0 +1,123 @@
+namespace Demo
+
+import Amalgame.Collections
+
+// A subclass instance is accepted where its base class is expected
+// (#748): argument, annotated local, assignment, field, return, list
+// element. A subclass struct starts with its parent's fields, so the
+// upcast is a pointer cast. Methods the subclass does not declare are
+// found on its ancestors. Calls are bound to the declared class of the
+// receiver (no virtual dispatch; use an interface for that).
+
+public class Shape {
+    public Name: string
+
+    public Shape(string name) {
+        this.Name = name
+    }
+
+    public string Hello() {
+        return "hello " + this.Name
+    }
+
+    public string Kind() {
+        return "shape"
+    }
+}
+
+public class Square extends Shape {
+    public Side: int
+
+    public Square(int s) {
+        this.Name = "square"
+        this.Side = s
+    }
+
+    public int SideArea() {
+        return this.Side * this.Side
+    }
+
+    public string Greet() {
+        return this.Hello() + "!"
+    }
+}
+
+// Three levels: Labeled adds no field, so Tag still starts with Shape's
+// fields and can be used as a Labeled or a Shape.
+public class Labeled extends Shape {
+    public string Kind() {
+        return "labeled"
+    }
+}
+
+public class Tag extends Labeled {
+    public Color: string
+
+    public Tag(string color) {
+        this.Name = "tag"
+        this.Color = color
+    }
+}
+
+public class Holder {
+    public Main: Shape
+
+    public Holder(Shape s) {
+        this.Main = s
+    }
+}
+
+public class Program {
+    public static string Describe(s: Shape) {
+        return s.Name
+    }
+
+    public static Shape Make(int side) {
+        return new Square(side)
+    }
+
+    public static void Main(string[] args) {
+        let sq = new Square(3)
+        if (Program.Describe(sq) == "square") {
+            Console.WriteLine("[PASS] subclass argument")
+        } else {
+            Console.WriteLine("[FAIL] subclass argument")
+        }
+
+        let sh: Shape = new Square(2)
+        var cur: Shape = sh
+        cur = new Tag("red")
+        if (sh.Name == "square" && cur.Name == "tag") {
+            Console.WriteLine("[PASS] annotated local and assignment")
+        } else {
+            Console.WriteLine("[FAIL] annotated local and assignment")
+        }
+
+        let h = new Holder(new Tag("blue"))
+        h.Main = sq
+        let made: Shape = Program.Make(4)
+        if (h.Main.Name == "square" && made.Name == "square") {
+            Console.WriteLine("[PASS] field, constructor argument and return")
+        } else {
+            Console.WriteLine("[FAIL] field, constructor argument and return")
+        }
+
+        let xs = new List<Shape>()
+        xs.Add(new Square(4))
+        xs.Add(new Tag("green"))
+        xs.Add(new Shape("plain"))
+        if (xs.Count() == 3 && Program.Describe(xs.Get(1)) == "tag") {
+            Console.WriteLine("[PASS] list of base class")
+        } else {
+            Console.WriteLine("[FAIL] list of base class")
+        }
+
+        let tg = new Tag("pink")
+        let lb: Labeled = tg
+        if (sq.Hello() == "hello square" && sq.Greet() == "hello square!" && sq.Kind() == "shape" && tg.Kind() == "labeled" && tg.Hello() == "hello tag" && lb.Name == "tag" && sq.SideArea() == 9) {
+            Console.WriteLine("[PASS] inherited methods")
+        } else {
+            Console.WriteLine("[FAIL] inherited methods")
+        }
+    }
+}

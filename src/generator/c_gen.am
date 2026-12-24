@@ -76,6 +76,9 @@ public class CGen {
     // Current class being emitted (for this.Field list element type lookup)
     private CurrentClass:   string
     private CurrentRetType: string
+    // #748: C return type of the method being emitted (non-tuple), so a
+    // `return new Square()` in a method returning Shape gets an upcast.
+    private CurrentRetUpcastC: string
     // Declared C return type of the lambda whose body is being emitted
     // ("" when unknown): its `return` boxes for that type.
     private CurrentLambdaRetC: string
@@ -219,6 +222,17 @@ public class CGen {
     // struct bodies must be emitted once, or gcc stops on
     // `redefinition of 'struct _Amalgame_Net_Http_Cookie'`.
     public ExternalProgsSeen:  List<string>
+    // #748: class inheritance, by mangled C name: class -> parent, and
+    // "<class>_<method>" / "<class>_new" -> METHOD_DECL for every class
+    // (filled in pass 1, before any body is emitted).
+    public ClassParentC:       Map<string, string>
+    public MethodDeclByCallee: Map<string, AstNode>
+    // #748: field names (CSV) in struct order, and in the order EmitClass
+    // registers them (own fields first, then the copied parent fields:
+    // that is what a grandchild copies). An upcast is a plain pointer cast
+    // only when the base layout is a prefix of the subclass layout.
+    public ClassLayoutC:       Map<string, string>
+    public ClassFieldOrderC:   Map<string, string>
     public ExternalEnumNsArr:  List<string>
 
     // v0.8.37: opaque C types declared as return types in a
@@ -274,6 +288,7 @@ public class CGen {
         this.LocalTypeCType = new List<string>()
         this.CurrentClass   = ""
         this.CurrentRetType = ""
+        this.CurrentRetUpcastC = ""
         this.CurrentLambdaRetC = ""
         this.TrySuffixes = new List<string>()
         this.TryRestores = new List<int>()
@@ -313,6 +328,10 @@ public class CGen {
         this.PkgOpaqueTypes    = new List<string>()
         this.PkgOpaqueTypeNs   = new List<string>()
         this.LocalClasses      = new List<string>()
+        this.ClassParentC      = new Map<string, string>()
+        this.MethodDeclByCallee = new Map<string, AstNode>()
+        this.ClassLayoutC      = new Map<string, string>()
+        this.ClassFieldOrderC  = new Map<string, string>()
         this.IfaceShortNames   = new List<string>()
         this.IfaceMangledNames = new List<string>()
         this.IfaceNodes        = new List<AstNode>()
@@ -533,6 +552,122 @@ public class CGen {
         // now visible, so typed param unboxing (e.g. `Probe_User* u =
         // (Probe_User*)__arg0;` followed by `u->Name`) lowers cleanly.
         this.EmitLambdaBodies(prog)
+    }
+
+    // ── Inheritance (#748) ────────────────────────────
+    //
+    // A subclass struct starts with a copy of its parent's fields (see
+    // EmitClass), so a `Sub*` can be used as a `Base*`: the upcast is a
+    // plain C pointer cast, emitted where a subclass value reaches a
+    // base-typed slot (call argument, annotated local, assignment,
+    // return). Method calls stay statically bound to the receiver's
+    // declared class; a method the class does not declare is looked up
+    // in its ancestors.
+
+    // Record `cls` (C name `mangled`): its parent and its methods.
+    private void RegisterClassShape(AstNode cls, string mangled, string parentC) {
+        if (String_Length(parentC) > 0) { this.ClassParentC.Set(mangled, parentC) }
+        var own: string = ""
+        let fc: int = cls.Children.Count()
+        for fi in 0..fc {
+            let f: AstNode = cls.Children.Get(fi)
+            if (f.Kind == NodeKind.VAR_DECL) {
+                if (String_Length(own) > 0) { own = own + "," }
+                own = own + f.Name
+            }
+        }
+        var inherited: string = ""
+        if (String_Length(parentC) > 0 && this.ClassFieldOrderC.Has(parentC)) {
+            inherited = this.ClassFieldOrderC.Get(parentC)
+        }
+        this.ClassFieldOrderC.Set(mangled, this.JoinCsv(own, inherited))
+        this.ClassLayoutC.Set(mangled, this.JoinCsv(inherited, own))
+        let mc: int = cls.Children.Count()
+        for i in 0..mc {
+            let m: AstNode = cls.Children.Get(i)
+            if (m.Kind != NodeKind.METHOD_DECL) { continue }
+            if (m.Name == cls.Name) {
+                this.MethodDeclByCallee.Set(mangled + "_new", m)
+            } else {
+                this.MethodDeclByCallee.Set(mangled + "_" + m.Name, m)
+            }
+        }
+    }
+
+    // Parent class name of `cls` as written (`extends Base` / `extends
+    // Base<T>`), "" if none.
+    private string ParentShortName(AstNode cls) {
+        var p: string = String_Trim(cls.Str)
+        let lt: int = String_IndexOf(p, "<")
+        if (lt > 0) { p = String_Trim(String_Substring(p, 0, lt)) }
+        return p
+    }
+
+    private string JoinCsv(string a, string b) {
+        if (String_Length(a) == 0) { return b }
+        if (String_Length(b) == 0) { return a }
+        return a + "," + b
+    }
+
+    // True when the struct of C class `base` is a prefix of the struct of
+    // `sub`, so a `sub*` can be read as a `base*`. Not the case today for
+    // a grandchild whose parent and grandparent both declare fields
+    // (EmitClass copies the parent's fields in registration order).
+    private bool LayoutPrefixC(string sub, string base) {
+        if (!this.ClassLayoutC.Has(sub) || !this.ClassLayoutC.Has(base)) { return false }
+        let ls: string = this.ClassLayoutC.Get(sub)
+        let lb: string = this.ClassLayoutC.Get(base)
+        if (String_Length(lb) == 0 || ls == lb) { return true }
+        return String_StartsWith(ls, lb + ",")
+    }
+
+    // True when C class `sub` strictly derives from C class `base`.
+    private bool IsSubclassC(string sub, string base) {
+        var cur: string = sub
+        var hops: int = 0
+        while (this.ClassParentC.Has(cur) && hops < 64) {
+            cur = this.ClassParentC.Get(cur)
+            if (cur == base) { return true }
+            hops = hops + 1
+        }
+        return false
+    }
+
+    // `(Base*)(exprC)` when `exprNode` is a pointer to a strict subclass
+    // of the class `targetC` points to; `exprC` unchanged otherwise.
+    private string UpcastTo(string targetC, AstNode exprNode, string exprC) {
+        if (this.ClassParentC.Size() == 0) { return exprC }
+        if (exprNode == null) { return exprC }
+        if (!String_EndsWith(targetC, "*")) { return exprC }
+        let at: string = this.InferTypeFromExpr(exprNode)
+        if (at == targetC || !String_EndsWith(at, "*")) { return exprC }
+        let subC: string = String_Replace(at, "*", "")
+        let baseC: string = String_Replace(targetC, "*", "")
+        if (this.IsSubclassC(subC, baseC) && this.LayoutPrefixC(subC, baseC)) {
+            return "(" + targetC + ")(" + exprC + ")"
+        }
+        return exprC
+    }
+
+    // `callee` is `<Class>_<method>`: when Class does not declare
+    // `method` but an ancestor does, the ancestor's C name; "" otherwise.
+    private string InheritedOwner(string callee, string method) {
+        if (this.ClassParentC.Size() == 0) { return "" }
+        let suffix: string = "_" + method
+        if (!String_EndsWith(callee, suffix)) { return "" }
+        if (this.MethodDeclByCallee.Has(callee)) { return "" }
+        let recvC: string = String_Substring(callee, 0, String_Length(callee) - String_Length(suffix))
+        var cur: string = recvC
+        var hops: int = 0
+        while (this.ClassParentC.Has(cur) && hops < 64) {
+            cur = this.ClassParentC.Get(cur)
+            if (this.MethodDeclByCallee.Has(cur + suffix)) {
+                if (this.LayoutPrefixC(recvC, cur)) { return cur }
+                return ""
+            }
+            hops = hops + 1
+        }
+        return ""
     }
 
     // Emit forward decls for every non-constructor method in the prog.
@@ -1318,6 +1453,10 @@ public class CGen {
                 result = this.MethodRetRawTypes.Get(i)
             }
         }
+        if (String_Length(result) == 0) {
+            let ownerR: string = this.InheritedOwner(className + "_" + methodName, methodName)
+            if (String_Length(ownerR) > 0) { return this.MethodRetRawGet(ownerR, methodName) }
+        }
         return result
     }
 
@@ -1330,6 +1469,11 @@ public class CGen {
             if (k == key) {
                 result = this.MethodRetTypes.Get(i)
             }
+        }
+        // #748: a method inherited from an ancestor.
+        if (String_Length(result) == 0) {
+            let owner: string = this.InheritedOwner(className + "_" + methodName, methodName)
+            if (String_Length(owner) > 0) { return this.MethodRetGet(owner, methodName) }
         }
         return result
     }
@@ -2591,6 +2735,13 @@ public class CGen {
                     this.ExternalClasses.Add(decl.Name)
                     this.ExternalClassNsArr.Add(nsPrefix)
                     this.Out.EmitLine("typedef struct _" + mangled + " " + mangled + "; /* external */")
+                    let extParent: string = this.ParentShortName(decl)
+                    var extParentC: string = ""
+                    if (String_Length(extParent) > 0) {
+                        extParentC = this.ExternalClassMangled(extParent)
+                        if (String_Length(extParentC) == 0) { extParentC = nsPrefix + "_" + extParent }
+                    }
+                    this.RegisterClassShape(decl, mangled, extParentC)
                 }
             }
             if (decl.Kind == NodeKind.ENUM_DECL) {
@@ -3128,7 +3279,16 @@ public class CGen {
                 return this.CoerceToIface(pv, argExpr)
             }
         }
-        return this.EmitExprStr(argExpr)
+        let plain: string = this.EmitExprStr(argExpr)
+        // #748: a subclass instance passed to a base-class parameter.
+        if (this.ClassParentC.Size() > 0 && this.MethodDeclByCallee.Has(callee)) {
+            let md: AstNode = this.MethodDeclByCallee.Get(callee)
+            if (idx < md.Params.Count()) {
+                let mp: AstNode = md.Params.Get(idx)
+                if (!mp.Flag) { return this.UpcastTo(this.TypeToC(mp.Str), argExpr, plain) }
+            }
+        }
+        return plain
     }
 
     // Pack an expression into a {itab,data} fat value of interface
@@ -3298,6 +3458,13 @@ public class CGen {
                 // Track the short class name so IsLocalClass can give it
                 // precedence over a same-named PkgClass (facade-ABI bug).
                 this.LocalClasses.Add(decl.Name)
+                let parentShort: string = this.ParentShortName(decl)
+                var parentC: string = ""
+                if (String_Length(parentShort) > 0) {
+                    parentC = this.ExternalClassMangled(parentShort)
+                    if (String_Length(parentC) == 0) { parentC = this.SymName(parentShort) }
+                }
+                this.RegisterClassShape(decl, name, parentC)
             }
         }
         if (k == NodeKind.INLINE_C) {
@@ -4192,11 +4359,13 @@ public class CGen {
                 this.TrackGenericLocal(p.Name, p.Str)
             }
         }
+        if (!String_StartsWith(method.Str, "(")) { this.CurrentRetUpcastC = this.TypeToC(method.Str) }
         this.TryAssigned = new List<string>()
         this.CollectTryAssigned(method.Body, false, this.TryAssigned)
         if (method.Body != null) {
             this.EmitBlock(method.Body)
         }
+        this.CurrentRetUpcastC = ""
         this.TryAssigned = new List<string>()
         this.LocalTypeClear()
         this.Out.Dedent()
@@ -5047,8 +5216,10 @@ public class CGen {
             if (String_StartsWith(stmt.Str, "List<") && String_EndsWith(stmt.Str, ">")) {
                 this.ListLitElemC = this.TypeToC(String_Trim(String_Substring(stmt.Str, 5, String_Length(stmt.Str) - 6)))
             }
-            let rhs = this.EmitExprStr(stmt.Left)
+            var rhs = this.EmitExprStr(stmt.Left)
             this.ListLitElemC = ""
+            // #748: `let sh: Shape = new Square(2)`.
+            if (String_Length(stmt.Str) > 0) { rhs = this.UpcastTo(t, stmt.Left, rhs) }
             var decl = this.VolatileDeclType(t, stmt.Name) + " " + stmt.Name + " = " + rhs + ";"
             // If inferred void* but we have a typed cast available, upgrade the variable type
             if (t == "void*") {
@@ -5096,7 +5267,9 @@ public class CGen {
                     // Tuple literal {a,b,...} — cast with current return type.
                     this.Out.EmitLine("return (" + this.CurrentRetType + ")" + retExpr + ";")
                 } else {
-                    this.Out.EmitLine("return " + retExpr + ";")
+                    // #748: returning a subclass instance as the base class.
+                    let retUp: string = this.UpcastTo(this.CurrentRetUpcastC, stmt.Left, retExpr)
+                    this.Out.EmitLine("return " + retUp + ";")
                 }
             }
         }
@@ -5381,6 +5554,10 @@ public class CGen {
             var left  = this.EmitExprStr(expr.Left)
             let op    = expr.Str
             var right = this.EmitExprStr(expr.Right)
+            // #748: `shape = new Square(2)` / `this.Main = sq`.
+            if (op == "=" && this.ClassParentC.Size() > 0) {
+                right = this.UpcastTo(this.InferTypeFromExpr(expr.Left), expr.Right, right)
+            }
             // Preserve source precedence: any sub-BINARY operand
             // gets wrapped in parens at the C level. C's precedence
             // table doesn't always match the source's nesting (e.g.
@@ -5784,7 +5961,17 @@ public class CGen {
                     return ic
                 }
             }
-            let callee = this.EmitCalleeStr(expr.Left)
+            var callee = this.EmitCalleeStr(expr.Left)
+            // #748: `sq.Hello()` where Hello is declared by an ancestor of
+            // the receiver's class: call the ancestor's method on an upcast
+            // receiver.
+            if (isSelfCall && expr.Left != null && expr.Left.Kind == NodeKind.MEMBER) {
+                let inhOwner: string = this.InheritedOwner(callee, expr.Left.Name)
+                if (String_Length(inhOwner) > 0) {
+                    callee = inhOwner + "_" + expr.Left.Name
+                    selfExpr = "(" + inhOwner + "*)(" + selfExpr + ")"
+                }
+            }
             var callStr = callee + "("
             var first = true
             if (isSelfCall) {

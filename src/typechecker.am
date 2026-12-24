@@ -234,7 +234,102 @@ public class TypeChecker {
         if (actual == "null" && !this.IsPrimitiveValue(eBase)) { return true }
         // numeric widening
         if (this.IsNumericWiden(eBase, aBase)) { return true }
+        // #748: a subclass instance where its base class is expected.
+        // Only when the base struct is a prefix of the subclass struct (the
+        // upcast is a pointer cast); see LayoutOf.
+        if (this.IsSubclassOf(aBase, eBase) && this.LayoutIsPrefix(aBase, eBase)) { return true }
         return false
+    }
+
+    // #748: true when class `actual` extends `expected`, directly or not.
+    private bool IsSubclassOf(string actual, string expected) {
+        var cur: string = actual
+        var hops: int = 0
+        while (hops < 64) {
+            let decl = this.FindClassDecl(cur)
+            if (decl == null) { return false }
+            var p: string = String_Trim(decl.Str)
+            let lt: int = String_IndexOf(p, "<")
+            if (lt > 0) { p = String_Trim(String_Substring(p, 0, lt)) }
+            if (String_Length(p) == 0) { return false }
+            if (p == expected) { return true }
+            cur = p
+            hops = hops + 1
+        }
+        return false
+    }
+
+    // #748: field names of class `cls` in C struct order, mirroring the
+    // cgen (EmitClass): the parent's fields in the order the parent
+    // registered them (its own fields first, then its inherited ones),
+    // then the class's own fields. For a grandchild whose parent and
+    // grandparent both declare fields this is not a prefix-extension of
+    // the parent struct, so such an upcast is refused (no pointer cast
+    // can make it read the right fields).
+    private string LayoutOf(string cls) {
+        let decl = this.FindClassDecl(cls)
+        if (decl == null) { return "" }
+        var inherited: string = ""
+        let p: string = this.ParentNameOf(decl)
+        if (String_Length(p) > 0) { inherited = this.FieldOrderOf(p, 0) }
+        return this.JoinCsvTc(inherited, this.OwnFieldsCsv(decl))
+    }
+
+    private string FieldOrderOf(string cls, int depth) {
+        let decl = this.FindClassDecl(cls)
+        if (decl == null || depth > 64) { return "" }
+        var inherited: string = ""
+        let p: string = this.ParentNameOf(decl)
+        if (String_Length(p) > 0) { inherited = this.FieldOrderOf(p, depth + 1) }
+        return this.JoinCsvTc(this.OwnFieldsCsv(decl), inherited)
+    }
+
+    private bool LayoutIsPrefix(string sub, string base) {
+        let lb: string = this.LayoutOf(base)
+        let ls: string = this.LayoutOf(sub)
+        if (String_Length(lb) == 0 || ls == lb) { return true }
+        return String_StartsWith(ls, lb + ",")
+    }
+
+    private string OwnFieldsCsv(AstNode decl) {
+        var own: string = ""
+        let fc: int = decl.Children.Count()
+        for fi in 0..fc {
+            let f: AstNode = decl.Children.Get(fi)
+            if (f.Kind == NodeKind.VAR_DECL) {
+                if (String_Length(own) > 0) { own = own + "," }
+                own = own + f.Name
+            }
+        }
+        return own
+    }
+
+    private string ParentNameOf(AstNode decl) {
+        var p: string = String_Trim(decl.Str)
+        let lt: int = String_IndexOf(p, "<")
+        if (lt > 0) { p = String_Trim(String_Substring(p, 0, lt)) }
+        return p
+    }
+
+    private string JoinCsvTc(string a, string b) {
+        if (String_Length(a) == 0) { return b }
+        if (String_Length(b) == 0) { return a }
+        return a + "," + b
+    }
+
+    private AstNode? FindClassDecl(string name) {
+        let pn: int = this.Symbols.ProgramCount()
+        for ip in 0..pn {
+            let prog = this.Symbols.ProgramAt(ip)
+            let cn = prog.Children.Count()
+            for ic in 0..cn {
+                let d = prog.Children.Get(ic)
+                if (d.Kind == NodeKind.CLASS_DECL && !d.Flag2 && d.Name == name) {
+                    return d
+                }
+            }
+        }
+        return null
     }
 
     // Value-type primitives where `null` is not assignable (no NULL
