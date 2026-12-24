@@ -823,6 +823,15 @@ class Program {
         g_bug13.Add(new CoreCase("bug13: int params unchanged", "[PASS] bug13 — int parameters unchanged"))
         Program.RunGroup("./tests/samples/bug13_lambda_param.am", "bug13_lambda_param", g_bug13)
 
+        // ── static_closure_return (5 cases): methods returning Closure<A, R> (#747) ──
+        let g_closure_ret: List<CoreCase> = new List<CoreCase>()
+        g_closure_ret.Add(new CoreCase("closure return: inferred local", "[PASS] inferred local"))
+        g_closure_ret.Add(new CoreCase("closure return: annotated local", "[PASS] annotated local"))
+        g_closure_ret.Add(new CoreCase("closure return: instance method", "[PASS] instance method"))
+        g_closure_ret.Add(new CoreCase("closure return: unqualified call", "[PASS] unqualified call in own class"))
+        g_closure_ret.Add(new CoreCase("closure return: closure values yield R", "[PASS] closure values still yield R"))
+        Program.RunGroup("./tests/samples/static_closure_return.am", "static_closure_return", g_closure_ret)
+
         // ── generic_classes (5 cases) ──
         let g_generic_classes: List<CoreCase> = new List<CoreCase>()
         g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))
@@ -1130,15 +1139,6 @@ class Program {
         g_try_locals.Add(new CoreCase("try locals: float set in try", "[PASS] float set in try"))
         g_try_locals.Add(new CoreCase("try locals: list filled before rethrow", "[PASS] list filled before rethrow"))
         Program.RunGroup("./tests/samples/try_locals.am", "try_locals", g_try_locals)
-
-        // ── static_closure_return (5 cases): methods returning Closure<A, R> (#747) ──
-        let g_closure_ret: List<CoreCase> = new List<CoreCase>()
-        g_closure_ret.Add(new CoreCase("closure return: inferred local", "[PASS] inferred local"))
-        g_closure_ret.Add(new CoreCase("closure return: annotated local", "[PASS] annotated local"))
-        g_closure_ret.Add(new CoreCase("closure return: instance method", "[PASS] instance method"))
-        g_closure_ret.Add(new CoreCase("closure return: unqualified call", "[PASS] unqualified call in own class"))
-        g_closure_ret.Add(new CoreCase("closure return: closure values yield R", "[PASS] closure values still yield R"))
-        Program.RunGroup("./tests/samples/static_closure_return.am", "static_closure_return", g_closure_ret)
 
         // ── if_expr (4 cases) ──
         let g_if_expr: List<CoreCase> = new List<CoreCase>()
