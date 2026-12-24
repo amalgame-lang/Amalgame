@@ -587,6 +587,12 @@ static inline void* amc_region_alloc_opt(AmcRegion* r, size_t n) {
     return GC_MALLOC(n);
 }
 
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* AMC_REGION_H */
+
 /* ─── Generated-code helpers (phase 4) ────────────── */
 
 /* Used by the C that amc generates for `@amm` files: allocation sites
@@ -598,7 +604,11 @@ static inline void* amc_region_alloc_opt(AmcRegion* r, size_t n) {
  * region is kept alive by the collector, which scans region blocks.
  * Only compiled when the runtime header came first (generated code);
  * the standalone tests of this header do not need them. */
-#ifdef CODE_RUNTIME_H
+#if defined(CODE_RUNTIME_H) && !defined(AMC_REGION_RT_HELPERS_)
+#define AMC_REGION_RT_HELPERS_
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 static inline code_string amc_region_concat(AmcRegion* r, code_string a, code_string b) {
     if (!a) a = "";
@@ -621,7 +631,29 @@ static inline AmalgameList* amc_region_list_new(AmcRegion* r) {
     return l;
 }
 
-#ifdef AMALGAME_COLLECTIONS_H
+/* Same as the helpers above with a region that may be NULL (request
+ * region, @lifetime regions): NULL means the GC (phase 5). */
+static inline code_string amc_region_concat_opt(AmcRegion* r, code_string a, code_string b) {
+    return r ? amc_region_concat(r, a, b) : code_string_concat(a, b);
+}
+
+static inline AmalgameList* amc_region_list_new_opt(AmcRegion* r) {
+    return r ? amc_region_list_new(r) : AmalgameList_new();
+}
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* CODE_RUNTIME_H */
+
+/* Map / Set helpers: once both the runtime and the collections headers
+ * are there (amm_proto.h-style force-included builds include this header
+ * first, then again from the generated code). */
+#if defined(CODE_RUNTIME_H) && defined(AMALGAME_COLLECTIONS_H) && !defined(AMC_REGION_COLL_HELPERS_)
+#define AMC_REGION_COLL_HELPERS_
+#ifdef __cplusplus
+extern "C" {
+#endif
 static inline AmalgameMap* amc_region_map_new(AmcRegion* r) {
     AmalgameMap* m = (AmalgameMap*) amc_region_alloc(r, sizeof(AmalgameMap));
     AmalgameMapEntry* e = (AmalgameMapEntry*) amc_region_alloc(r, sizeof(AmalgameMapEntry) * AMMAP_INITIAL_CAP);
@@ -639,19 +671,7 @@ static inline AmalgameSet* amc_region_set_new(AmcRegion* r) {
     s->map = amc_region_map_new(r);
     return s;
 }
-#endif /* AMALGAME_COLLECTIONS_H */
 
-/* Same as the helpers above with a region that may be NULL (request
- * region, @lifetime regions): NULL means the GC (phase 5). */
-static inline code_string amc_region_concat_opt(AmcRegion* r, code_string a, code_string b) {
-    return r ? amc_region_concat(r, a, b) : code_string_concat(a, b);
-}
-
-static inline AmalgameList* amc_region_list_new_opt(AmcRegion* r) {
-    return r ? amc_region_list_new(r) : AmalgameList_new();
-}
-
-#ifdef AMALGAME_COLLECTIONS_H
 static inline AmalgameMap* amc_region_map_new_opt(AmcRegion* r) {
     return r ? amc_region_map_new(r) : AmalgameMap_new();
 }
@@ -659,12 +679,8 @@ static inline AmalgameMap* amc_region_map_new_opt(AmcRegion* r) {
 static inline AmalgameSet* amc_region_set_new_opt(AmcRegion* r) {
     return r ? amc_region_set_new(r) : AmalgameSet_new();
 }
-#endif /* AMALGAME_COLLECTIONS_H */
-
-#endif /* CODE_RUNTIME_H */
-
 #ifdef __cplusplus
 }
 #endif
+#endif /* AMALGAME_COLLECTIONS_H */
 
-#endif /* AMC_REGION_H */
