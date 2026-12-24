@@ -242,6 +242,9 @@ jobs:
             cc -O2 -w -Iruntime snapshot/amc_lib.c -lgc -lm -o snapshot/amc
             bash ./build_amc.sh
             ./amc --version
+            # TEMP diagnostics (#755)
+            ./amc -o /tmp/diag1 ./tests/samples/bundled_stdlib_field_type.am || true
+            ./amc lsp < ./tests/core_bundle/fixtures/lsp_pkg_seq.bin 2>&1 | tail -c 1500 || true
             bash ./tests/run_all_tests.sh
 
   # ── Windows: build via MSYS2 (gcc + libgc + libcurl available). The
