@@ -1,0 +1,114 @@
+# AMM phase 7a, 2026-12-24: reference server, gc = branch amc (as is), amm5 = @amm main.am with the phase 5 amc,
+# amm7 = @amm main.am with the branch amc (region variants). net-http feature/amm-proto (request region provider).
+# tools/amm-proto/bench.sh, wrk -t4 -c128, 15 s, runs alternated gc/amm5/amm7, nothing else running.
+## benchmark
+ 09:02:53 up 12 min,  1 user,  load average: 4.32, 1.78, 0.82
+RESULT label=read_gc_1 route=read regions=1 rps=30152.34 p50=3.96ms p99=7.45ms gc_n=79 gc_ms=154.6 cpu_ms=15000 wall_ms=15009 heap_kib=32956 inuse_kib=8909+30 rss_kb=41716 hwm_kb=41716   
+RESULT label=read_amm5_1 route=read regions=1 rps=29278.73 p50=4.20ms p99=6.54ms gc_n=80 gc_ms=162.6 cpu_ms=14980 wall_ms=15008 heap_kib=30144 inuse_kib=8932+29 rss_kb=37404 hwm_kb=41312   
+RESULT label=read_amm7_1 route=read regions=1 rps=27095.29 p50=4.29ms p99=8.32ms gc_n=74 gc_ms=156.7 cpu_ms=15080 wall_ms=15106 heap_kib=29624 inuse_kib=8932+29 rss_kb=38432 hwm_kb=41196   
+RESULT label=write_gc_1 route=write regions=1 rps=4511.32 p50=27.23ms p99=38.21ms gc_n=48 gc_ms=140.0 cpu_ms=4230 wall_ms=15019 heap_kib=36992 inuse_kib=9888+66 rss_kb=48400 hwm_kb=51372   
+RESULT label=write_amm5_1 route=write regions=1 rps=4723.21 p50=26.16ms p99=47.27ms gc_n=54 gc_ms=144.7 cpu_ms=4150 wall_ms=15017 heap_kib=34344 inuse_kib=9900+65 rss_kb=46040 hwm_kb=51656   
+RESULT label=write_amm7_1 route=write regions=1 rps=4835.28 p50=26.00ms p99=34.96ms gc_n=58 gc_ms=148.5 cpu_ms=4040 wall_ms=15013 heap_kib=33188 inuse_kib=9900+67 rss_kb=44768 hwm_kb=51492   
+RESULT label=read_gc_2 route=read regions=1 rps=32070.25 p50=3.84ms p99=6.35ms gc_n=79 gc_ms=154.2 cpu_ms=15090 wall_ms=15106 heap_kib=32956 inuse_kib=8926+27 rss_kb=41728 hwm_kb=41728   
+RESULT label=read_amm5_2 route=read regions=1 rps=29629.91 p50=4.17ms p99=6.54ms gc_n=73 gc_ms=144.9 cpu_ms=14990 wall_ms=15007 heap_kib=32956 inuse_kib=8923+30 rss_kb=41728 hwm_kb=41728   
+RESULT label=read_amm7_2 route=read regions=1 rps=29760.63 p50=4.14ms p99=6.56ms gc_n=82 gc_ms=168.1 cpu_ms=15080 wall_ms=15105 heap_kib=29788 inuse_kib=8743+20 rss_kb=38620 hwm_kb=41040   
+RESULT label=write_gc_2 route=write regions=1 rps=4836.30 p50=26.06ms p99=33.89ms gc_n=57 gc_ms=143.9 cpu_ms=4010 wall_ms=15015 heap_kib=33780 inuse_kib=9932+63 rss_kb=45348 hwm_kb=52308   
+RESULT label=write_amm5_2 route=write regions=1 rps=4856.62 p50=25.87ms p99=35.12ms gc_n=56 gc_ms=144.7 cpu_ms=4110 wall_ms=15021 heap_kib=34280 inuse_kib=9927+65 rss_kb=45908 hwm_kb=51400   
+RESULT label=write_amm7_2 route=write regions=1 rps=4808.90 p50=26.04ms p99=36.18ms gc_n=64 gc_ms=154.5 cpu_ms=4100 wall_ms=15024 heap_kib=32124 inuse_kib=9861+72 rss_kb=43128 hwm_kb=43216   
+RESULT label=read_gc_3 route=read regions=1 rps=31593.65 p50=3.87ms p99=6.24ms gc_n=94 gc_ms=178.6 cpu_ms=15090 wall_ms=15106 heap_kib=29284 inuse_kib=8911+27 rss_kb=38040 hwm_kb=41040   
+RESULT label=read_amm5_3 route=read regions=1 rps=29168.88 p50=4.21ms p99=6.72ms gc_n=81 gc_ms=159.1 cpu_ms=15090 wall_ms=15106 heap_kib=29564 inuse_kib=8727+17 rss_kb=38400 hwm_kb=41424   
+RESULT label=read_amm7_3 route=read regions=1 rps=28757.86 p50=4.25ms p99=6.98ms gc_n=79 gc_ms=154.9 cpu_ms=14990 wall_ms=15009 heap_kib=30332 inuse_kib=8929+31 rss_kb=39164 hwm_kb=41344   
+RESULT label=write_gc_3 route=write regions=1 rps=4649.06 p50=26.53ms p99=38.94ms gc_n=54 gc_ms=142.0 cpu_ms=4090 wall_ms=15018 heap_kib=34348 inuse_kib=9942+64 rss_kb=45960 hwm_kb=52380   
+RESULT label=write_amm5_3 route=write regions=1 rps=4686.85 p50=26.31ms p99=40.37ms gc_n=54 gc_ms=145.8 cpu_ms=4220 wall_ms=15019 heap_kib=34316 inuse_kib=9906+65 rss_kb=45956 hwm_kb=51728   
+RESULT label=write_amm7_3 route=write regions=1 rps=4818.54 p50=26.10ms p99=34.63ms gc_n=53 gc_ms=145.7 cpu_ms=4020 wall_ms=15015 heap_kib=35532 inuse_kib=9929+68 rss_kb=47264 hwm_kb=50760   
+ 09:08:59 up 18 min,  1 user,  load average: 4.33, 3.91, 2.16
+## region counters (ammd = amm7 + AMC_REGION_DEBUG), 1000 sequential requests
+start: acquired=0 released=0 allocs=0 bytes=0 blocks_hw=0 large=0
+read after 1000: acquired=1000 released=1000 allocs=5000 bytes=190144 blocks_hw=1 large=0
+read + list: acquired=1001 released=1001 allocs=5001 bytes=190169 blocks_hw=1 large=0
+start: acquired=0 released=0 allocs=0 bytes=0 blocks_hw=0 large=0
+write after 1000: acquired=1001 released=1001 allocs=1001 bytes=14021 blocks_hw=1 large=0
+write + list: acquired=1002 released=1002 allocs=19001 bytes=844321 blocks_hw=59 large=0
+## correctness
+/home/bmouget/ammphase7-bench/battery/gc_amm7b_gc.txt: 685 lines, statuses: 26
+/home/bmouget/ammphase7-bench/battery/amm7_amm7b_amm7.txt: 685 lines, statuses: 26
+/home/bmouget/ammphase7-bench/battery/ammd_amm7b_ammd.txt: 685 lines, statuses: 26
+battery amm7: DIFF
+< Content-Length: 471
+> Content-Length: 470
+< mosaic_http_request_duration_ms_sum 216
+> mosaic_http_request_duration_ms_sum 214
+battery ammd: DIFF
+< Content-Length: 471
+> Content-Length: 469
+< mosaic_http_request_duration_ms_sum 216
+> mosaic_http_request_duration_ms_sum 209
+== amm7_r1_c20_p1 alive=200 Requests/sec:  17108.57 CHECK good=343870 bad=0 reads=274783 writes=69087 
+== amm7_r1_c128_p4 alive=200 Requests/sec:  16576.24 CHECK good=333180 bad=0 reads=266137 writes=67043 
+== ammd_r1_c20_p1 alive=200 Requests/sec:  16644.75 CHECK good=334553 bad=0 reads=267319 writes=67234 
+== ammd_r1_c128_p4 alive=200 Requests/sec:  13168.38 CHECK good=263439 bad=0 reads=210329 writes=53110 
+## GC allocations per request (tools/amm-measure allocsurv, 1000 measured requests)
+gc_read: - GC allocations/request: 62.0   bytes/request: 2910   distinct sites (merged by function chain): 18
+amm7_read: - GC allocations/request: 57.0   bytes/request: 2712   distinct sites (merged by function chain): 18
+gc_write: - GC allocations/request: 132.0   bytes/request: 15494   distinct sites (merged by function chain): 33
+amm7_write: - GC allocations/request: 131.0   bytes/request: 15480   distinct sites (merged by function chain): 33
+## micro-benchmark tools/amm-proto/bench7a.am (300 000 requests, gcc -O2)
+gc run1 requests=300000 checksum=309777780 gc=17298 gc_bytes_per_req=10196 us=1601233 hwm_kb=2308
+amm5 run1 requests=300000 checksum=309777780 gc=10083 gc_bytes_per_req=5439 us=1300888 hwm_kb=2316
+amm7 run1 requests=300000 checksum=309777780 gc=5295 gc_bytes_per_req=2880 us=1148072 hwm_kb=2264
+gc run2 requests=300000 checksum=309777780 gc=17582 gc_bytes_per_req=10196 us=1517462 hwm_kb=2300
+amm5 run2 requests=300000 checksum=309777780 gc=10083 gc_bytes_per_req=5439 us=1298448 hwm_kb=2320
+amm7 run2 requests=300000 checksum=309777780 gc=5296 gc_bytes_per_req=2880 us=1150588 hwm_kb=2276
+gc run3 requests=300000 checksum=309777780 gc=17434 gc_bytes_per_req=10196 us=1604421 hwm_kb=2300
+amm5 run3 requests=300000 checksum=309777780 gc=10083 gc_bytes_per_req=5439 us=1326059 hwm_kb=2272
+amm7 run3 requests=300000 checksum=309777780 gc=5296 gc_bytes_per_req=2880 us=1148740 hwm_kb=2320
+## GC allocation sites, amm7_read (allocs/req | bytes/req | site)
+ 9.00 | 150 | Database_PostgreSQL_Query ← Store_BenchNote ← lam_8_fn 
+ 7.00 | 392 | Web_WebContext_new ← Web_WebApp_dispatch ← Web_WebApp_Handle 
+ 5.00 | 640 | Net_Http_HttpRequest_new ← Net_Http_HttpRequest_FromH1Conn ← Web_WebApp_serveConn 
+ 5.00 | 368 | Net_Http_HttpResponse_new ← lam_8_fn ← Web_WebApp_dispatch 
+ 5.00 | 45 | amalgame_h1_parse_request ← amalgame_h1_async_conn_fn ← _amasync_fiber_entry 
+ 4.00 | 8 | Net_Http_HttpResponse_Header ← Web_WebApp_applyResponseMiddlewares ← Web_WebApp_Handle 
+ 3.00 | 136 | Web_Router_Match ← Web_WebApp_dispatch ← Web_WebApp_Handle 
+ 3.00 | 16 | String_Substring ← Web_Route_SplitPath ← Web_Router_Match 
+ 3.00 | 6 | Formats_Json_Json_EscapeString ← Store_NoteJson ← lam_8_fn 
+ 2.00 | 528 | Store_BenchNote ← lam_8_fn ← Web_WebApp_dispatch 
+ 2.00 | 114 | Store_NoteJson ← lam_8_fn ← Web_WebApp_dispatch 
+ 2.00 | 80 | Web_Route_SplitPath ← Web_Router_Match ← Web_WebApp_dispatch 
+ 2.00 | 20 | AmalgameMap_set ← Net_Http_HttpResponse_Header ← Web_WebApp_applyResponseMiddlewares 
+ 1.00 | 96 | Web_WebApp_dispatch ← Web_WebApp_Handle ← Web_WebApp_serveConn 
+ 1.00 | 93 | amalgame_nh_header_block ← Net_Http_HttpResponse_WriteToH1Conn ← lam_6_fn 
+ 1.00 | 13 | AmalgameMap_set ← Net_Http_HttpResponse_Json ← Web_WebApp_dispatch 
+ 1.00 | 5 | AmalgameMap_set ← Net_Http_HttpRequest_FromH1Conn ← Web_WebApp_serveConn 
+ 1.00 | 3 | AmalgameMap_set ← Web_Router_Match ← Web_WebApp_dispatch 
+## GC allocation sites, amm7_write (allocs/req | bytes/req | site)
+ 14.00 | 3280 | Formats_Json_JsonValue_new ← Formats_Json_JsonParser_ParseValue ← Formats_Json_JsonParser_ParseTopLevel 
+ 14.00 | 3280 | Formats_Json_JsonValue_new ← Formats_Json_JsonParser_ParseString ← Formats_Json_JsonParser_ParseValue 
+ 12.00 | 217 | amalgame_h1_parse_request ← amalgame_h1_async_conn_fn ← _amasync_fiber_entry 
+ 7.00 | 1640 | Formats_Json_JsonValue_new ← Formats_Json_Json_Parse ← Api_Field 
+ 7.00 | 392 | Web_WebContext_new ← Web_WebApp_dispatch ← Web_WebApp_Handle 
+ 6.00 | 1088 | Formats_Json_JsonParser_ParseString ← Formats_Json_JsonParser_ParseValue ← Formats_Json_JsonParser_ParseTopLevel 
+ 5.00 | 640 | Net_Http_HttpRequest_new ← Net_Http_HttpRequest_FromH1Conn ← Web_WebApp_serveConn 
+ 5.00 | 543 | Web_SignedCookieSessionStore_SerializeData ← Web_SignedCookieSessionStore_SaveSession ← Web_WebApp_dispatch 
+ 5.00 | 368 | Net_Http_HttpResponse_new ← lam_4_fn ← Web_WebApp_dispatch 
+ 5.00 | 59 | Database_PostgreSQL_Query ← Store_CreateNote ← lam_4_fn 
+ 4.00 | 1056 | Formats_Json_JsonParser_ParseValue ← Formats_Json_JsonParser_ParseTopLevel ← Formats_Json_Json_Parse 
+ 4.00 | 264 | Web_Session_new ← Web_SignedCookieSessionStore_Decode ← Web_SignedCookieSessionStore_LoadSession 
+ 4.00 | 258 | Net_Http_HttpRequest_Cookie ← Web_SignedCookieSessionStore_LoadSession ← Web_Session_Resolve 
+ 4.00 | 40 | AmalgameMap_set ← Net_Http_HttpRequest_FromH1Conn ← Web_WebApp_serveConn 
+ 4.00 | 8 | Net_Http_HttpResponse_Header ← Web_WebApp_applyResponseMiddlewares ← Web_WebApp_Handle 
+ 3.00 | 614 | String_Split ← Net_Http_HttpRequest_Cookie ← Web_SignedCookieSessionStore_LoadSession 
+ 3.00 | 136 | Web_Router_Match ← Web_WebApp_dispatch ← Web_WebApp_Handle 
+ 2.00 | 528 | Store_CreateNote ← lam_4_fn ← Web_WebApp_dispatch 
+ 2.00 | 408 | AmalgameMap_new ← Web_SignedCookieSessionStore_DeserializeData ← Web_SignedCookieSessionStore_Decode 
+ 2.00 | 80 | Web_Route_SplitPath ← Web_Router_Match ← Web_WebApp_dispatch 
+ 2.00 | 71 | String_Substring ← Web_SignedCookieSessionStore_Decode ← Web_SignedCookieSessionStore_LoadSession 
+ 2.00 | 48 | Formats_Json_Json_Parse ← Api_Field ← lam_4_fn 
+ 2.00 | 47 | lam_4_fn ← Web_WebApp_dispatch ← Web_WebApp_Handle 
+ 2.00 | 20 | AmalgameMap_set ← Net_Http_HttpResponse_Header ← Web_WebApp_applyResponseMiddlewares 
+ 2.00 | 10 | String_Substring ← Web_SignedCookieSessionStore_DeserializeData ← Web_SignedCookieSessionStore_Decode 
+ 2.00 | 10 | String_Substring ← Web_Route_SplitPath ← Web_Router_Match 
+ 1.00 | 96 | Web_WebApp_dispatch ← Web_WebApp_Handle ← Web_WebApp_serveConn 
+ 1.00 | 93 | amalgame_nh_header_block ← Net_Http_HttpResponse_WriteToH1Conn ← lam_6_fn 
+ 1.00 | 80 | Formats_Json_JsonParser_new ← Formats_Json_Json_Parse ← Api_Field 
+ 1.00 | 65 | Crypto_Hmac_Sha256OfStrings ← Web_SignedCookieSessionStore_Decode ← Web_SignedCookieSessionStore_LoadSession 

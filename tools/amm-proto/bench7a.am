@@ -1,0 +1,119 @@
+@amm
+namespace Bench7a
+
+import Amalgame.Collections
+
+// AMM phase 7a micro-benchmark (docs/memory-management/amm-phase7a-validation.md):
+// a "request" whose allocations are all in methods of the program. The
+// handler builds 20 objects and their JSON through helper methods, then
+// reads the result (as a server would write it). Built three ways:
+//   gc:   this file without its `@amm` line;
+//   amm5: @amm with the amc of phase 5 (callees put their locals in the
+//         request region, their results go to the GC);
+//   amm7: @amm with region variants (results of callees stay in the
+//         request region when they do not outlive the handler).
+// The request region is opened and released around each request by a
+// fake provider (the thread's current region), as in tests/samples/amm_request.am.
+// usage: bench7a <requests>; prints requests, checksum, GC collections,
+// bytes allocated by the GC per request, wall time, max RSS.
+
+public class Item {
+    public Id: int
+    public Name: string
+    public Kind: string
+    public Item(int id, string name, string kind) {
+        this.Id = id
+        this.Name = name
+        this.Kind = kind
+    }
+}
+
+public class Program {
+    public static void OpenRequest() {
+        @c {
+            AmcRegion* r = amc_region_acquire();
+            amc_region_enter(r);
+            amc_region_request_fn = amc_region_request_current;
+        }
+    }
+
+    public static void CloseRequest() {
+        @c {
+            AmcRegion* r = amc_region_current_get();
+            amc_region_request_fn = 0;
+            amc_region_leave(r);
+            amc_region_release(r);
+        }
+    }
+
+    public static int GcCount() {
+        @c { return (i64) GC_get_gc_no(); }
+        return 0
+    }
+
+    public static int GcBytes() {
+        @c { return (i64) GC_get_total_bytes(); }
+        return 0
+    }
+
+    public static int NowUs() {
+        @c {
+            struct timespec ts;
+            clock_gettime(CLOCK_MONOTONIC, &ts);
+            return (i64) ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+        }
+        return 0
+    }
+
+    public static int MaxRssKb() {
+        @c {
+            FILE* f = fopen("/proc/self/status", "r");
+            char line[256];
+            long v = 0;
+            while (f && fgets(line, sizeof line, f)) {
+                if (strncmp(line, "VmHWM:", 6) == 0) { v = atol(line + 6); }
+            }
+            if (f) { fclose(f); }
+            return (i64) v;
+        }
+        return 0
+    }
+
+    public static Item MakeItem(int i) {
+        return new Item(i, "item-" + String_FromInt(i), "kind-" + String_FromInt(i % 7))
+    }
+
+    public static string ItemJson(Item it) {
+        return "{\"id\":" + String_FromInt(it.Id) + ",\"name\":\"" + it.Name + "\",\"kind\":\"" + it.Kind + "\"}"
+    }
+
+    // one request: 20 items, their JSON, then the response "written"
+    public static int Handle(int k) {
+        let parts = new List<string>()
+        for i in 0..20 {
+            parts.Add(Program.ItemJson(Program.MakeItem(k * 20 + i)))
+        }
+        var total = 0
+        for p in parts { total = total + String_Length(p) }
+        return total
+    }
+
+    public static int Main(List<string> args) {
+        var n = 200000
+        if (args.Count() > 0) { n = String_ToInt(args.Get(0)) }
+        let g0 = Program.GcCount()
+        let by0 = Program.GcBytes()
+        let t0 = Program.NowUs()
+        var sum = 0
+        for r in 0..n {
+            Program.OpenRequest()
+            sum = sum + Program.Handle(r)
+            Program.CloseRequest()
+        }
+        let t1 = Program.NowUs()
+        let g1 = Program.GcCount()
+        let by1 = Program.GcBytes()
+        Console.WriteLine("requests=" + String_FromInt(n) + " checksum=" + String_FromInt(sum) + " gc=" + String_FromInt(g1 - g0) + " gc_bytes_per_req=" + String_FromInt((by1 - by0) / n) + " us=" + String_FromInt(t1 - t0) + " hwm_kb=" + String_FromInt(Program.MaxRssKb()))
+        return 0
+    }
+}
