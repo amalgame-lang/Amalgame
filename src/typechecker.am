@@ -166,6 +166,7 @@ public class TypeChecker {
     private AmmDeferT:   List<string>
     private AmmDeferS:   List<int>
     private AmmLastPasses: int
+    private AmmScalarOk: bool
 
     public TypeChecker(FullResolver symbols, string filename) {
         this.ExprTypeMap   = new Map<string, string>()
@@ -222,6 +223,7 @@ public class TypeChecker {
         this.AmmDeferT     = new List<string>()
         this.AmmDeferS     = new List<int>()
         this.AmmLastPasses = 0
+        this.AmmScalarOk   = false
     }
 
     // ── Local scope stack (mirrors Resolver) ──────────
@@ -1743,7 +1745,14 @@ public class TypeChecker {
         // raw C (`@c { }`) can keep anything: not analyzable (phase 5)
         if (this.AmmHasInlineC(decl.Body)) { return true }
         if (depth > 3) { return true }
-        return this.AmmLeakWalk(decl.Body, p, depth, decl)
+        // the expression types of the program being checked are known: a
+        // scalar read through p is then not a use of p (phase 7a). Bodies of
+        // other files are judged without types.
+        let savedScalar: bool = this.AmmScalarOk
+        this.AmmScalarOk = this.AmmInProg(decl)
+        let leaks: bool = this.AmmLeakWalk(decl.Body, p, depth, decl)
+        this.AmmScalarOk = savedScalar
+        return leaks
     }
 
     // p itself, a field / element path rooted at p, or a reader call on p
@@ -1752,11 +1761,41 @@ public class TypeChecker {
         if (e == null) { return false }
         if (p == "this" && e.Kind == NodeKind.THIS_EXPR) { return true }
         if (e.Kind == NodeKind.IDENTIFIER) { return e.Name == p }
+        // a scalar read through p (p.Id, p.Items.Count()) cannot carry a
+        // pointer: not a use of p (phase 7a). A lambda that reads it still
+        // mentions p itself (AmmMentions visits the path's root).
+        if (this.AmmScalarOk && this.AmmIsScalarType(this.GetType(e))) { return false }
         if (e.Kind == NodeKind.MEMBER || e.Kind == NodeKind.INDEX_EXPR) { return this.AmmIsP(e.Left, p) }
         if (e.Kind == NodeKind.CALL && e.Left != null && e.Left.Kind == NodeKind.MEMBER
             && this.AmmNameIn(e.Left.Name, "Get,First,Last,Keys,Values,TryGet,Peek,Pop,Dequeue")) {
             return this.AmmIsP(e.Left.Left, p)
         }
+        return false
+    }
+
+    // decl is a method (or constructor) of the program being checked.
+    private bool AmmInProg(AstNode decl) {
+        if (this.AmmProg == null) { return false }
+        let prog: AstNode = this.AmmProg
+        let nd: int = prog.Children.Count()
+        for i in 0..nd {
+            let d: AstNode = prog.Children.Get(i)
+            if (d.Kind != NodeKind.CLASS_DECL) { continue }
+            let nm: int = d.Children.Count()
+            for j in 0..nm {
+                let m: AstNode = d.Children.Get(j)
+                if (m == decl) { return true }
+            }
+        }
+        return false
+    }
+
+    // e is p, `this` for p == "this", or a field / element path rooted at it.
+    private bool AmmRootIsP(AstNode e, string p) {
+        if (e == null) { return false }
+        if (e.Kind == NodeKind.IDENTIFIER) { return e.Name == p }
+        if (e.Kind == NodeKind.THIS_EXPR) { return p == "this" }
+        if (e.Kind == NodeKind.MEMBER || e.Kind == NodeKind.INDEX_EXPR) { return this.AmmRootIsP(e.Left, p) }
         return false
     }
 
@@ -1777,6 +1816,13 @@ public class TypeChecker {
         let k = n.Kind
         // a nested lambda that mentions p captures it: it may be kept.
         if (k == NodeKind.METHOD_DECL && this.AmmMentions(n, p)) { return true }
+        // a scalar read through p (p.Id, p.Tags[i].Len) keeps nothing of p:
+        // walk only what is not p's own path (phase 7a).
+        if (this.AmmScalarOk && (k == NodeKind.MEMBER || k == NodeKind.INDEX_EXPR) && this.AmmIsScalarType(this.GetType(n))) {
+            if (n.Left != null && !this.AmmRootIsP(n.Left, p) && this.AmmLeakWalk(n.Left, p, depth, decl)) { return true }
+            if (k == NodeKind.INDEX_EXPR && this.AmmLeakWalk(n.Right, p, depth, decl)) { return true }
+            return false
+        }
         // p.x read / p.M(...) receiver: not a leak of p by itself, except
         // a method call on p, whose `this` may leak.
         if (k == NodeKind.CALL && n.Left != null && n.Left.Kind == NodeKind.MEMBER && this.AmmIsP(n.Left.Left, p)) {

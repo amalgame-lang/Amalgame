@@ -55,6 +55,15 @@ public class SubMaker extends Maker {
     }
 }
 
+public class Pt {
+    public X: int
+    public Label: string
+    public Pt(int x, string l) {
+        this.X = x
+        this.Label = l
+    }
+}
+
 public class Problem {
     public Message: string
     public Problem(string m) { this.Message = m }
@@ -80,6 +89,8 @@ public class Sink {
     public Moved1: bool
     public Moved2: bool
     public BlocksGrew: int
+    public Moved3: bool
+    public W3: int
     public Sink() {
         this.Strs = new List<string>()
         this.Notes = new List<Note>()
@@ -95,6 +106,8 @@ public class Sink {
         this.Moved1 = false
         this.Moved2 = false
         this.BlocksGrew = 0
+        this.Moved3 = false
+        this.W3 = 0
     }
 }
 
@@ -230,6 +243,15 @@ public class Program {
         return m
     }
 
+    public static Pt MakePt(int x) {
+        return new Pt(x, "pt-" + String_FromInt(x))
+    }
+
+    // reads only scalars and strings of its argument: keeps nothing
+    public static int Weight(Pt p) {
+        return String_Length(String_FromInt(p.X)) + String_Length(p.Label)
+    }
+
     // ── the request ──
     public static string Run(Sink k) {
         // results used only here: in the region
@@ -246,6 +268,10 @@ public class Program {
         k.Count17 = l17.Count()
         let local5 = Program.Even(5)
         k.Len5 = String_Length(local5)
+        let m3 = Program.Mark()
+        let pt = Program.MakePt(18)
+        k.W3 = Program.Weight(pt)
+        k.Moved3 = Program.Mark() != m3
         // results that outlive the request: on the GC
         k.Strs.Add(Program.Fresh(3))
         let n4 = Program.MakeNote(4)
@@ -312,6 +338,7 @@ public class Program {
         Program.Check("nested callee results go to the region", k.Moved2 && k.Len2 == 4)
         Program.Check("list returned by a callee, used locally", k.Count17 == 3)
         Program.Check("mutual recursion, used locally", k.Len5 == 6)
+        Program.Check("region object passed to a callee that reads its scalars", k.Moved3 && k.W3 == 7)
         Program.Check("callee result stored into a parameter's collection", k.Strs.Get(0) == "v-3")
         let n4: Note = k.Notes.Get(0)
         Program.Check("callee result stored through a local", n4.Title == "note-4")
