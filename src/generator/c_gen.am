@@ -6017,6 +6017,33 @@ public class CGen {
                     }
                 }
             }
+            // Closure call on a call's result: `Maker.Adder(2)(5)`,
+            // `m.Times(3)(5)` (#756). The inner call returns an
+            // AmalgameClosure*, which C cannot call directly: go
+            // through AmalgameClosure_callN as for a closure local,
+            // with argument and result types taken from the method's
+            // declared `Closure<A1, ..., R>` return type.
+            if (expr.Left != null && expr.Left.Kind == NodeKind.CALL) {
+                let innerRaw: string = this.CallRetRaw(expr.Left)
+                let argcC: int = expr.Args.Count()
+                if (String_StartsWith(innerRaw, "Closure<") && String_EndsWith(innerRaw, ">") && argcC >= 1 && argcC <= 3) {
+                    let cinnerC = String_Substring(innerRaw, 8, String_Length(innerRaw) - 9)
+                    let cpartsC: List<string> = this.SplitTopLevelCommas(cinnerC)
+                    if (cpartsC.Count() == argcC + 1) {
+                        var retCC: string = this.TypeToC(String_Trim(cpartsC.Get(argcC)))
+                        if (String_Length(retCC) == 0 || retCC == "void") { retCC = "i64" }
+                        let innerC: string = this.EmitExprStr(expr.Left)
+                        var callCC: string = "AmalgameClosure_call" + String_FromInt(argcC) + "(" + innerC
+                        for ci in 0..argcC {
+                            let slotC: string = this.TypeToC(String_Trim(cpartsC.Get(ci)))
+                            callCC = callCC + ", " + this.BoxAsVoidFor(slotC, this.EmitExprStr(expr.Args.Get(ci)))
+                        }
+                        callCC = callCC + ")"
+                        if (this.IsCPointerType(retCC)) { return "((" + retCC + ")" + callCC + ")" }
+                        return this.UnboxScalar(retCC, callCC)
+                    }
+                }
+            }
             // Closure call: callee is a local of type AmalgameClosure*.
             // v2 supports arities 1, 2, 3 — args boxed via intptr_t at
             // the call site, result unboxed back to i64. Arities >3
@@ -7374,6 +7401,43 @@ public class CGen {
                 this.ListElemSet(scope + "__closure_arg" + String_FromInt(ai) + "__", name, this.TypeToC(araw))
             }
         }
+    }
+
+    // Declared (raw Amalgame) return type of a method call
+    // `Recv.M(...)`, `local.M(...)` or `this.M(...)`; "" when unknown.
+    // Same lookups as the `let x = recv.M()` tracking in
+    // EmitVarDeclStmt.
+    private string CallRetRaw(AstNode call) {
+        let callee = call.Left
+        if (callee == null) { return "" }
+        // Unqualified `M(...)` inside its own class.
+        if (callee.Kind == NodeKind.IDENTIFIER) {
+            if (String_Length(this.LocalTypeGet(callee.Name)) > 0) { return "" }
+            return this.MethodRetRawGet(this.CurrentClass, callee.Name)
+        }
+        if (callee.Kind != NodeKind.MEMBER || callee.Left == null) { return "" }
+        if (callee.Left.Kind == NodeKind.THIS_EXPR) {
+            return this.MethodRetRawGet(this.CurrentClass, callee.Name)
+        }
+        if (callee.Left.Kind != NodeKind.IDENTIFIER) { return "" }
+        let recvName = callee.Left.Name
+        let recvType = this.LocalTypeGet(recvName)
+        if (String_Length(recvType) > 0) {
+            let bareT = String_Replace(recvType, "*", "")
+            if (String_Length(bareT) > 0) { return this.MethodRetRawGet(bareT, callee.Name) }
+            return ""
+        }
+        var retRaw = this.MethodRetRawGet(recvName, callee.Name)
+        if (String_Length(retRaw) == 0 && String_Length(this.NsPrefix) > 0) {
+            retRaw = this.MethodRetRawGet(this.NsPrefix + "_" + recvName, callee.Name)
+        }
+        if (String_Length(retRaw) == 0) {
+            let extMangled = this.ExternalClassMangled(recvName)
+            if (String_Length(extMangled) > 0) {
+                retRaw = this.MethodRetRawGet(extMangled, callee.Name)
+            }
+        }
+        return retRaw
     }
 
     private string ClosureArgC(string scope, string name, int i) {
