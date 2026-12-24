@@ -119,6 +119,9 @@ public class TypeChecker {
     private AmmLeakCtor: bool
     private AmmPending:  List<AstNode>
     private AmmRt:       List<int>
+    // phase 5: loop nesting of the walk, and of each local's declaration
+    private AmmLoopDepth: int
+    private AmmDeclLoop: List<int>
     private AmmImplicit: bool
     // AMC_AMM_CHECK_REPORT=1 (set by main): run the check on every hosted
     // method as if it ran in a request region, print would-be diagnostics
@@ -179,6 +182,8 @@ public class TypeChecker {
         this.AmmLeakCtor   = false
         this.AmmPending    = new List<AstNode>()
         this.AmmRt         = new List<int>()
+        this.AmmLoopDepth  = 0
+        this.AmmDeclLoop   = new List<int>()
         this.AmmImplicit   = false
         this.AmmReport     = false
         this.AmmReportCount = 0
@@ -950,6 +955,8 @@ public class TypeChecker {
         this.AmmLoopLv   = new List<int>()
         this.AmmRt       = new List<int>()
         this.AmmLtReqOut = false
+        this.AmmLoopDepth = 0
+        this.AmmDeclLoop = new List<int>()
         if (this.AmmReq) {
             // phase 5 request unit: level 1 = the request region, which
             // outlives the call but may be released as soon as the caller
@@ -992,6 +999,7 @@ public class TypeChecker {
         this.AmmLo.Add(lo)
         this.AmmLam.Add(lam)
         this.AmmRt.Add(1)
+        this.AmmDeclLoop.Add(this.AmmLoopDepth)
     }
 
     private int AmmFind(string name) {
@@ -1012,6 +1020,7 @@ public class TypeChecker {
             this.AmmLo.RemoveAt(last)
             this.AmmLam.RemoveAt(last)
             this.AmmRt.RemoveAt(last)
+            this.AmmDeclLoop.RemoveAt(last)
         }
     }
 
@@ -1062,8 +1071,10 @@ public class TypeChecker {
 
     // Walk a loop body; open the .loop region around it when needed.
     private void AmmLoopBody(AstNode body, AstNode loop) {
+        this.AmmLoopDepth = this.AmmLoopDepth + 1
         if (!this.AmmBodyHasLoopLt(body)) {
             this.AmmBranch(body)
+            this.AmmLoopDepth = this.AmmLoopDepth - 1
             return
         }
         this.AmmLevel = this.AmmLevel + 1
@@ -1073,6 +1084,7 @@ public class TypeChecker {
         this.AmmLoopLv.RemoveAt(this.AmmLoopLv.Count() - 1)
         this.AmmRegNames.RemoveAt(this.AmmRegNames.Count() - 1)
         this.AmmLevel = this.AmmLevel - 1
+        this.AmmLoopDepth = this.AmmLoopDepth - 1
     }
 
     private string AmmDescribe(AstNode e) {
@@ -1416,6 +1428,15 @@ public class TypeChecker {
         let tk = target.Kind
         if (tk == NodeKind.IDENTIFIER) {
             let ix = this.AmmFind(target.Name)
+            // request unit: a string rebuilt at every iteration into a
+            // variable declared outside the loop (`out = out + x`) would
+            // keep every intermediate copy until the request ends (memory
+            // quadratic in the loop): built by the GC instead, which can
+            // reclaim the previous copies.
+            if (ix >= 0 && this.AmmReq && value != null && this.AmmLoopDepth > this.AmmDeclLoop.Get(ix)
+                && this.AmmIsStringBuild(value)) {
+                this.AmmTagStringBuild(value)
+            }
             if (ix < 0) {
                 this.AmmEscape("AMM003", value, hi, "'" + target.Name + "' (static or field: outlives the region)", at)
                 return
@@ -2069,6 +2090,24 @@ public class TypeChecker {
         let na: int = n.Args.Count()
         for j in 0..na { if (this.AmmSiteIn(n.Args.Get(j))) { return true } }
         return false
+    }
+
+    // A string built by this node: concatenation or interpolated literal.
+    private bool AmmIsStringBuild(AstNode n) {
+        if (n == null) { return false }
+        if (n.Kind == NodeKind.LITERAL_STRING) { return String_Contains(n.Str, "{") }
+        return n.Kind == NodeKind.BINARY && n.Str == "+" && !this.AmmIsScalarType(this.GetType(n))
+            && !this.IsNumeric(this.GetType(n.Left)) && !this.IsNumeric(this.GetType(n.Right))
+    }
+
+    // Route to the GC every string a concatenation chain builds.
+    private void AmmTagStringBuild(AstNode n) {
+        if (!this.AmmIsStringBuild(n)) { return }
+        this.AmmTag(n, 3)
+        if (n.Kind == NodeKind.BINARY) {
+            this.AmmTagStringBuild(n.Left)
+            this.AmmTagStringBuild(n.Right)
+        }
     }
 
     private void AmmTag(AstNode n, int tag) {

@@ -1165,9 +1165,9 @@ class Program {
         for ltn in ltNames { g_amm_lt.Add(new CoreCase("amm5: " + ltn, "[PASS] " + ltn)) }
         Program.RunGroup("./tests/samples/amm_lifetime.am", "amm_lifetime", g_amm_lt)
 
-        // ── amm_request (19 cases): AMM phase 5, request region units ──
+        // ── amm_request (20 cases): AMM phase 5, request region units ──
         let g_amm_rq: List<CoreCase> = new List<CoreCase>()
-        let rqNames = ["local values go to the request region", "stored into a parameter's collection", "returned string", "returned through a local", "returned through ?:", "returned list element", "returned object holding a lambda capture", "field of a parameter", "kept by an instance method", "receiver kept by its method", "thrown value", "loop variable over a local list", "map value", "closure call result", "interpolated string", "capture sent to Spawn", "result of a method returning its argument", "overridden method that stores", "string built in a loop then stored"]
+        let rqNames = ["local values go to the request region", "stored into a parameter's collection", "returned string", "returned through a local", "returned through ?:", "returned list element", "returned object holding a lambda capture", "field of a parameter", "kept by an instance method", "receiver kept by its method", "thrown value", "loop variable over a local list", "map value", "closure call result", "interpolated string", "capture sent to Spawn", "result of a method returning its argument", "overridden method that stores", "string built in a loop then stored", "string rebuilt in a loop stays off the region"]
         for rqn in rqNames { g_amm_rq.Add(new CoreCase("amm5: " + rqn, "[PASS] " + rqn)) }
         Program.RunGroup("./tests/samples/amm_request.am", "amm_request", g_amm_rq)
 

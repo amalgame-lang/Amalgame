@@ -93,6 +93,23 @@ public class Program {
         return 0
     }
 
+    // Standard blocks owned by the request region.
+    public static int Blocks() {
+        @c {
+            AmcRegion* r = amc_region_current_get();
+            return r ? (i64) r->nblocks : 0;
+        }
+        return 0
+    }
+
+    // A string rebuilt at every iteration into a variable declared before
+    // the loop is built by the GC: the region would keep every copy.
+    public static int Grow(int n) {
+        var s = ""
+        for i in 0..n { s = s + "0123456789" }
+        return String_Length(s)
+    }
+
     // ── units that keep a value beyond their call: all on the GC ──
     public static void C1(List<string> sink) {
         let s = "c1-" + String_FromInt(1)
@@ -233,6 +250,9 @@ public class Program {
         let m1 = Program.Mark()
         let loopLen = Program.LocalLoop(4)
         let m2 = Program.Mark()
+        let b0 = Program.Blocks()
+        let grown = Program.Grow(300)
+        let b1 = Program.Blocks()
         Program.C1(sink)
         c2 = Program.C2()
         let n3: Note = Program.C3()
@@ -288,6 +308,7 @@ public class Program {
         let i17: Note = notes.Get(0)
         Program.Check("overridden method that stores", i17.Title == "c17-17")
         Program.Check("string built in a loop then stored", sink.Get(2) == "c18-0-1-2")
+        Program.Check("string rebuilt in a loop stays off the region", grown == 3000 && b1 - b0 <= 1)
         Console.WriteLine("done")
     }
 }
