@@ -371,4 +371,22 @@ static inline AMM_PROTO_UNUSED void amm_proto_persist_end_(void* s) {
     amm_proto_current_set((AmmProtoRegion*) s);
 }
 
+/* AMM phase 7b prototype: the request-lifetime contract (amm-phase7b.md).
+ * The framework (amalgame-web feature/amm-proto) suspends the request
+ * region around the code that may keep a value beyond the request and
+ * around the route handler; outside those spans its allocations go to the
+ * request region. AMM_FW_IN evaluates, in the request region, a call the
+ * application makes on a request-scoped object (hand-edited app C: what
+ * the compiler would do for HttpResponse.New().Json(j)). */
+#define AMM_FW_SUSPEND()      amm_proto_persist_begin_()
+#define AMM_FW_RESUME(s)      amm_proto_persist_end_(s)
+#ifndef AMM_PROTO_QUARANTINE
+#define AMM_FW_IN(e) ({ \
+    AmmProtoRegion* amm_fw_s_ = amm_proto_current(); \
+    amm_proto_current_set((AmmProtoRegion*) amc_region_request()); \
+    __typeof__(e) amm_fw_v_ = (e); \
+    amm_proto_current_set(amm_fw_s_); \
+    amm_fw_v_; })
+#endif
+
 #endif /* AMM_PROTO_H */

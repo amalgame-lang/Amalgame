@@ -1,0 +1,138 @@
+# AMM phase 7b raw results (2026-12-24), reference server, one worker, wrk -t4 -c128, 5 s warm-up + 15 s
+# gc = app as is; amm = @amm (branch amc); ammc = @amm + request-lifetime contract prototype (amm-phase7b.md)
+
+## series s1
+ 11:10:33 up 2 min,  1 user,  load average: 3.84, 1.70, 0.64
+RESULT label=read_gc_1 route=read rps=32225.74 p50=3.82ms p99=6.17ms gc_n=94 gc_ms=170.7 cpu_ms=14990 wall_ms=15009 heap_kib=30144 inuse_kib=8906+30 rss_kb=38916 hwm_kb=41316   
+RESULT label=read_amm_1 route=read rps=32547.18 p50=3.78ms p99=5.89ms gc_n=87 gc_ms=156.5 cpu_ms=15090 wall_ms=15107 heap_kib=32956 inuse_kib=8881+28 rss_kb=41704 hwm_kb=41704   
+RESULT label=read_gc_2 route=read rps=29656.08 p50=4.01ms p99=8.18ms gc_n=88 gc_ms=168.8 cpu_ms=15070 wall_ms=15105 heap_kib=29788 inuse_kib=8716+18 rss_kb=38548 hwm_kb=41360   
+RESULT label=read_amm_2 route=read rps=26665.96 p50=4.35ms p99=10.27ms gc_n=74 gc_ms=153.2 cpu_ms=14840 wall_ms=15015 heap_kib=29192 inuse_kib=8935+30 rss_kb=37956 hwm_kb=41392   
+RESULT label=read_gc_3 route=read rps=26231.45 p50=4.55ms p99=7.75ms gc_n=77 gc_ms=162.6 cpu_ms=14860 wall_ms=15011 heap_kib=29400 inuse_kib=8916+28 rss_kb=38140 hwm_kb=41356   
+RESULT label=read_amm_3 route=read rps=26472.92 p50=4.51ms p99=7.78ms gc_n=65 gc_ms=141.6 cpu_ms=14830 wall_ms=15014 heap_kib=32956 inuse_kib=8949+30 rss_kb=41736 hwm_kb=41736   
+RESULT label=read_gc_4 route=read rps=25977.04 p50=4.59ms p99=8.17ms gc_n=77 gc_ms=171.6 cpu_ms=14830 wall_ms=15013 heap_kib=32892 inuse_kib=8899+30 rss_kb=41660 hwm_kb=41660   
+RESULT label=read_amm_4 route=read rps=27632.40 p50=4.27ms p99=9.24ms gc_n=66 gc_ms=144.7 cpu_ms=14960 wall_ms=15009 heap_kib=32892 inuse_kib=8940+30 rss_kb=41708 hwm_kb=41708   
+RESULT label=read_gc_5 route=read rps=29658.39 p50=4.19ms p99=6.54ms gc_n=87 gc_ms=172.1 cpu_ms=15090 wall_ms=15105 heap_kib=29632 inuse_kib=8903+28 rss_kb=38384 hwm_kb=41400   
+RESULT label=read_amm_5 route=read rps=29656.21 p50=4.18ms p99=6.48ms gc_n=82 gc_ms=164.0 cpu_ms=15090 wall_ms=15106 heap_kib=29248 inuse_kib=8737+26 rss_kb=38024 hwm_kb=41476   
+RESULT label=read_gc_6 route=read rps=27703.87 p50=4.30ms p99=8.24ms gc_n=82 gc_ms=165.3 cpu_ms=14990 wall_ms=15009 heap_kib=32956 inuse_kib=8926+33 rss_kb=41712 hwm_kb=41712   
+RESULT label=read_amm_6 route=read rps=26960.32 p50=4.34ms p99=9.75ms gc_n=73 gc_ms=152.2 cpu_ms=14980 wall_ms=15010 heap_kib=29404 inuse_kib=8933+28 rss_kb=38192 hwm_kb=41380   
+ 11:14:38 up 6 min,  1 user,  load average: 5.83, 4.05, 1.87
+### aggregate
+read_gc        n=6 rps=   28575 (25977-32226) cpu/req= 35.0us p99med= 8.17ms gc_n=  84.2 gc/1000req=0.196 gc_ms= 168.5 rss=37.2-40.7MB
+read_amm       n=6 rps=   28322 (26473-32547) cpu/req= 35.3us p99med= 9.24ms gc_n=  74.5 gc/1000req=0.175 gc_ms= 152.0 rss=37.1-40.8MB
+
+## series s2
+ 11:29:35 up 8 min,  1 user,  load average: 3.51, 1.55, 0.61
+RESULT label=read_gc_1 route=read rps=24572.79 p50=4.64ms p99=12.12ms gc_n=73 gc_ms=158.2 cpu_ms=14790 wall_ms=15016 heap_kib=29788 inuse_kib=8922+49 rss_kb=38572 hwm_kb=41344   
+RESULT label=read_amm_1 route=read rps=22716.59 p50=5.01ms p99=12.26ms gc_n=58 gc_ms=138.2 cpu_ms=14870 wall_ms=15013 heap_kib=32956 inuse_kib=8932+31 rss_kb=41732 hwm_kb=41732   
+RESULT label=read_ammc_1 route=read rps=26530.66 p50=4.50ms p99=8.89ms gc_n=18 gc_ms=44.0 cpu_ms=14800 wall_ms=15014 heap_kib=36244 inuse_kib=10812+8 rss_kb=45644 hwm_kb=49932   requests=530848
+RESULT label=write_gc_1 route=write rps=4554.56 p50=27.55ms p99=37.04ms gc_n=56 gc_ms=159.2 cpu_ms=4560 wall_ms=15023 heap_kib=32704 inuse_kib=9974+64 rss_kb=44220 hwm_kb=52012   
+RESULT label=write_amm_1 route=write rps=3955.45 p50=31.58ms p99=43.21ms gc_n=52 gc_ms=179.6 cpu_ms=4780 wall_ms=15028 heap_kib=31980 inuse_kib=9932+72 rss_kb=43116 hwm_kb=51404   
+RESULT label=write_ammc_1 route=write rps=4191.96 p50=30.10ms p99=40.49ms gc_n=40 gc_ms=145.0 cpu_ms=4470 wall_ms=15018 heap_kib=38160 inuse_kib=11858+44 rss_kb=49928 hwm_kb=52192   requests=83731
+RESULT label=read_gc_2 route=read rps=29480.97 p50=4.20ms p99=6.67ms gc_n=87 gc_ms=175.4 cpu_ms=15080 wall_ms=15106 heap_kib=32956 inuse_kib=8907+31 rss_kb=37328 hwm_kb=41544   
+RESULT label=read_amm_2 route=read rps=24812.04 p50=4.79ms p99=11.19ms gc_n=64 gc_ms=142.2 cpu_ms=14980 wall_ms=15009 heap_kib=32892 inuse_kib=8919+26 rss_kb=41660 hwm_kb=41660   
+RESULT label=read_ammc_2 route=read rps=26482.08 p50=4.49ms p99=9.07ms gc_n=19 gc_ms=45.1 cpu_ms=15070 wall_ms=15107 heap_kib=40828 inuse_kib=9210+8 rss_kb=50172 hwm_kb=50172   requests=534149
+RESULT label=write_gc_2 route=write rps=3126.91 p50=40.16ms p99=60.96ms gc_n=37 gc_ms=162.4 cpu_ms=6270 wall_ms=15029 heap_kib=33696 inuse_kib=9969+64 rss_kb=45316 hwm_kb=51732   
+RESULT label=write_amm_2 route=write rps=3476.55 p50=36.97ms p99=54.01ms gc_n=46 gc_ms=164.1 cpu_ms=5870 wall_ms=15026 heap_kib=32124 inuse_kib=9907+71 rss_kb=43152 hwm_kb=43152   
+RESULT label=write_ammc_2 route=write rps=3935.29 p50=31.67ms p99=49.83ms gc_n=38 gc_ms=140.2 cpu_ms=4620 wall_ms=15026 heap_kib=38112 inuse_kib=11849+16 rss_kb=50092 hwm_kb=51124   requests=82441
+RESULT label=read_gc_3 route=read rps=18131.36 p50=6.84ms p99=14.73ms gc_n=54 gc_ms=163.7 cpu_ms=15090 wall_ms=15108 heap_kib=28984 inuse_kib=8717+19 rss_kb=37740 hwm_kb=41456   
+RESULT label=read_amm_3 route=read rps=28540.88 p50=4.23ms p99=7.53ms gc_n=79 gc_ms=159.6 cpu_ms=15090 wall_ms=15107 heap_kib=28732 inuse_kib=8719+22 rss_kb=37504 hwm_kb=41088   
+RESULT label=read_ammc_3 route=read rps=25631.30 p50=4.64ms p99=8.33ms gc_n=17 gc_ms=40.5 cpu_ms=14780 wall_ms=15011 heap_kib=41148 inuse_kib=10802+8 rss_kb=50484 hwm_kb=50484   requests=524125
+RESULT label=write_gc_3 route=write rps=4245.39 p50=29.35ms p99=42.01ms gc_n=46 gc_ms=142.0 cpu_ms=4530 wall_ms=15022 heap_kib=36152 inuse_kib=9897+73 rss_kb=47932 hwm_kb=51324   
+RESULT label=write_amm_3 route=write rps=3673.36 p50=34.29ms p99=45.01ms gc_n=45 gc_ms=173.6 cpu_ms=5380 wall_ms=15028 heap_kib=32636 inuse_kib=9938+74 rss_kb=44164 hwm_kb=51416   
+RESULT label=write_ammc_3 route=write rps=4323.67 p50=28.84ms p99=38.33ms gc_n=40 gc_ms=131.4 cpu_ms=4960 wall_ms=15024 heap_kib=38716 inuse_kib=11840+16 rss_kb=50736 hwm_kb=51488   requests=84900
+RESULT label=read_gc_4 route=read rps=25875.78 p50=4.61ms p99=8.43ms gc_n=76 gc_ms=166.5 cpu_ms=14850 wall_ms=15018 heap_kib=32892 inuse_kib=8902+27 rss_kb=41640 hwm_kb=41640   
+RESULT label=read_amm_4 route=read rps=25266.71 p50=4.68ms p99=8.78ms gc_n=69 gc_ms=156.4 cpu_ms=14850 wall_ms=15015 heap_kib=30228 inuse_kib=8945+31 rss_kb=38960 hwm_kb=41272   
+RESULT label=read_ammc_4 route=read rps=26774.83 p50=4.35ms p99=9.36ms gc_n=18 gc_ms=44.1 cpu_ms=14980 wall_ms=15013 heap_kib=37576 inuse_kib=10787+8 rss_kb=46984 hwm_kb=50004   requests=535833
+RESULT label=write_gc_4 route=write rps=2998.55 p50=41.80ms p99=64.91ms gc_n=38 gc_ms=167.5 cpu_ms=6300 wall_ms=15031 heap_kib=32380 inuse_kib=9884+63 rss_kb=43896 hwm_kb=51940   
+RESULT label=write_amm_4 route=write rps=3304.20 p50=37.67ms p99=46.75ms gc_n=44 gc_ms=168.7 cpu_ms=6040 wall_ms=15037 heap_kib=31804 inuse_kib=9895+71 rss_kb=43268 hwm_kb=43268   
+RESULT label=write_ammc_4 route=write rps=2026.59 p50=56.79ms p99=124.40ms gc_n=19 gc_ms=164.6 cpu_ms=7910 wall_ms=15120 heap_kib=38048 inuse_kib=11822+16 rss_kb=50056 hwm_kb=51504   requests=42589
+RESULT label=read_gc_5 route=read rps=10969.20 p50=10.90ms p99=19.12ms gc_n=32 gc_ms=131.0 cpu_ms=14930 wall_ms=15031 heap_kib=29120 inuse_kib=8920+31 rss_kb=37872 hwm_kb=41160   
+RESULT label=read_amm_5 route=read rps=12019.91 p50=10.09ms p99=16.75ms gc_n=33 gc_ms=131.0 cpu_ms=14910 wall_ms=15027 heap_kib=28996 inuse_kib=8923+29 rss_kb=37816 hwm_kb=41312   
+RESULT label=read_ammc_5 route=read rps=11129.66 p50=10.96ms p99=19.26ms gc_n=8 gc_ms=35.7 cpu_ms=14040 wall_ms=15037 heap_kib=40764 inuse_kib=10813+8 rss_kb=50172 hwm_kb=50172   requests=226749
+RESULT label=write_gc_5 route=write rps=2921.07 p50=42.72ms p99=59.78ms gc_n=32 gc_ms=154.8 cpu_ms=6140 wall_ms=15043 heap_kib=35608 inuse_kib=9929+68 rss_kb=47396 hwm_kb=52132   
+RESULT label=write_amm_5 route=write rps=3814.59 p50=32.07ms p99=44.37ms gc_n=46 gc_ms=170.6 cpu_ms=5120 wall_ms=15026 heap_kib=33692 inuse_kib=9949+67 rss_kb=45300 hwm_kb=51508   
+RESULT label=write_ammc_5 route=write rps=3412.96 p50=35.95ms p99=54.13ms gc_n=32 gc_ms=141.5 cpu_ms=4950 wall_ms=15031 heap_kib=37864 inuse_kib=11843+16 rss_kb=49980 hwm_kb=51868   requests=70547
+ 11:39:46 up 18 min,  1 user,  load average: 4.84, 4.44, 2.66
+### aggregate
+read_gc        n=5 rps=   21806 (10969-29481) cpu/req= 51.6us p99med=12.12ms gc_n=  64.4 gc/1000req=0.197 gc_ms= 159.0 rss=36.5-40.7MB
+read_amm       n=5 rps=   22671 (12020-28541) cpu/req= 48.1us p99med=11.19ms gc_n=  60.6 gc/1000req=0.178 gc_ms= 145.5 rss=36.6-40.8MB
+read_ammc      n=5 rps=   23310 (11130-26775) cpu/req= 46.9us p99med= 9.07ms gc_n=  16.0 gc/1000req=0.046 gc_ms=  41.9 rss=44.6-49.3MB
+write_gc       n=5 rps=    3569 (2921-4555) cpu/req=110.1us p99med=59.78ms gc_n=  41.8 gc/1000req=0.781 gc_ms= 157.2 rss=42.9-46.8MB
+write_amm      n=5 rps=    3645 (3304-3955) cpu/req=100.2us p99med=45.01ms gc_n=  46.6 gc/1000req=0.852 gc_ms= 171.3 rss=42.1-44.2MB
+write_ammc     n=5 rps=    3578 (2027-4324) cpu/req=116.0us p99med=49.83ms gc_n=  33.8 gc/1000req=0.630 gc_ms= 144.5 rss=48.8-49.5MB
+
+## series s3
+ 12:00:25 up 0 min,  1 user,  load average: 0.00, 0.00, 0.00
+RESULT label=read_gc_1 route=read rps=27389.57 p50=4.10ms p99=10.92ms gc_n=80 gc_ms=162.0 cpu_ms=15000 wall_ms=15009 heap_kib=28828 inuse_kib=8930+28 rss_kb=37612 hwm_kb=41508   
+RESULT label=read_amm_1 route=read rps=32054.62 p50=3.81ms p99=7.16ms gc_n=87 gc_ms=156.2 cpu_ms=15000 wall_ms=15007 heap_kib=28700 inuse_kib=8930+29 rss_kb=37416 hwm_kb=41356   
+RESULT label=read_ammc_1 route=read rps=33971.48 p50=3.65ms p99=5.70ms gc_n=23 gc_ms=47.5 cpu_ms=15080 wall_ms=15107 heap_kib=35608 inuse_kib=10799+8 rss_kb=45012 hwm_kb=50088   requests=688596
+RESULT label=read_gc_2 route=read rps=33023.85 p50=3.77ms p99=5.74ms gc_n=97 gc_ms=170.7 cpu_ms=15090 wall_ms=15105 heap_kib=29212 inuse_kib=8922+32 rss_kb=37952 hwm_kb=41284   
+RESULT label=read_amm_2 route=read rps=30111.79 p50=4.11ms p99=6.29ms gc_n=82 gc_ms=153.0 cpu_ms=15090 wall_ms=15107 heap_kib=29072 inuse_kib=8931+35 rss_kb=37832 hwm_kb=41328   
+RESULT label=read_ammc_2 route=read rps=29611.25 p50=4.01ms p99=8.50ms gc_n=18 gc_ms=37.5 cpu_ms=14990 wall_ms=15107 heap_kib=38340 inuse_kib=10783+8 rss_kb=47772 hwm_kb=49720   requests=608293
+RESULT label=read_gc_3 route=read rps=30300.06 p50=4.09ms p99=6.30ms gc_n=90 gc_ms=166.7 cpu_ms=15090 wall_ms=15107 heap_kib=29744 inuse_kib=8710+20 rss_kb=38524 hwm_kb=41324   
+RESULT label=read_amm_3 route=read rps=30318.47 p50=4.08ms p99=6.24ms gc_n=84 gc_ms=154.8 cpu_ms=15080 wall_ms=15106 heap_kib=32956 inuse_kib=8793+26 rss_kb=41776 hwm_kb=41776   
+RESULT label=read_ammc_3 route=read rps=31310.94 p50=3.98ms p99=6.03ms gc_n=19 gc_ms=38.5 cpu_ms=15100 wall_ms=15105 heap_kib=41052 inuse_kib=10813+8 rss_kb=50484 hwm_kb=50484   requests=637568
+RESULT label=read_gc_4 route=read rps=29939.55 p50=4.12ms p99=6.34ms gc_n=89 gc_ms=165.0 cpu_ms=15090 wall_ms=15106 heap_kib=29632 inuse_kib=8770+28 rss_kb=38408 hwm_kb=41176   
+RESULT label=read_amm_4 route=read rps=30285.57 p50=4.08ms p99=6.50ms gc_n=84 gc_ms=156.9 cpu_ms=15090 wall_ms=15106 heap_kib=28732 inuse_kib=8796+24 rss_kb=37556 hwm_kb=41532   
+RESULT label=read_ammc_4 route=read rps=31035.88 p50=4.02ms p99=6.05ms gc_n=20 gc_ms=44.7 cpu_ms=15090 wall_ms=15106 heap_kib=36552 inuse_kib=10815+8 rss_kb=46012 hwm_kb=50116   requests=628673
+RESULT label=read_gc_5 route=read rps=30195.93 p50=4.10ms p99=6.20ms gc_n=89 gc_ms=165.9 cpu_ms=14990 wall_ms=15007 heap_kib=29640 inuse_kib=8925+28 rss_kb=38424 hwm_kb=41376   
+RESULT label=read_amm_5 route=read rps=30199.34 p50=4.11ms p99=6.28ms gc_n=83 gc_ms=154.6 cpu_ms=15090 wall_ms=15106 heap_kib=29272 inuse_kib=8816+23 rss_kb=38108 hwm_kb=41616   
+RESULT label=read_ammc_5 route=read rps=30918.25 p50=4.03ms p99=6.09ms gc_n=20 gc_ms=42.1 cpu_ms=15070 wall_ms=15105 heap_kib=37584 inuse_kib=10809+8 rss_kb=46984 hwm_kb=50068   requests=628872
+ 12:05:31 up 5 min,  1 user,  load average: 6.07, 3.98, 1.75
+### aggregate
+read_gc        n=5 rps=   30170 (27390-33024) cpu/req= 33.2us p99med= 6.30ms gc_n=  89.0 gc/1000req=0.197 gc_ms= 166.1 rss=36.7-37.6MB
+read_amm       n=5 rps=   30594 (30112-32055) cpu/req= 32.7us p99med= 6.29ms gc_n=  84.0 gc/1000req=0.183 gc_ms= 155.1 rss=36.5-40.8MB
+read_ammc      n=5 rps=   31370 (29611-33971) cpu/req= 31.9us p99med= 6.05ms gc_n=  20.0 gc/1000req=0.043 gc_ms=  42.1 rss=44.0-49.3MB
+
+## RSS, 10 min, gc / amm / ammc at once (wrk -t2 -c20, 10 ms delay, 80/20 mixed)
+== gc
+RESULT label=gc regions=1 gcenv=default p99=4.57ms requests=1079450 rps=179.53  rss_min_kb=18176 rss_max_kb=18176 rss_idle_kb=18176 collections=1131 heap_kib=8188 inuse=1478+25KiB
+0 9772 10 18176 60 18176 300 18176 600 18176 idle+30 18176 
+1131
+== amm
+RESULT label=amm regions=1 gcenv=default p99=4.53ms requests=1079536 rps=179.54  rss_min_kb=17560 rss_max_kb=17560 rss_idle_kb=17560 collections=1184 heap_kib=7676 inuse=1511+27KiB
+0 9732 10 17560 60 17560 300 17560 600 17560 idle+30 17560 
+1184
+== ammc
+RESULT label=ammc regions=1 gcenv=default p99=4.61ms requests=1079840 rps=179.59  rss_min_kb=17724 rss_max_kb=17728 rss_idle_kb=17728 collections=749 heap_kib=7708 inuse=1636+16KiB
+0 9836 10 17724 60 17728 300 17728 600 17728 idle+30 17728 
+749
+[amm] requests=1079867 region_allocs=0 region_bytes=0 finalizers_skipped=0 frees_skipped=0 reallocs_moved=0 gc_allocs=0
+[amm] gc: collections=749 heap=7708 KiB
+[amm] regions: acquired=1079867 released=1079867 blocks_from_gc=962 high_water=20 trimmed=954 large=0
+### rss samples gc
+t_s rss_kb 0 9772 10 18176 20 18176 30 18176 40 18176 50 18176 60 18176 70 18176 80 18176 90 18176 100 18176 110 18176 120 18176 130 18176 140 18176 150 18176 160 18176 170 18176 180 18176 190 18176 200 18176 210 18176 220 18176 230 18176 240 18176 250 18176 260 18176 270 18176 280 18176 290 18176 300 18176 310 18176 320 18176 330 18176 340 18176 350 18176 360 18176 370 18176 380 18176 390 18176 400 18176 410 18176 420 18176 430 18176 440 18176 450 18176 460 18176 470 18176 480 18176 490 18176 500 18176 510 18176 520 18176 530 18176 540 18176 550 18176 560 18176 570 18176 580 18176 590 18176 600 18176 idle+30 18176 
+### rss samples amm
+t_s rss_kb 0 9732 10 17560 20 17560 30 17560 40 17560 50 17560 60 17560 70 17560 80 17560 90 17560 100 17560 110 17560 120 17560 130 17560 140 17560 150 17560 160 17560 170 17560 180 17560 190 17560 200 17560 210 17560 220 17560 230 17560 240 17560 250 17560 260 17560 270 17560 280 17560 290 17560 300 17560 310 17560 320 17560 330 17560 340 17560 350 17560 360 17560 370 17560 380 17560 390 17560 400 17560 410 17560 420 17560 430 17560 440 17560 450 17560 460 17560 470 17560 480 17560 490 17560 500 17560 510 17560 520 17560 530 17560 540 17560 550 17560 560 17560 570 17560 580 17560 590 17560 600 17560 idle+30 17560 
+### rss samples ammc
+t_s rss_kb 0 9836 10 17724 20 17724 30 17728 40 17728 50 17728 60 17728 70 17728 80 17728 90 17728 100 17728 110 17728 120 17728 130 17728 140 17728 150 17728 160 17728 170 17728 180 17728 190 17728 200 17728 210 17728 220 17728 230 17728 240 17728 250 17728 260 17728 270 17728 280 17728 290 17728 300 17728 310 17728 320 17728 330 17728 340 17728 350 17728 360 17728 370 17728 380 17728 390 17728 400 17728 410 17728 420 17728 430 17728 440 17728 450 17728 460 17728 470 17728 480 17728 490 17728 500 17728 510 17728 520 17728 530 17728 540 17728 550 17728 560 17728 570 17728 580 17728 590 17728 600 17728 idle+30 17728 
+
+## allocsurv: GC allocations per request
+gc read: - GC allocations/request: 62.0   bytes/request: 2910   distinct sites (merged by function chain): 18
+gc write: - GC allocations/request: 132.0   bytes/request: 15494   distinct sites (merged by function chain): 33
+amm read: - GC allocations/request: 57.0   bytes/request: 2712   distinct sites (merged by function chain): 18
+amm write: - GC allocations/request: 131.0   bytes/request: 15480   distinct sites (merged by function chain): 33
+ammc read: - GC allocations/request: 16.0   bytes/request: 812   distinct sites (merged by function chain): 5
+ammc write: - GC allocations/request: 81.0   bytes/request: 13416   distinct sites (merged by function chain): 23
+
+## ammcd counters (AMC_REGION_DEBUG + AMM_PROTO_COUNT), 1000 sequential curl requests minus 0 (each curl: 2 request-loop regions)
+read n=0:    requests=2 region_allocs=30 region_bytes=1251 gc_allocs=124
+read n=1000: requests=2002 region_allocs=46022 region_bytes=1876027 gc_allocs=19125
+write n=0:   requests=6 region_allocs=134 region_bytes=5403 gc_allocs=527
+write n=1000: requests=2006 region_allocs=56126 region_bytes=2112981 gc_allocs=84504
+(region_allocs counts only the redirected GC_MALLOC calls of framework code; the explicit region allocations of @amm code are not in it)
+
+## correctness
+battery gc vs amm / ammc / ammcd: identical except /metrics duration sum (and its Content-Length 470/471)
+== ammc_r1_c20_p1 alive=200 Requests/sec:  14815.37 CHECK good=296552 bad=0 reads=236992 writes=59560
+== ammc_r1_c128_p4 alive=200 Requests/sec:  15249.03 CHECK good=305032 bad=0 reads=243513 writes=61519
+== ammcd_r1_c20_p1 alive=200 Requests/sec:  15827.23 CHECK good=318119 bad=0 reads=254138 writes=63981
+== ammcd_r1_c128_p4 alive=200 Requests/sec:  15157.69 CHECK good=303210 bad=0 reads=242079 writes=61131
+
+## step 1 micro-benchmark (micro1.c, gcc -O2, 3 x 3M iterations)
+per iteration: gc 5 allocs 65-72 ns | region acquire+5 allocs+release 15-17 ns | acquire+release, no alloc 4.7-5.8 ns | provider call only 1.0-1.2 ns
+
+## step 1 perf (cpu-clock, user only, read route, 15 s): region mechanism symbols in the @amm build
+amm_1: amc_region_release 0.24% amalgame_h1_amm_provider 0.09% amc_region_block_get_ 0.09% amc_region_alloc_slow_ 0.07%
+amm_2: amc_region_release 0.23% amc_region_alloc_slow_ 0.11% amc_region_block_get_ 0.11% amalgame_h1_amm_provider 0.07%
+(gc_1 / gc_2: none). rps gc_1 28775 amm_1 28718 gc_2 28853 amm_2 26225; libgc share 20.5 / 20.0 / 20.8 / 18.8 %

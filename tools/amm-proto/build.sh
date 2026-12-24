@@ -64,11 +64,28 @@ tr -d '\r' < $NETHTTP_H > $NH/runtime/Amalgame_Net_Http.h
 tr -d '\r' < $PG_H > $PG/runtime/Amalgame_Database_PostgreSQL.h
 echo "net-http hooks: $(grep -c AMM_REQUEST_BEGIN $NH/runtime/Amalgame_Net_Http.h || true)"
 echo "postgresql persist: $(grep -c AMM_PERSIST_BEGIN $PG/runtime/Amalgame_Database_PostgreSQL.h || true)"
+# Phase 7b (request-lifetime contract): MOSAIC_DIR replaces the Mosaic sources
+# (amalgame-web feature/amm-proto: the request region is suspended around
+# the code that may keep a value beyond the request).
+if [ -n "${MOSAIC_DIR:-}" ]; then
+    WEB=$(ls -d $D/pkgs/github.com/amalgame-lang/amalgame-web/v*/)
+    for f in $MOSAIC_DIR/*.am $MOSAIC_DIR/runtime/*.h; do
+        tr -d '\r' < $f > $WEB/${f#$MOSAIC_DIR/}
+    done
+    echo "mosaic suspend points: $(grep -c AMM_FW_SUSPEND $WEB/web_app.am || true)"
+fi
 cp -r $APP_SRC/{amalgame.toml,amalgame.lock,src} $D/app/
 cd $D/app
 export AMALGAME_PACKAGES_DIR=$D/pkgs
 export LIBRARY_PATH=~/local/usr/lib/x86_64-linux-gnu LD_LIBRARY_PATH=~/local/usr/lib/x86_64-linux-gnu
 $D/amc/amc build src/main.am -o ./refapp > build.log 2>&1 || { tail -40 build.log; exit 1; }
+# Phase 7b: APP_PATCH edits the generated C by hand (what the compiler would
+# generate under the contract), then the last compile + link is replayed.
+if [ -n "${APP_PATCH:-}" ]; then
+    bash $APP_PATCH refapp.c
+    LAST=$(tail -1 $D/gcc.log)
+    $D/bin/gcc $LAST > relink.log 2>&1 || { tail -20 relink.log; exit 1; }
+fi
 grep -iE "error|warning: (incompat|implicit|redefined)" build.log | head -20 || true
 ls -la refapp
 echo "gcc calls: $(wc -l < $D/gcc.log)"
