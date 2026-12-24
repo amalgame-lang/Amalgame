@@ -224,7 +224,10 @@ jobs:
           release: "14.3"
           usesh: true
           prepare: |
-            pkg install -y bash boehm-gc
+            pkg install -y bash boehm-gc gcc14
+            # amc and build_amc.sh call `gcc` by name (issue to follow);
+            # FreeBSD only ships clang as `cc`.
+            ln -sf /usr/local/bin/gcc14 /usr/local/bin/gcc
           run: |
             set -e
             # clang on FreeBSD does not search /usr/local by default,
