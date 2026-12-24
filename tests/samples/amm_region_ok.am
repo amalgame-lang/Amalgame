@@ -4,7 +4,7 @@ import Amalgame.Collections
 
 // AMM phase 3 (docs/memory-management/amm-escape.md): programs the hosted
 // escape check accepts. Inside `region { }` values stay in the region,
-// leave it through persist(...) / .copy(), or only level-0 data leaves.
+// leave it through persist(...), or only level-0 data leaves.
 
 public class Row {
     public Name: string

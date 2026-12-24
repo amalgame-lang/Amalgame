@@ -110,9 +110,21 @@ extern "C" {
 #if defined(AMC_REGION_TLS)
   /* set by the build */
 #elif defined(_WIN32)
-  #define AMC_REGION_TLS __thread
+  /* PE/COFF has no weak TLS definition: `selectany` (COMDAT, which needs
+   * an initializer: AMC_REGION_TLS_INIT) merges the copies of every
+   * translation unit into one, as `weak` does on ELF and Mach-O. Without
+   * it, two units that include this header (an @amm program and an @amm
+   * package, or a package header that includes it) fail to link with a
+   * duplicate `amc_region_tls`. */
+  #define AMC_REGION_TLS __attribute__((selectany)) __thread
+  #ifndef AMC_REGION_TLS_INIT
+    #define AMC_REGION_TLS_INIT = { 0 }
+  #endif
 #else
   #define AMC_REGION_TLS __attribute__((weak)) __thread
+#endif
+#ifndef AMC_REGION_TLS_INIT
+  #define AMC_REGION_TLS_INIT
 #endif
 
 #if defined(__GNUC__)
@@ -178,7 +190,7 @@ typedef struct AmcRegionThread {
     AmcRegionStats  stats;
 } AmcRegionThread;
 
-AMC_REGION_TLS AmcRegionThread amc_region_tls;
+AMC_REGION_TLS AmcRegionThread amc_region_tls AMC_REGION_TLS_INIT;
 
 /* ─── Internals ───────────────────────────────────── */
 

@@ -245,9 +245,16 @@ static void test_two_translation_units(void) {
 /* ─── GC cohabitation ───────────────────────────────── */
 #ifndef AMC_TEST_NO_GC
 #define NOBJ 64
+#define COHAB_ATTEMPTS 3
 /* Disappearing links live in malloc'd memory, which Boehm does not scan,
- * so they never keep their objects alive. */
+ * so they never keep their objects alive. A link holds a flag (1), never
+ * the object's address: the GC only clears it when the object dies, and
+ * counting the survivors then never loads an object pointer into a
+ * register or a stack slot that the next (conservative) collection
+ * would see. `hidden` keeps the addresses complemented (not pointers for
+ * the GC) for the direct check of the released block. */
 static void** links;
+static uintptr_t* hidden;
 
 static __attribute__((noinline)) void fill_region(AmcRegion* r) {
     void** slots = (void**) amc_region_alloc(r, sizeof(void*) * NOBJ);
@@ -255,14 +262,21 @@ static __attribute__((noinline)) void fill_region(AmcRegion* r) {
         void* o = GC_MALLOC(48);
         memset(o, 0x11, 48);
         slots[i] = o;                                /* only reference: the region */
-        links[i] = o;
+        links[i] = (void*) 1;
+        hidden[i] = ~(uintptr_t) o;
         GC_general_register_disappearing_link(&links[i], o);
     }
 }
 
+/* Zero the stack below the caller, where dead frames (the fill, the
+ * collector's own marking) may have left object addresses that the next
+ * conservative scan would see in a live frame's unused slots. The asm
+ * barrier keeps the compiler from dropping the memset of a buffer that is
+ * never read (dead store). */
 static __attribute__((noinline)) void wipe_stack(void) {
-    volatile char buf[16384];
-    memset((char*) buf, 0, sizeof buf);
+    char buf[16384];
+    memset(buf, 0, sizeof buf);
+    __asm__ __volatile__("" : : "r"(buf) : "memory");
 }
 
 static int count_alive(void) {
@@ -271,16 +285,31 @@ static int count_alive(void) {
     return n;
 }
 
+/* Words of the calling thread's pooled (released) blocks that still hold
+ * the address of one of the objects. Deterministic: this is what the
+ * zeroing on release must guarantee. */
+static size_t pooled_words_pointing_to_objects(void) {
+    size_t hits = 0;
+    for (AmcRegionBlock* b = amc_region_tls.free_blocks; b; b = b->next) {
+        const uintptr_t* w = (const uintptr_t*) AMC_REGION_BLOCK_DATA(b);
+        for (size_t k = 0; k < b->size / sizeof(uintptr_t); k++)
+            for (int i = 0; i < NOBJ; i++)
+                if (w[k] == ~hidden[i]) hits++;
+    }
+    return hits;
+}
+
 /* The region lives on its own thread. After the release the thread stays
  * alive, parked, with the released block still in its pool (allocated,
  * uncollectable, scanned): only the zeroing on release lets the objects
  * die. Running the fill on another thread also keeps stale copies of the
  * object pointers (registers, dead stack slots, scanned conservatively)
- * out of the main thread, so the result is deterministic. */
+ * out of the main thread. */
 static pthread_mutex_t gc_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t gc_cv = PTHREAD_COND_INITIALIZER;
 static int gc_stage = 0;      /* 1: released, waiting; 2: main is done */
 static size_t gc_pooled = 0;
+static size_t gc_block_hits = 0;
 
 static void* gc_thread(void* arg) {
     int* alive_before = (int*) arg;
@@ -294,6 +323,8 @@ static void* gc_thread(void* arg) {
     AmcRegionStats s;
     amc_region_stats_get(&s);
     gc_pooled = s.blocks_free;
+    gc_block_hits = pooled_words_pointing_to_objects();
+    wipe_stack();   /* no stale word of this thread's frames while it is parked */
     pthread_mutex_lock(&gc_mu);
     gc_stage = 1;
     pthread_cond_broadcast(&gc_cv);
@@ -302,18 +333,17 @@ static void* gc_thread(void* arg) {
     return NULL;
 }
 
-static void test_gc_cohabitation(void) {
-    links = (void**) calloc(NOBJ, sizeof(void*));
-    int alive_before = -1;
+/* One run: returns the number of objects still alive after the release. */
+static int cohab_attempt(int* alive_before) {
+    gc_stage = 0;
+    *alive_before = -1;
     pthread_t th;
-    pthread_create(&th, NULL, gc_thread, &alive_before);
+    pthread_create(&th, NULL, gc_thread, alive_before);
     pthread_mutex_lock(&gc_mu);
     while (gc_stage != 1) pthread_cond_wait(&gc_cv, &gc_mu);
     pthread_mutex_unlock(&gc_mu);
-    CHECK(alive_before == NOBJ);                     /* kept alive by the region */
-    CHECK(gc_pooled >= 1);                           /* the block is still allocated */
     int alive_after = NOBJ;
-    for (int k = 0; k < 3 && alive_after > 0; k++) {
+    for (int k = 0; k < 5 && alive_after > 0; k++) {
         wipe_stack();
         GC_gcollect();
         alive_after = count_alive();
@@ -323,10 +353,33 @@ static void test_gc_cohabitation(void) {
     pthread_cond_broadcast(&gc_cv);
     pthread_mutex_unlock(&gc_mu);
     pthread_join(th, NULL);
-    printf("  gc: %d/%d objects alive while referenced only from a region, %d after release\n",
-           alive_before, NOBJ, alive_after);
-    CHECK(alive_after == 0);
     for (int i = 0; i < NOBJ; i++) if (links[i]) GC_unregister_disappearing_link(&links[i]);
+    return alive_after;
+}
+
+/* Two checks. (1) Deterministic: the released block, still allocated and
+ * scanned, holds no object address. (2) End to end: the GC then frees the
+ * objects. A conservative collector can keep an object alive through an
+ * unrelated stale word (a register, a slot of some live frame), rarely
+ * (about 1 run in 150 in the debug build). So (2) runs the whole scenario
+ * again with fresh objects, at most COHAB_ATTEMPTS times; it passes when
+ * one run frees every object. A runtime that did not clear the block on
+ * release keeps all NOBJ objects alive in every run, so it still fails. */
+static void test_gc_cohabitation(void) {
+    links = (void**) calloc(NOBJ, sizeof(void*));
+    hidden = (uintptr_t*) calloc(NOBJ, sizeof(uintptr_t));
+    int alive_before = -1, alive_after = NOBJ, attempt = 0;
+    while (attempt < COHAB_ATTEMPTS && alive_after > 0) {
+        attempt++;
+        alive_after = cohab_attempt(&alive_before);
+        CHECK(alive_before == NOBJ);                 /* kept alive by the region */
+        CHECK(gc_pooled >= 1);                       /* the block is still allocated */
+        CHECK(gc_block_hits == 0);                   /* and holds no object address */
+    }
+    printf("  gc: %d/%d objects alive while referenced only from a region, %d after release (run %d)\n",
+           alive_before, NOBJ, alive_after, attempt);
+    CHECK(alive_after == 0);
+    free(hidden);
     free(links);
 }
 #endif
