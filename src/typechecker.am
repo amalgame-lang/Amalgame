@@ -1281,7 +1281,15 @@ public class TypeChecker {
         //   - `Closure<A, R>` / `Closure<A1, A2, R>` / ... → the last
         //     comma-separated parameter is R; extract it so the call
         //     result typechecks against the user's annotated target.
-        if (calleeType == "Closure" || calleeType == "AmalgameClosure*") {
+        //
+        // #747: only for a closure *value*. A method whose declared
+        // return type is `Closure<A, R>` (`Maker.Adder(1)`, `m.Label()`,
+        // or an unqualified `Adder(1)` from its own class) already
+        // yields that return type through GetMemberType / the symbol
+        // table; unwrapping it again typed the call as R.
+        if (this.CalleeIsMethod(callee)) {
+            // calleeType is the method's return type: keep it.
+        } else if (calleeType == "Closure" || calleeType == "AmalgameClosure*") {
             calleeType = "?"
         } else if (String_StartsWith(calleeType, "Closure<") && String_EndsWith(calleeType, ">")) {
             let inner = String_Substring(calleeType, 8, String_Length(calleeType) - 9)
@@ -1306,6 +1314,25 @@ public class TypeChecker {
             }
         }
         this.SetType(expr, calleeType)
+    }
+
+    // #747: true when a call's callee names a declared method (as
+    // opposed to a local / field holding a closure value).
+    private bool CalleeIsMethod(AstNode callee) {
+        if (callee == null) { return false }
+        if (callee.Kind == NodeKind.MEMBER && callee.Left != null) {
+            var recvClass: string = this.GetType(callee.Left)
+            if (String_EndsWith(recvClass, "?") || String_EndsWith(recvClass, "*")) { recvClass = String_Substring(recvClass, 0, String_Length(recvClass) - 1) }
+            if ((String_Length(recvClass) == 0 || recvClass == "?") && callee.Left.Kind == NodeKind.IDENTIFIER) { recvClass = callee.Left.Name }
+            if (String_Length(recvClass) == 0 || recvClass == "?") { return false }
+            return this.Symbols.FindMethodInPrograms(recvClass, callee.Name) != null
+        }
+        if (callee.Kind == NodeKind.IDENTIFIER) {
+            if (String_Length(this.LookupLocal(callee.Name)) > 0) { return false }
+            if (String_Length(this.CurrentClass) == 0) { return false }
+            return this.Symbols.FindMethodInPrograms(this.CurrentClass, callee.Name) != null
+        }
+        return false
     }
 
     private void CheckNewExpr(AstNode expr) {
