@@ -91,6 +91,13 @@ public class AstNode {
     // interpolation); on an @lifetime VAR_DECL 4 = its initializer may
     // allocate in the region of its level.
     public Amm:    int
+    // AMM phase 7a: Amm2 = the same expression tags for the region
+    // variant `<fn>__amm(AmcRegion*, ...)` of the method (a second check
+    // of the same body, results may stay in the caller's region); 6 on a
+    // CALL (either field) = call the callee's region variant. AmmV on a
+    // METHOD_DECL: 1 = has a region variant.
+    public Amm2:   int
+    public AmmV:   int
 
     // Child nodes (nullable)
     public Left:   AstNode?
@@ -117,6 +124,8 @@ public class AstNode {
         this.Flag2    = false
         this.Flag3    = false
         this.Amm      = 0
+        this.Amm2     = 0
+        this.AmmV     = 0
         this.Left     = null
         this.Right    = null
         this.Cond     = null

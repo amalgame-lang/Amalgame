@@ -147,6 +147,12 @@ public class CGen {
     private AmmReqReg: string
     private AmmLoopRegs: List<string>
     private AmmLoopPending: string
+    // AMM phase 7a: AmmVarEmit = emitting the region variant
+    // `<fn>__amm(AmcRegion* _amm_q, ...)` of a method (its expression tags
+    // are AstNode.Amm2). AmmVariants = C names of the functions that have
+    // one (a call tagged 6 by the check calls it with the unit's region).
+    private AmmVarEmit: bool
+    private AmmVariants: List<string>
 
     // v0.8.99: active try frames (see EmitTry / EmitTryUnwind) and the
     // frame count at the start of each enclosing loop.
@@ -337,6 +343,8 @@ public class CGen {
         this.AmmReqReg         = ""
         this.AmmLoopRegs       = new List<string>()
         this.AmmLoopPending    = ""
+        this.AmmVarEmit        = false
+        this.AmmVariants       = new List<string>()
         this.PkgClasses        = new List<string>()
         this.PkgFuncs          = new List<string>()
         this.PkgFuncCTypes     = new List<string>()
@@ -605,6 +613,10 @@ public class CGen {
                         if (!isPublic) { prefix = "static " }
                         this.Out.EmitLine(prefix + this.MethodSig(m, cname) + ";")
                         this.RegisterParamIfaces(cname + "_" + m.Name, m)
+                        if (this.AmmFile && m.AmmV == 1) {
+                            this.Out.EmitLine(prefix + this.AmmVariantSig(m, cname) + ";")
+                            this.AmmVariants.Add(cname + "_" + m.Name)
+                        }
                     }
                     // async methods are forward-declared (impl+fiber+
                     // wrapper) by EmitAsyncForwards in EmitClassForwards.
@@ -2828,6 +2840,57 @@ public class CGen {
         this.AmmLoopRegs = prevLoops
     }
 
+    // ── AMM phase 7a: region variants ──
+
+    private int AmmTagOf(AstNode n) {
+        if (this.AmmVarEmit) { return n.Amm2 }
+        return n.Amm
+    }
+
+    private bool AmmHasVariant(string cname) {
+        let n: int = this.AmmVariants.Count()
+        for i in 0..n {
+            if (this.AmmVariants.Get(i) == cname) { return true }
+        }
+        return false
+    }
+
+    // `R <Cls>_<M>__amm(AmcRegion* _amm_q[, self][, params])`.
+    private string AmmVariantSig(AstNode method, string className) {
+        let sig: string = this.MethodSig(method, className)
+        let head: string = className + "_" + method.Name + "("
+        let at: int = String_IndexOf(sig, head)
+        let pre: string = String_Substring(sig, 0, at)
+        let restStart: int = at + String_Length(head)
+        let rest: string = String_Substring(sig, restStart, String_Length(sig) - restStart)
+        if (rest == ")") { return pre + className + "_" + method.Name + "__amm(AmcRegion* _amm_q)" }
+        return pre + className + "_" + method.Name + "__amm(AmcRegion* _amm_q, " + rest
+    }
+
+    // Body of a region variant: every allocation the check left in the
+    // unit (Amm2) goes to the caller's region `_amm_q` (NULL = GC).
+    private void AmmEmitVariantBody(AstNode body) {
+        // its own #line directives (the normal body was just emitted)
+        this.LastLineEmitted = -1
+        let prevRegions: List<string> = this.AmmRegions
+        let prevNo: int = this.AmmNoRegion
+        let prevCall: string = this.AmmCallReg
+        let prevReq: string = this.AmmReqReg
+        let prevLoops: List<string> = this.AmmLoopRegs
+        this.AmmCallReg = ""
+        this.AmmReqReg = ""
+        this.AmmLoopRegs = new List<string>()
+        this.AmmRegions = new List<string>()
+        this.AmmRegions.Add("_amm_q")
+        this.AmmNoRegion = 0
+        this.EmitBlock(body)
+        this.AmmRegions = prevRegions
+        this.AmmNoRegion = prevNo
+        this.AmmCallReg = prevCall
+        this.AmmReqReg = prevReq
+        this.AmmLoopRegs = prevLoops
+    }
+
     public void EmitNetHeader() {
         this.Out.EmitLine("#include \"Amalgame_Net.h\"")
     }
@@ -4197,6 +4260,11 @@ public class CGen {
                     this.EmitAsyncMethod(m2, name)
                 } else if (m2.Name != cls.Name) {
                     this.EmitMethod(m2, name)
+                    if (this.AmmFile && m2.AmmV == 1 && this.AmmHasVariant(name + "_" + m2.Name)) {
+                        this.AmmVarEmit = true
+                        this.EmitMethod(m2, name)
+                        this.AmmVarEmit = false
+                    }
                 }
             }
         }
@@ -4595,10 +4663,14 @@ public class CGen {
     }
 
     private void EmitMethod(AstNode method, string className) {
-        let sig      = this.MethodSig(method, className)
+        var sig      = this.MethodSig(method, className)
         let isPublic = method.Flag
         var prefix   = ""
         if (!isPublic) { prefix = "static " }
+        if (this.AmmVarEmit) {
+            sig = this.AmmVariantSig(method, className)
+            if (!isPublic) { prefix = "static __attribute__((unused)) " }
+        }
         // Decorators (comma-separated in Str2) → C attributes / inlining hints.
         let decos = method.Str2
         if (String_Length(decos) > 0) {
@@ -4649,7 +4721,11 @@ public class CGen {
         this.TryAssigned = new List<string>()
         this.CollectTryAssigned(method.Body, false, this.TryAssigned)
         if (method.Body != null) {
-            this.AmmEmitFunctionBody(method, method.Body)
+            if (this.AmmVarEmit) {
+                this.AmmEmitVariantBody(method.Body)
+            } else {
+                this.AmmEmitFunctionBody(method, method.Body)
+            }
         }
         this.TryAssigned = new List<string>()
         this.LocalTypeClear()
@@ -5745,7 +5821,7 @@ public class CGen {
         // AMM phase 5: a value the escape check routed to the GC (tag 2:
         // everything it allocates; tag 3 on an interpolated string: the
         // string it builds).
-        if (expr != null && (expr.Amm == 2 || (expr.Amm == 3 && expr.Kind == NodeKind.LITERAL_STRING))) {
+        if (expr != null && (this.AmmTagOf(expr) == 2 || (this.AmmTagOf(expr) == 3 && expr.Kind == NodeKind.LITERAL_STRING))) {
             this.AmmNoRegion = this.AmmNoRegion + 1
             let gs: string = this.EmitExprStrCore(expr)
             this.AmmNoRegion = this.AmmNoRegion - 1
@@ -6028,7 +6104,7 @@ public class CGen {
                     // AMM phase 5: tag 3 = this concatenation's result goes
                     // to the GC (its operands keep their own allocation).
                     var catOpen: string = this.AmmConcatOpen()
-                    if (expr.Amm == 3) { catOpen = "code_string_concat(" }
+                    if (this.AmmTagOf(expr) == 3) { catOpen = "code_string_concat(" }
                     return catOpen + lcast + ", " + rcast + ")"
                 }
             }
@@ -6348,6 +6424,19 @@ public class CGen {
                 }
             }
             callStr = callStr + ")"
+            // AMM phase 7a: a call the check tagged 6 goes to the callee's
+            // region variant, with the region of the unit being emitted.
+            if (this.AmmFile && this.AmmTagOf(expr) == 6) {
+                let vr: string = this.AmmTarget()
+                if (String_Length(vr) > 0 && this.AmmHasVariant(callee)) {
+                    let restC: string = String_Substring(callStr, String_Length(callee) + 1, String_Length(callStr) - String_Length(callee) - 1)
+                    if (restC == ")") {
+                        callStr = callee + "__amm(" + vr + ")"
+                    } else {
+                        callStr = callee + "__amm(" + vr + ", " + restC
+                    }
+                }
+            }
             // Null-safe call `obj?.method(...)`: wrap as `(obj ? call : NULL)`
             // — receiver is evaluated twice, so callers should keep it side-effect-free.
             if (expr.Left != null && expr.Left.Kind == NodeKind.MEMBER && expr.Left.Flag) {

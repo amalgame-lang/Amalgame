@@ -1,0 +1,355 @@
+@amm
+namespace AmmVariant
+
+import Amalgame.Collections
+
+// AMM phase 7a (docs/memory-management/amm-phase7a-validation.md): a
+// method of an @amm file whose result is fresh and which keeps nothing
+// gets a region variant `<fn>__amm(AmcRegion* r, ...)`; a unit calls it
+// with its own region when the result does not outlive the unit, and the
+// normal (GC) function otherwise.
+//
+// Run() is a request unit called inside a fake request (OpenRequest: a
+// provider that returns the thread's current region). It calls methods
+// that try every way a value made by a callee can outlive the request,
+// and two that should allocate in the region. The region is then
+// released (0xDD under -DAMC_REGION_DEBUG, poisoned under ASan) and Main
+// reads every value that escaped. A value left in the region reads as
+// garbage ([FAIL]) or is reported by ASan (tools/amm-check/asan.sh).
+
+public class Note {
+    public Title: string
+    public Note(string t) { this.Title = t }
+}
+
+public class Box {
+    public Item: Note?
+    public Box() { this.Item = null }
+}
+
+// Push keeps a value in a field of the receiver.
+public class Acc {
+    public Items: List<string>
+    public Acc() { this.Items = new List<string>() }
+    public string Push(string s) {
+        let t = s + "!"
+        this.Items.Add(t)
+        return t
+    }
+}
+
+// Make is overridden: calls through a Maker never use a variant.
+public class Maker {
+    public Tag: string
+    public Maker() { this.Tag = "m" }
+    public Note Make(List<Note> keep) { return new Note("base-" + this.Tag) }
+}
+
+// SubMaker.Make keeps a fresh note in its parameter and returns another.
+public class SubMaker extends Maker {
+    public SubMaker() { this.Tag = "s" }
+    public Note Make(List<Note> keep) {
+        let n = new Note("a6-kept-" + this.Tag)
+        keep.Add(n)
+        return new Note("a6-ret-" + this.Tag)
+    }
+}
+
+public class Problem {
+    public Message: string
+    public Problem(string m) { this.Message = m }
+}
+
+public class Worker {
+    public static void Spawn(List<Closure<int, string>> q, Closure<int, string> f) { q.Add(f) }
+}
+
+// Everything Run hands back, created by Main (on the GC).
+public class Sink {
+    public Strs: List<string>
+    public Notes: List<Note>
+    public Q: List<Closure<int, string>>
+    public Box: Box
+    public Box2: Box
+    public Acc: Acc
+    public Len1: int
+    public Len2: int
+    public Len5: int
+    public Count17: int
+    public BuildLen: int
+    public Moved1: bool
+    public Moved2: bool
+    public BlocksGrew: int
+    public Sink() {
+        this.Strs = new List<string>()
+        this.Notes = new List<Note>()
+        this.Q = new List<Closure<int, string>>()
+        this.Box = new Box()
+        this.Box2 = new Box()
+        this.Acc = new Acc()
+        this.Len1 = 0
+        this.Len2 = 0
+        this.Len5 = 0
+        this.Count17 = 0
+        this.BuildLen = 0
+        this.Moved1 = false
+        this.Moved2 = false
+        this.BlocksGrew = 0
+    }
+}
+
+public class Program {
+    // ── fake request region and a "static" store (@c: stays on the GC) ──
+    public static void OpenRequest() {
+        @c {
+            AmcRegion* r = amc_region_acquire();
+            amc_region_enter(r);
+            amc_region_request_fn = amc_region_request_current;
+        }
+    }
+
+    public static void CloseRequest() {
+        @c {
+            AmcRegion* r = amc_region_current_get();
+            amc_region_request_fn = 0;
+            amc_region_leave(r);
+            amc_region_release(r);
+        }
+    }
+
+    public static int Mark() {
+        @c {
+            AmcRegion* r = amc_region_current_get();
+            return r ? (i64) (intptr_t) r->cur + (i64) r->nblocks : 0;
+        }
+        return 0
+    }
+
+    public static int Blocks() {
+        @c {
+            AmcRegion* r = amc_region_current_get();
+            return r ? (i64) r->nblocks : 0;
+        }
+        return 0
+    }
+
+    // A process-wide slot table (C static data, a GC root): op 0 stores
+    // v and returns it, op 1 returns slot i. Not analyzable (@c): any
+    // value passed in is kept.
+    public static string Slot(int op, int i, string v) {
+        @c {
+            static code_string amm7_slots[16];
+            if (op == 0) { amm7_slots[i & 15] = v; return v; }
+            return amm7_slots[i & 15];
+        }
+        return ""
+    }
+
+    // ── callees ──
+    public static string Fresh(int k) {
+        return "v-" + String_FromInt(k)
+    }
+
+    public static string Outer(int k) {
+        return Program.Fresh(k) + "!"
+    }
+
+    public static Note MakeNote(int k) {
+        return new Note("note-" + String_FromInt(k))
+    }
+
+    // keeps a fresh note in a field of its argument
+    public static string Fill(Box b, int k) {
+        b.Item = new Note("a2-" + String_FromInt(k))
+        return "filled"
+    }
+
+    public static Note Ident(Note n) { return n }
+
+    // keeps its result in the static slot table
+    public static string Cached(int k) {
+        let v = "a4-" + String_FromInt(k)
+        Program.Slot(0, 1, v)
+        return v
+    }
+
+    // returns a value of the static slot table
+    public static string FromCache(int i) {
+        return Program.Slot(1, i, "")
+    }
+
+    // mutual recursion
+    public static string Even(int n) {
+        if (n == 0) { return "e" }
+        return Program.Odd(n - 1) + "e"
+    }
+
+    public static string Odd(int n) {
+        if (n == 0) { return "o" }
+        return Program.Even(n - 1) + "o"
+    }
+
+    public static void Keep(List<string> l, string s) { l.Add(s) }
+
+    // builds and stores a lambda: never a variant
+    public static string Stash(List<Closure<int, string>> q, int k) {
+        let n = new Note("a7c-" + String_FromInt(k))
+        Worker.Spawn(q, i => n.Title)
+        return n.Title
+    }
+
+    public static string Boom(int k) {
+        throw new Problem("a8-" + String_FromInt(k))
+        return ""
+    }
+
+    public static string Boom2(int k) {
+        let m = "a8b-" + String_FromInt(k)
+        throw new Problem(m)
+        return m
+    }
+
+    public static string MessageOf(Problem p) { return p.Message }
+
+    // a string rebuilt in a loop: on the GC even in the variant
+    public static string Build(int n) {
+        var s = ""
+        for i in 0..n { s = s + "0123456789" }
+        return s
+    }
+
+    public static List<Note> Notes3(int k) {
+        let l = new List<Note>()
+        for i in 0..3 { l.Add(new Note("a14-" + String_FromInt(k) + "-" + String_FromInt(i))) }
+        return l
+    }
+
+    public static Map<string, string> MapOf(int k) {
+        let m = new Map<string, string>()
+        m.Set("k", "a15-" + String_FromInt(k))
+        return m
+    }
+
+    // ── the request ──
+    public static string Run(Sink k) {
+        // results used only here: in the region
+        let m0 = Program.Mark()
+        let s1 = Program.Fresh(1)
+        let m1 = Program.Mark()
+        k.Len1 = String_Length(s1)
+        k.Moved1 = m1 != m0
+        let s2 = Program.Outer(2)
+        let m2 = Program.Mark()
+        k.Len2 = String_Length(s2)
+        k.Moved2 = m2 != m1
+        let l17 = Program.Notes3(17)
+        k.Count17 = l17.Count()
+        let local5 = Program.Even(5)
+        k.Len5 = String_Length(local5)
+        // results that outlive the request: on the GC
+        k.Strs.Add(Program.Fresh(3))
+        let n4 = Program.MakeNote(4)
+        k.Notes.Add(n4)
+        Program.Fill(k.Box, 5)
+        let b6 = new Box()
+        Program.Fill(b6, 6)
+        k.Notes.Add(b6.Item)
+        k.Notes.Add(Program.Ident(new Note("a3-" + String_FromInt(7))))
+        let c8 = Program.Cached(8)
+        k.Strs.Add(Program.FromCache(1))
+        k.Strs.Add(Program.Even(4))
+        let sm = new SubMaker()
+        let r6 = sm.Make(k.Notes)
+        k.Notes.Add(r6)
+        let mk = new Maker()
+        k.Notes.Add(mk.Make(k.Notes))
+        let n9 = Program.MakeNote(9)
+        Worker.Spawn(k.Q, i => n9.Title)
+        Program.Keep(k.Strs, Program.Fresh(10))
+        Program.Stash(k.Q, 11)
+        try {
+            Program.Boom(12)
+        } catch e {
+            k.Strs.Add(Program.MessageOf(e))
+        }
+        try {
+            Program.Boom2(12)
+        } catch e2 {
+            k.Strs.Add(Program.MessageOf(e2))
+        }
+        let bl0 = Program.Blocks()
+        var acc = 0
+        for i in 0..200 {
+            let t = Program.Build(40)
+            acc = acc + String_Length(t)
+        }
+        k.BuildLen = acc
+        k.BlocksGrew = Program.Blocks() - bl0
+        k.Strs.Add(Program.Build(3))
+        k.Box2.Item = Program.MakeNote(13)
+        let p12 = k.Acc.Push("a12-" + String_FromInt(12))
+        k.Len1 = k.Len1 + String_Length(p12) - String_Length(p12)
+        for n in Program.Notes3(15) { k.Notes.Add(n) }
+        let m16 = Program.MapOf(16)
+        k.Strs.Add(m16.Get("k"))
+        // a variant that keeps a fresh value in its parameter
+        let r18 = sm.Make(k.Notes)
+        k.Len2 = k.Len2 + String_Length(r18.Title) - String_Length(r18.Title)
+        return Program.Fresh(14)
+    }
+
+    public static void Check(string name, bool ok) {
+        if (ok) { Console.WriteLine("[PASS] " + name) } else { Console.WriteLine("[FAIL] " + name) }
+    }
+
+    public static void Main() {
+        let k = new Sink()
+        Program.OpenRequest()
+        let ret = Program.Run(k)
+        Program.CloseRequest()
+
+        Program.Check("callee result used locally goes to the region", k.Moved1 && k.Len1 == 3)
+        Program.Check("nested callee results go to the region", k.Moved2 && k.Len2 == 4)
+        Program.Check("list returned by a callee, used locally", k.Count17 == 3)
+        Program.Check("mutual recursion, used locally", k.Len5 == 6)
+        Program.Check("callee result stored into a parameter's collection", k.Strs.Get(0) == "v-3")
+        let n4: Note = k.Notes.Get(0)
+        Program.Check("callee result stored through a local", n4.Title == "note-4")
+        let i5: Note = k.Box.Item
+        Program.Check("callee stores into a field of its argument", i5.Title == "a2-5")
+        let n6: Note = k.Notes.Get(1)
+        Program.Check("callee stores into a field of a fresh object", n6.Title == "a2-6")
+        let n7: Note = k.Notes.Get(2)
+        Program.Check("callee returns its argument", n7.Title == "a3-7")
+        Program.Check("callee keeps its result in a static", Program.FromCache(1) == "a4-8")
+        Program.Check("callee returns a value from a static", k.Strs.Get(1) == "a4-8")
+        Program.Check("mutual recursion, stored", k.Strs.Get(2) == "eoeoe")
+        let n8: Note = k.Notes.Get(3)
+        let n9: Note = k.Notes.Get(4)
+        Program.Check("subclass method keeps a fresh value", n8.Title == "a6-kept-s" && n9.Title == "a6-ret-s")
+        let n10: Note = k.Notes.Get(5)
+        Program.Check("overridden method (no variant)", n10.Title == "base-m")
+        let f9: Closure<int, string> = k.Q.Get(0)
+        let t9: string = f9(0)
+        Program.Check("callee result captured by a kept lambda", t9 == "note-9")
+        Program.Check("callee result passed to a method that keeps it", k.Strs.Get(3) == "v-10")
+        let f11: Closure<int, string> = k.Q.Get(1)
+        let t11: string = f11(0)
+        Program.Check("callee that stores a lambda", t11 == "a7c-11")
+        Program.Check("callee that throws", k.Strs.Get(4) == "a8-12")
+        Program.Check("callee that throws a local value", k.Strs.Get(5) == "a8b-12")
+        Program.Check("callee building a string in a loop stays off the region", k.BuildLen == 200 * 400 && k.BlocksGrew <= 1)
+        Program.Check("callee building a string in a loop, stored", k.Strs.Get(6) == "012345678901234567890123456789")
+        let i13: Note = k.Box2.Item
+        Program.Check("callee result stored into a field of a parameter", i13.Title == "note-13")
+        let a12: string = k.Acc.Items.Get(0)
+        Program.Check("instance method keeps a value in its receiver", a12 == "a12-12!")
+        let n15: Note = k.Notes.Get(8)
+        Program.Check("for-in over a callee result, elements kept", n15.Title == "a14-15-2")
+        Program.Check("map returned by a callee, value kept", k.Strs.Get(7) == "a15-16")
+        Program.Check("callee result returned by the unit", ret == "v-14")
+        let n18: Note = k.Notes.Get(9)
+        Program.Check("variant keeps a fresh value in its parameter", n18.Title == "a6-kept-s" && k.Notes.Count() == 10)
+        Console.WriteLine("done")
+    }
+}
