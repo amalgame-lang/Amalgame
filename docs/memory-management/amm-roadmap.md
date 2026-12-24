@@ -10,6 +10,29 @@
 
 ---
 
+## Décision du 24/12/2026 : AMM en pause
+
+Après la phase 7b (`amm-phase7b.md`), sur le serveur de référence Mosaic :
+pas de gain mémoire (RSS égal, voire +7 à 12 Mo à 128 connexions),
+CPU −4 % au mieux, collections du GC ÷ 4 à 5. L'objectif « mémoire
+réduite de moitié » n'est pas atteint, car les allocations viennent
+surtout du framework, de json et du pilote PostgreSQL.
+
+- **Pause** : pas de version vérifiée du contrat « durée de la
+  requête » tant qu'aucun utilisateur réel ne souffre du GC.
+- **Gardé** : les blocs `region { }` explicites avec le contrôle
+  d'échappement, outil avancé pour les traitements en lot ;
+  fusion dans develop à décider plus tard.
+- **Si le contrat reprend** : une chaîne de la requête passée à du
+  code inconnu est une **erreur** (pas de copie implicite vers le
+  GC) ; `Session.Detach` (session différée vide après la requête)
+  seulement avec un avertissement au développeur.
+- **Avant le contrat** : variantes `__amm` du paquet json et
+  `@borrow` sur le pilote PostgreSQL, qui portent l'essentiel des
+  allocations restantes.
+
+---
+
 ## Vue d'ensemble
 
 ```mermaid
