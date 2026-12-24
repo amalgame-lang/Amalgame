@@ -1566,6 +1566,16 @@ public class TypeChecker {
         return false
     }
 
+    // True when the receiver's class (or an unknown type) may have a
+    // user-written `copy()` method.
+    private bool AmmUserCopy(AstNode recv) {
+        if (recv == null) { return true }
+        var t: string = this.GetType(recv)
+        if (String_EndsWith(t, "?") || String_EndsWith(t, "*")) { t = String_Substring(t, 0, String_Length(t) - 1) }
+        if (String_Length(t) == 0 || t == "?") { return true }
+        return this.Symbols.FindMethodInPrograms(t, "copy") != null
+    }
+
     private bool AmmIsKnownBuiltinType(string cls) {
         if (String_StartsWith(cls, "List<") || String_StartsWith(cls, "Map<") || String_StartsWith(cls, "Set<")) { return true }
         return this.AmmNameIn(cls, "List,Map,Set,StringBuilder,Exception,Queue,Stack")
@@ -1712,8 +1722,16 @@ public class TypeChecker {
             return 0
         }
         // x.copy(): deep copy to the GC.
-        if (callee != null && callee.Kind == NodeKind.MEMBER && callee.Name == "copy" && na == 0) {
+        // Only the compiler-provided copy: a class that defines its own
+        // `copy()` (which may return `this`) is analyzed as any call.
+        if (callee != null && callee.Kind == NodeKind.MEMBER && callee.Name == "copy" && na == 0
+            && !this.AmmUserCopy(callee.Left)) {
             this.AmmEval(callee.Left)
+            // Phase 4 limit: the deep copy is not generated yet (the C
+            // would not link). Say so here rather than at gcc time.
+            if (!this.AmmImplicit) {
+                this.Error("x.copy() is not generated yet (AMM phase 4): allocate the value with persist(...) instead", e)
+            }
             return 0
         }
         var recvHi = 0

@@ -105,6 +105,21 @@ public class Program {
             let s = new SelfReg(label)
         }
     }
+
+    // phase 4: a user-written copy() may return `this`: not a way out.
+    public static void UserCopy(List<SelfCopy> sink) {
+        region {
+            let c = new SelfCopy()
+            sink.Add(c.copy())
+        }
+    }
+
+    public static void NoCopyYet(List<Note> sink) {
+        region {
+            let n = new Note("n")
+            sink.Add(n.copy())
+        }
+    }
 }
 
 public class SelfReg {
@@ -114,4 +129,10 @@ public class SelfReg {
         this.Label = label
         SelfReg.Regs.Add(this)
     }
+}
+
+public class SelfCopy {
+    public N: int
+    public SelfCopy() { this.N = 1 }
+    public SelfCopy copy() { return this }
 }

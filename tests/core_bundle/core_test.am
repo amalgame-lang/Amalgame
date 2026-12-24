@@ -1323,6 +1323,8 @@ class Program {
         Program.RunCheckFail("amm: .call value into a param collection", ammBad, "AMM003: 'tmp' is allocated in the region of @lifetime(.call) (freed when the method returns) but escapes into the collection of 'sink'")
         Program.RunCheckFail("amm: .call value returned", ammBad, "AMM004: 'tmp' is allocated in the region of @lifetime(.call) (freed when the method returns) but escapes into the caller")
         Program.RunCheckFail("amm: constructor keeps this", ammBad, "escapes into the constructor of 'SelfReg'")
+        Program.RunCheckFail("amm: user copy() is not a way out", ammBad, "the result of 'c.copy(...)' is allocated in the region {}")
+        Program.RunCheckFail("amm: .copy() not generated yet", ammBad, "x.copy() is not generated yet (AMM phase 4)")
         Program.RunCheckFail("amm: .loop value into outer local", ammBad, "AMM004: 'row' is allocated in the @lifetime(.loop) region of the loop at line 78 (reset at every iteration) but escapes into the variable 'last'")
         Program.RunCheckFail("amm: .loop field into collection", ammBad, "AMM003: 'row.Title' is allocated in the @lifetime(.loop) region of the loop at line 78")
         Program.RunCheckFail("amm: object owner not yet", ammBad, "@lifetime(ws) on 'h': an object owner is not implemented yet (AMM phase 6)")
