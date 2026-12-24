@@ -1159,6 +1159,18 @@ class Program {
         g_amm_ex.Add(new CoreCase("amm4: region in instance method", "[PASS] region in instance method"))
         Program.RunGroup("./tests/samples/amm_region_exits.am", "amm_region_exits", g_amm_ex)
 
+        // ── amm_lifetime (13 cases): AMM phase 5, @lifetime at run time ──
+        let g_amm_lt: List<CoreCase> = new List<CoreCase>()
+        let ltNames = [".call: early return", ".call: normal return", ".call: throw", ".call: a region per call", ".loop: continue", ".loop: break", ".loop: return", ".loop: throw", ".loop: while", ".request without request: GC", ".request: in the request region", ".request: returned value on the GC", "no region left open"]
+        for ltn in ltNames { g_amm_lt.Add(new CoreCase("amm5: " + ltn, "[PASS] " + ltn)) }
+        Program.RunGroup("./tests/samples/amm_lifetime.am", "amm_lifetime", g_amm_lt)
+
+        // ── amm_request (19 cases): AMM phase 5, request region units ──
+        let g_amm_rq: List<CoreCase> = new List<CoreCase>()
+        let rqNames = ["local values go to the request region", "stored into a parameter's collection", "returned string", "returned through a local", "returned through ?:", "returned list element", "returned object holding a lambda capture", "field of a parameter", "kept by an instance method", "receiver kept by its method", "thrown value", "loop variable over a local list", "map value", "closure call result", "interpolated string", "capture sent to Spawn", "result of a method returning its argument", "overridden method that stores", "string built in a loop then stored"]
+        for rqn in rqNames { g_amm_rq.Add(new CoreCase("amm5: " + rqn, "[PASS] " + rqn)) }
+        Program.RunGroup("./tests/samples/amm_request.am", "amm_request", g_amm_rq)
+
         // ── if_expr (4 cases) ──
         let g_if_expr: List<CoreCase> = new List<CoreCase>()
         g_if_expr.Add(new CoreCase("if-expr basic", "label: big"))
@@ -1330,6 +1342,8 @@ class Program {
         Program.RunCheckFail("amm: object owner not yet", ammBad, "@lifetime(ws) on 'h': an object owner is not implemented yet (AMM phase 6)")
         Program.RunCheckFail("amm: .loop outside a loop", ammBad, "@lifetime(.loop) on 'x' must be declared in the body of a loop")
         Program.RunCheckFail("amm: region value to an async method", ammBad, "AMM011: 'n' is allocated in the region {} opened at line 95 but is sent to another thread or fiber by 'Program.Background'")
+        Program.RunCheckFail("amm: method keeps its receiver", ammBad, "escapes into a call to 'r.Register', which may keep the object it is called on beyond the region")
+        Program.RunCheckFail("amm: method overridden by a subclass", ammBad, "AMM003: 'n' is allocated in the region {} opened at line 134 but escapes into a call to 'p.Take'")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

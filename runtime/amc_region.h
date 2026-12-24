@@ -545,6 +545,48 @@ static inline void amc_region_thread_shutdown(void) {
     t->free_regions = NULL;
 }
 
+/* ─── Request region and nullable targets (phase 5) ─ */
+
+/* A server framework that runs requests on fibers installs a provider:
+ * a function that returns the region of the request the calling code
+ * runs for (the request served by the current fiber, on this thread), or
+ * NULL. It opens the region lazily, the first time it is asked, and
+ * releases it once the response is fully written, after the handler has
+ * returned. Generated code of an `@amm` file reads it once per call
+ * (amc_region_request) and allocates there only the values the escape
+ * check proved do not outlive that call; everything else stays on the
+ * GC. With no provider, or outside a request, it is NULL: everything
+ * goes to the GC. Shared by every unit: weak (selectany on Windows). */
+typedef void* (*AmcRegionRequestFn)(void);
+#if defined(_WIN32)
+__attribute__((selectany)) AmcRegionRequestFn amc_region_request_fn = 0;
+#else
+__attribute__((weak)) AmcRegionRequestFn amc_region_request_fn;
+#endif
+
+/* Ready-made provider for a framework that serves one request at a time
+ * per thread and marks it with amc_region_enter / amc_region_leave: the
+ * request region is the thread's current region. */
+static inline void* amc_region_request_current(void) {
+    return (void*) amc_region_tls.current;
+}
+
+static inline AmcRegion* amc_region_request(void) {
+    AmcRegionRequestFn f = amc_region_request_fn;
+    return f ? (AmcRegion*) f() : (AmcRegion*) NULL;
+}
+
+/* Allocation in `r`, or on the GC when `r` is NULL (no request region,
+ * or a region the runtime could not acquire) or the region is out of
+ * memory. Zeroed either way. */
+static inline void* amc_region_alloc_opt(AmcRegion* r, size_t n) {
+    if (r) {
+        void* p = amc_region_alloc(r, n);
+        if (p) return p;
+    }
+    return GC_MALLOC(n);
+}
+
 /* ─── Generated-code helpers (phase 4) ────────────── */
 
 /* Used by the C that amc generates for `@amm` files: allocation sites
@@ -596,6 +638,26 @@ static inline AmalgameSet* amc_region_set_new(AmcRegion* r) {
     if (!s) return AmalgameSet_new();
     s->map = amc_region_map_new(r);
     return s;
+}
+#endif /* AMALGAME_COLLECTIONS_H */
+
+/* Same as the helpers above with a region that may be NULL (request
+ * region, @lifetime regions): NULL means the GC (phase 5). */
+static inline code_string amc_region_concat_opt(AmcRegion* r, code_string a, code_string b) {
+    return r ? amc_region_concat(r, a, b) : code_string_concat(a, b);
+}
+
+static inline AmalgameList* amc_region_list_new_opt(AmcRegion* r) {
+    return r ? amc_region_list_new(r) : AmalgameList_new();
+}
+
+#ifdef AMALGAME_COLLECTIONS_H
+static inline AmalgameMap* amc_region_map_new_opt(AmcRegion* r) {
+    return r ? amc_region_map_new(r) : AmalgameMap_new();
+}
+
+static inline AmalgameSet* amc_region_set_new_opt(AmcRegion* r) {
+    return r ? amc_region_set_new(r) : AmalgameSet_new();
 }
 #endif /* AMALGAME_COLLECTIONS_H */
 

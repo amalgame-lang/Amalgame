@@ -83,6 +83,15 @@ public class AstNode {
     // PARAM/other kinds leave it false.
     public Flag3:  bool
 
+    // AMM tag (phase 5), set by the escape check, read by the C generator:
+    // 0 none; on METHOD_DECL 1 = runs its proven allocations in the
+    // request region, 2 = has checked @lifetime locals; on an expression
+    // 2 = evaluated with persist semantics (everything it allocates goes
+    // to the GC), 3 = its own string allocation goes to the GC (concat,
+    // interpolation); on an @lifetime VAR_DECL 4 = its initializer may
+    // allocate in the region of its level.
+    public Amm:    int
+
     // Child nodes (nullable)
     public Left:   AstNode?
     public Right:  AstNode?
@@ -107,6 +116,7 @@ public class AstNode {
         this.Flag     = false
         this.Flag2    = false
         this.Flag3    = false
+        this.Amm      = 0
         this.Left     = null
         this.Right    = null
         this.Cond     = null

@@ -1,0 +1,156 @@
+@amm
+namespace AmmLifetime
+
+// AMM phase 5 (docs/memory-management/amm-phase5.md): @lifetime(...) at
+// run time. A checked `@lifetime(.call)` value lives in a region of the
+// call, released on every exit (return, throw); `@lifetime(.loop)` in a
+// region reset at each iteration (continue, break, return, throw);
+// `@lifetime(.request)` in the request region when the framework gives
+// one, else on the GC. Every region acquired is released: RegionsOpen()
+// stays 0 between calls.
+
+public class Note {
+    public Title: string
+    public Note(string t) { this.Title = t }
+}
+
+public class Fail {
+    public Message: string
+    public Fail(string m) { this.Message = m }
+}
+
+public class Program {
+    public static int RegionsOpen() {
+        @c {
+            AmcRegionStats s;
+            amc_region_stats_get(&s);
+            return (i64) (s.regions_acquired - s.regions_released);
+        }
+        return 0
+    }
+
+    public static int RegionsAcquired() {
+        @c {
+            AmcRegionStats s;
+            amc_region_stats_get(&s);
+            return (i64) s.regions_acquired;
+        }
+        return 0
+    }
+
+    public static void OpenRequest() {
+        @c {
+            AmcRegion* r = amc_region_acquire();
+            amc_region_enter(r);
+            amc_region_request_fn = amc_region_request_current;
+        }
+    }
+
+    public static void CloseRequest() {
+        @c {
+            AmcRegion* r = amc_region_current_get();
+            amc_region_request_fn = 0;
+            amc_region_leave(r);
+            amc_region_release(r);
+        }
+    }
+
+    public static int Mark() {
+        @c {
+            AmcRegion* r = amc_region_current_get();
+            return r ? (i64) (intptr_t) r->cur + (i64) r->nblocks : 0;
+        }
+        return 0
+    }
+
+    // .call: released on the early return, the normal return and a throw.
+    public static int CallLevel(int n) {
+        @lifetime(.call) let tmp = new List<string>()
+        for i in 0..n { tmp.Add("x" + String_FromInt(i)) }
+        if (n > 3) { return tmp.Count() }
+        if (n < 0) { throw new Fail("negative") }
+        return tmp.Count() + 100
+    }
+
+    // .loop: one region, reset at each iteration, released when the loop
+    // ends by any exit.
+    public static int LoopLevel(int n, int stopAt) {
+        var total = 0
+        for i in 0..n {
+            @lifetime(.loop) let row = new Note("row" + String_FromInt(i))
+            if (i == 1) { continue }
+            if (i == stopAt) { break }
+            if (stopAt == -7 && i == 3) { return -1 }
+            if (stopAt == -8 && i == 3) { throw new Fail("three") }
+            total = total + String_Length(row.Title)
+        }
+        return total
+    }
+
+    public static int WhileLevel(int n) {
+        var i = 0
+        var total = 0
+        while (i < n) {
+            @lifetime(.loop) let parts = ["a", "b" + String_FromInt(i)]
+            total = total + parts.Count()
+            i = i + 1
+        }
+        return total
+    }
+
+    // .request: the request region when there is one, else the GC.
+    public static int ReqLevel() {
+        @lifetime(.request) let page = new Note("page-" + String_FromInt(1))
+        return String_Length(page.Title)
+    }
+
+    // A .request value that leaves the call stays on the GC (the caller
+    // is not checked against the request region).
+    public static Note ReqReturned() {
+        @lifetime(.request) let page = new Note("kept-" + String_FromInt(2))
+        return page
+    }
+
+    public static void Check(string name, bool ok) {
+        if (ok) { Console.WriteLine("[PASS] " + name) } else { Console.WriteLine("[FAIL] " + name) }
+    }
+
+    public static void Main() {
+        let a0 = Program.RegionsAcquired()
+        Program.Check(".call: early return", Program.CallLevel(5) == 5 && Program.RegionsOpen() == 0)
+        Program.Check(".call: normal return", Program.CallLevel(2) == 102 && Program.RegionsOpen() == 0)
+        var caught = ""
+        try {
+            Program.CallLevel(-1)
+        } catch e {
+            caught = "yes"
+        }
+        Program.Check(".call: throw", caught == "yes" && Program.RegionsOpen() == 0)
+        Program.Check(".call: a region per call", Program.RegionsAcquired() - a0 == 3)
+
+        // "row0" 4 + "row2" 4 + "row3" 4 + "row4" 4 (row1: continue)
+        Program.Check(".loop: continue", Program.LoopLevel(5, 99) == 16 && Program.RegionsOpen() == 0)
+        Program.Check(".loop: break", Program.LoopLevel(9, 3) == 8 && Program.RegionsOpen() == 0)
+        Program.Check(".loop: return", Program.LoopLevel(9, -7) == -1 && Program.RegionsOpen() == 0)
+        caught = ""
+        try {
+            Program.LoopLevel(9, -8)
+        } catch e {
+            caught = "yes"
+        }
+        Program.Check(".loop: throw", caught == "yes" && Program.RegionsOpen() == 0)
+        Program.Check(".loop: while", Program.WhileLevel(4) == 8 && Program.RegionsOpen() == 0)
+
+        Program.Check(".request without request: GC", Program.ReqLevel() == 6 && Program.RegionsOpen() == 0)
+        Program.OpenRequest()
+        let m0 = Program.Mark()
+        let len = Program.ReqLevel()
+        let m1 = Program.Mark()
+        let kept = Program.ReqReturned()
+        Program.CloseRequest()
+        Program.Check(".request: in the request region", len == 6 && m1 != m0)
+        Program.Check(".request: returned value on the GC", kept.Title == "kept-2")
+        Program.Check("no region left open", Program.RegionsOpen() == 0)
+        Console.WriteLine("done")
+    }
+}

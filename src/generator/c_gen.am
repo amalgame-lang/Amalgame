@@ -137,6 +137,16 @@ public class CGen {
     // stay on the GC (a region would add a try frame across fiber
     // switches; see amm-phase4.md, limits).
     private AmmInAsync: bool
+    // AMM phase 5: C names of the regions of the function being emitted:
+    // AmmCallReg = @lifetime(.call) region ("" = none), AmmReqReg = the
+    // request region pointer read for @lifetime(.request) locals,
+    // AmmLoopRegs = one entry per enclosing loop, the @lifetime(.loop)
+    // region of that loop or "". AmmLoopPending = region of the loop
+    // being emitted inside its region try.
+    private AmmCallReg: string
+    private AmmReqReg: string
+    private AmmLoopRegs: List<string>
+    private AmmLoopPending: string
 
     // v0.8.99: active try frames (see EmitTry / EmitTryUnwind) and the
     // frame count at the start of each enclosing loop.
@@ -323,6 +333,10 @@ public class CGen {
         this.AmmNoRegion       = 0
         this.AmmClasses        = new List<string>()
         this.AmmInAsync        = false
+        this.AmmCallReg        = ""
+        this.AmmReqReg         = ""
+        this.AmmLoopRegs       = new List<string>()
+        this.AmmLoopPending    = ""
         this.PkgClasses        = new List<string>()
         this.PkgFuncs          = new List<string>()
         this.PkgFuncCTypes     = new List<string>()
@@ -840,7 +854,7 @@ public class CGen {
             let prevTA: List<string> = this.TryAssigned
             this.TryAssigned = new List<string>()
             this.CollectTryAssigned(lam.Body, false, this.TryAssigned)
-            this.EmitBlock(lam.Body)
+            this.AmmEmitFunctionBody(lam, lam.Body)
             this.TryAssigned = prevTA
             this.TrySuffixes = prevTS
             this.TryRestores = prevTR
@@ -850,6 +864,13 @@ public class CGen {
             this.CurrentLambdaRetC = prevLamRet
             this.Out.EmitLine("return " + this.BoxAsVoidFor(lamRetC, "0") + ";")
         } else if (lam.Left != null) {
+            // AMM phase 5: an expression-bodied lambda checked as a request
+            // unit reads the request region once, like a method.
+            if (this.AmmFile && lam.Amm == 1) {
+                this.Out.EmitLine("AmcRegion* _amm_q = amc_region_request();")
+                this.AmmRegions = new List<string>()
+                this.AmmRegions.Add("_amm_q")
+            }
             let bodyStr = this.EmitExprStr(lam.Left)
             this.Out.EmitLine("return " + this.BoxAsVoidFor(lamRetC, bodyStr) + ";")
         } else {
@@ -2444,7 +2465,7 @@ public class CGen {
     private string AmmConcatOpen() {
         let r: string = this.AmmTarget()
         if (String_Length(r) == 0) { return "code_string_concat(" }
-        return "amc_region_concat(" + r + ", "
+        return this.AmmFn("amc_region_concat", r) + ", "
     }
 
     // C name of the region the allocation being emitted goes to; "" = GC.
@@ -2453,6 +2474,15 @@ public class CGen {
         let n: int = this.AmmRegions.Count()
         if (n == 0) { return "" }
         return this.AmmRegions.Get(n - 1)
+    }
+
+    // `<helper>(<region>` or `<helper>_opt(<region>`: the request region
+    // (_amm_q) and the @lifetime regions (_amm_c, _amm_l*) may be NULL at
+    // run time (no request, or acquire failed); the _opt helpers then use
+    // the GC. A region {} block (_amm_r*) keeps the phase 4 helpers.
+    private string AmmFn(string helper, string r) {
+        if (String_StartsWith(r, "_amm_r")) { return helper + "(" + r }
+        return helper + "_opt(" + r
     }
 
     private bool AmmClassHas(string mangled) {
@@ -2566,7 +2596,7 @@ public class CGen {
         if (String_Length(sig) == 0) { return }
         this.Out.EmitLine(sig + " {")
         this.Out.Indent_()
-        this.Out.EmitLine(name + "* self = (" + name + "*) amc_region_alloc(_amm_r, sizeof(" + name + "));")
+        this.Out.EmitLine(name + "* self = (" + name + "*) amc_region_alloc_opt(_amm_r, sizeof(" + name + "));")
         let members: int = cls.Children.Count()
         var ctorIdx: int = -1
         for j in 0..members {
@@ -2652,6 +2682,150 @@ public class CGen {
         this.AmmRegions.RemoveAt(this.AmmRegions.Count() - 1)
         this.Out.Dedent()
         this.Out.EmitLine("}")
+    }
+
+    // ── AMM phase 5: @lifetime regions and the request region ──────
+
+    // Region an @lifetime VAR_DECL's initializer allocates in ("" = GC):
+    // only when the escape check tagged it (Amm 4) and the function being
+    // emitted opened that region.
+    private string AmmLifetimeTarget(AstNode decl) {
+        if (decl.Amm != 4) { return "" }
+        if (decl.Str4 == ".call") { return this.AmmCallReg }
+        if (decl.Str4 == ".request") { return this.AmmReqReg }
+        if (decl.Str4 == ".loop") {
+            let nl: int = this.AmmLoopRegs.Count()
+            if (nl == 0) { return "" }
+            return this.AmmLoopRegs.Get(nl - 1)
+        }
+        return ""
+    }
+
+    // A tagged @lifetime(<level>) local anywhere in the function body
+    // (lambdas excluded: they are functions of their own).
+    private bool AmmHasTaggedLt(AstNode n, string level) {
+        if (n == null) { return false }
+        if (n.Kind == NodeKind.METHOD_DECL) { return false }
+        if (n.Kind == NodeKind.VAR_DECL && n.Amm == 4 && n.Str4 == level) { return true }
+        if (this.AmmHasTaggedLt(n.Left, level) || this.AmmHasTaggedLt(n.Right, level) || this.AmmHasTaggedLt(n.Cond, level)) { return true }
+        if (this.AmmHasTaggedLt(n.Body, level) || this.AmmHasTaggedLt(n.Else, level)) { return true }
+        let nc: int = n.Children.Count()
+        for i in 0..nc { if (this.AmmHasTaggedLt(n.Children.Get(i), level)) { return true } }
+        return false
+    }
+
+    // A loop body that declares a tagged @lifetime(.loop) local directly
+    // (not in a nested loop): same rule as the check's AmmBodyHasLoopLt.
+    private bool AmmLoopHasTaggedLt(AstNode n) {
+        if (n == null) { return false }
+        if (n.Kind == NodeKind.VAR_DECL && n.Str4 == ".loop" && n.Amm == 4) { return true }
+        if (n.Kind == NodeKind.WHILE_STMT || n.Kind == NodeKind.FOR_IN_STMT || n.Kind == NodeKind.METHOD_DECL) { return false }
+        if (this.AmmLoopHasTaggedLt(n.Body) || this.AmmLoopHasTaggedLt(n.Else)) { return true }
+        let nc: int = n.Children.Count()
+        for i in 0..nc { if (this.AmmLoopHasTaggedLt(n.Children.Get(i))) { return true } }
+        return false
+    }
+
+    // A loop whose body declares @lifetime(.loop) locals:
+    //   { AmcRegion* _amm_lN = amc_region_acquire();
+    //     try { <loop: amc_region_reset(_amm_lN); body...> }
+    //     finally { amc_region_release(_amm_lN); } }
+    // The reset at the top of every iteration frees what the previous
+    // one allocated (also after `continue`); the release runs on every
+    // way out of the loop (end, break, return, exception).
+    private void AmmEmitLoopRegion(AstNode loop) {
+        this.AmmRegionSeq = this.AmmRegionSeq + 1
+        let lv: string = "_amm_l" + String_FromInt(this.AmmRegionSeq)
+        let body = new AstNode(NodeKind.BLOCK, loop.Line, loop.Column)
+        body.Children.Add(Ast.InlineC("amc_region_reset(" + lv + ");", loop.Line, loop.Column))
+        if (loop.Body != null && loop.Body.Kind == NodeKind.BLOCK) {
+            let bc: int = loop.Body.Children.Count()
+            for i in 0..bc { body.Children.Add(loop.Body.Children.Get(i)) }
+        } else if (loop.Body != null) {
+            body.Children.Add(loop.Body)
+        }
+        let copy = new AstNode(loop.Kind, loop.Line, loop.Column)
+        copy.Name = loop.Name
+        copy.Str = loop.Str
+        copy.Str2 = loop.Str2
+        copy.Str3 = loop.Str3
+        copy.Str4 = loop.Str4
+        copy.Flag = loop.Flag
+        copy.Flag2 = loop.Flag2
+        copy.Flag3 = loop.Flag3
+        copy.Left = loop.Left
+        copy.Right = loop.Right
+        copy.Cond = loop.Cond
+        copy.Else = loop.Else
+        copy.Children = loop.Children
+        copy.Params = loop.Params
+        copy.Args = loop.Args
+        copy.Body = body
+        copy.Amm = 5
+        let inner = new AstNode(NodeKind.BLOCK, loop.Line, loop.Column)
+        inner.Children.Add(copy)
+        let fin = new AstNode(NodeKind.BLOCK, loop.Line, loop.Column)
+        fin.Children.Add(Ast.InlineC("amc_region_release(" + lv + ");", loop.Line, loop.Column))
+        let tryN = new AstNode(NodeKind.TRY_STMT, loop.Line, loop.Column)
+        tryN.Body = inner
+        tryN.Cond = fin
+        this.Out.EmitLine("{")
+        this.Out.Indent_()
+        this.Out.EmitLine("AmcRegion* " + lv + " = amc_region_acquire();")
+        let prevPending: string = this.AmmLoopPending
+        this.AmmLoopPending = lv
+        this.EmitTry(tryN)
+        this.AmmLoopPending = prevPending
+        this.Out.Dedent()
+        this.Out.EmitLine("}")
+    }
+
+    // Body of a method or lambda. Tag 1 (request unit): read the request
+    // region once; the allocations the check left in the unit go there
+    // (NULL at run time = GC). Tag 2 (checked @lifetime locals): open the
+    // .call region around the body (released on every exit, like a
+    // region {}), read the request region for .request locals. Anything
+    // else, and every non-@amm file: the body as before.
+    private void AmmEmitFunctionBody(AstNode unit, AstNode body) {
+        let prevRegions: List<string> = this.AmmRegions
+        let prevNo: int = this.AmmNoRegion
+        let prevCall: string = this.AmmCallReg
+        let prevReq: string = this.AmmReqReg
+        let prevLoops: List<string> = this.AmmLoopRegs
+        this.AmmCallReg = ""
+        this.AmmReqReg = ""
+        this.AmmLoopRegs = new List<string>()
+        if (!this.AmmFile || this.AmmInAsync || unit.Amm == 0) {
+            this.EmitBlock(body)
+        } else if (unit.Amm == 1) {
+            this.Out.EmitLine("AmcRegion* _amm_q = amc_region_request();")
+            this.AmmRegions = new List<string>()
+            this.AmmRegions.Add("_amm_q")
+            this.AmmNoRegion = 0
+            this.EmitBlock(body)
+        } else {
+            if (this.AmmHasTaggedLt(body, ".request")) {
+                this.Out.EmitLine("AmcRegion* _amm_q = amc_region_request();")
+                this.AmmReqReg = "_amm_q"
+            }
+            if (this.AmmHasTaggedLt(body, ".call") && !this.AmmHasAwait(body)) {
+                this.Out.EmitLine("AmcRegion* _amm_c = amc_region_acquire();")
+                this.AmmCallReg = "_amm_c"
+                let fin = new AstNode(NodeKind.BLOCK, body.Line, body.Column)
+                fin.Children.Add(Ast.InlineC("amc_region_release(_amm_c);", body.Line, body.Column))
+                let tryN = new AstNode(NodeKind.TRY_STMT, body.Line, body.Column)
+                tryN.Body = body
+                tryN.Cond = fin
+                this.EmitTry(tryN)
+            } else {
+                this.EmitBlock(body)
+            }
+        }
+        this.AmmRegions = prevRegions
+        this.AmmNoRegion = prevNo
+        this.AmmCallReg = prevCall
+        this.AmmReqReg = prevReq
+        this.AmmLoopRegs = prevLoops
     }
 
     public void EmitNetHeader() {
@@ -4475,7 +4649,7 @@ public class CGen {
         this.TryAssigned = new List<string>()
         this.CollectTryAssigned(method.Body, false, this.TryAssigned)
         if (method.Body != null) {
-            this.EmitBlock(method.Body)
+            this.AmmEmitFunctionBody(method, method.Body)
         }
         this.TryAssigned = new List<string>()
         this.LocalTypeClear()
@@ -4965,11 +5139,39 @@ public class CGen {
 
     private void EmitStmt(AstNode stmt) {
         // AMM: an @lifetime(...) initializer is not a region {} allocation
-        // (its level is not the block's): it stays on the GC.
+        // (its level is not the block's). Phase 5: when the check tagged
+        // it (4), it goes to the region of its level; otherwise the GC.
         if (this.AmmFile && stmt.Kind == NodeKind.VAR_DECL && String_Length(stmt.Str4) > 0) {
-            this.AmmNoRegion = this.AmmNoRegion + 1
+            let ltReg: string = this.AmmLifetimeTarget(stmt)
+            if (String_Length(ltReg) == 0) {
+                this.AmmNoRegion = this.AmmNoRegion + 1
+                this.EmitStmtCore(stmt)
+                this.AmmNoRegion = this.AmmNoRegion - 1
+                return
+            }
+            let ltPrevRegions: List<string> = this.AmmRegions
+            let ltPrevNo: int = this.AmmNoRegion
+            this.AmmRegions = new List<string>()
+            this.AmmRegions.Add(ltReg)
+            this.AmmNoRegion = 0
             this.EmitStmtCore(stmt)
-            this.AmmNoRegion = this.AmmNoRegion - 1
+            this.AmmRegions = ltPrevRegions
+            this.AmmNoRegion = ltPrevNo
+            return
+        }
+        // AMM phase 5: every loop records its @lifetime(.loop) region ("" =
+        // none) for the .loop locals of its body. No C is emitted for it.
+        if (stmt.Kind == NodeKind.WHILE_STMT || stmt.Kind == NodeKind.FOR_IN_STMT) {
+            var loopReg: string = ""
+            if (stmt.Amm == 5) {
+                loopReg = this.AmmLoopPending
+            } else if (this.AmmFile && !this.AmmInAsync && this.AmmLoopHasTaggedLt(stmt.Body) && !this.AmmHasAwait(stmt)) {
+                this.AmmEmitLoopRegion(stmt)
+                return
+            }
+            this.AmmLoopRegs.Add(loopReg)
+            this.EmitStmtCore(stmt)
+            this.AmmLoopRegs.RemoveAt(this.AmmLoopRegs.Count() - 1)
             return
         }
         this.EmitStmtCore(stmt)
@@ -5540,6 +5742,15 @@ public class CGen {
     // ── Expression emission ───────────────────────────
 
     private string EmitExprStr(AstNode expr) {
+        // AMM phase 5: a value the escape check routed to the GC (tag 2:
+        // everything it allocates; tag 3 on an interpolated string: the
+        // string it builds).
+        if (expr != null && (expr.Amm == 2 || (expr.Amm == 3 && expr.Kind == NodeKind.LITERAL_STRING))) {
+            this.AmmNoRegion = this.AmmNoRegion + 1
+            let gs: string = this.EmitExprStrCore(expr)
+            this.AmmNoRegion = this.AmmNoRegion - 1
+            return gs
+        }
         // AMM: `persist(e)` evaluates e with its allocations on the GC.
         if (this.AmmFile && expr != null && expr.Kind == NodeKind.CALL && expr.Left != null
             && expr.Left.Kind == NodeKind.IDENTIFIER && expr.Left.Name == "persist") {
@@ -5814,7 +6025,11 @@ public class CGen {
                     let rtype4 = this.InferTypeFromExpr(expr.Right)
                     if (ltype4 == "void*") { lcast = "(code_string)(" + left + ")" }
                     if (rtype4 == "void*") { rcast = "(code_string)(" + right + ")" }
-                    return this.AmmConcatOpen() + lcast + ", " + rcast + ")"
+                    // AMM phase 5: tag 3 = this concatenation's result goes
+                    // to the GC (its operands keep their own allocation).
+                    var catOpen: string = this.AmmConcatOpen()
+                    if (expr.Amm == 3) { catOpen = "code_string_concat(" }
+                    return catOpen + lcast + ", " + rcast + ")"
                 }
             }
             return left + " " + op + " " + right
@@ -6148,15 +6363,15 @@ public class CGen {
             let ammR: string = this.AmmTarget()
             if (String_StartsWith(tname, "List<") || tname == "List") {
                 newCall = "AmalgameList_new()"
-                if (String_Length(ammR) > 0) { newCall = "amc_region_list_new(" + ammR + ")" }
+                if (String_Length(ammR) > 0) { newCall = this.AmmFn("amc_region_list_new", ammR) + ")" }
             } else {
                 if (String_StartsWith(tname, "Map<") || tname == "Map") {
                     newCall = "AmalgameMap_new()"
-                    if (String_Length(ammR) > 0) { newCall = "amc_region_map_new(" + ammR + ")" }
+                    if (String_Length(ammR) > 0) { newCall = this.AmmFn("amc_region_map_new", ammR) + ")" }
                 } else {
                     if (String_StartsWith(tname, "Set<") || tname == "Set") {
                         newCall = "AmalgameSet_new()"
-                        if (String_Length(ammR) > 0) { newCall = "amc_region_set_new(" + ammR + ")" }
+                        if (String_Length(ammR) > 0) { newCall = this.AmmFn("amc_region_set_new", ammR) + ")" }
                     } else if (tname == "WebSocket") {
                         // WebSocket runtime helper — skip the
                         // namespace-mangled symbol so `new WebSocket(...)`
@@ -6255,7 +6470,7 @@ public class CGen {
     private string EmitListLiteral(AstNode n) {
         var s: string = "({ AmalgameList* __ll = AmalgameList_new(); "
         let llR: string = this.AmmTarget()
-        if (String_Length(llR) > 0) { s = "({ AmalgameList* __ll = amc_region_list_new(" + llR + "); " }
+        if (String_Length(llR) > 0) { s = "({ AmalgameList* __ll = " + this.AmmFn("amc_region_list_new", llR) + "); " }
         let nc: int = n.Children.Count()
         // A list of floats (declared `List<float>`, or holding a float
         // element): an integer element is converted to double before it
@@ -6424,7 +6639,7 @@ public class CGen {
         this.LocalTypeSet(vn, "")
         var s = "({ AmalgameList* __lc_" + vn + " = AmalgameList_new(); "
         let lcR: string = this.AmmTarget()
-        if (String_Length(lcR) > 0) { s = "({ AmalgameList* __lc_" + vn + " = amc_region_list_new(" + lcR + "); " }
+        if (String_Length(lcR) > 0) { s = "({ AmalgameList* __lc_" + vn + " = " + this.AmmFn("amc_region_list_new", lcR) + "); " }
         s = s + loopHeader
         s = s + guardStr
         s = s + "AmalgameList_add(__lc_" + vn + ", " + this.BoxAsVoid(projStr) + "); "

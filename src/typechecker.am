@@ -126,6 +126,26 @@ public class TypeChecker {
     public  AmmReport:   bool
     public  AmmReportCount: int
     private AmmFile:     string
+    // AMM phase 5. AmmModeFile = the program being checked is an `@amm`
+    // file (hosted). AmmReq = checking a method or lambda body as a
+    // request-region unit (see AmmRequestUnit): a diagnostic does not
+    // fail the build, it routes the value to the GC (AmmRoute) and the
+    // unit is checked again. AmmReqDiag / AmmReqNew = diagnostics / new
+    // routing tags of the current pass; AmmReqFail = a value could not be
+    // routed (the unit then stays on the GC). AmmReqRoot = the unit being
+    // checked, AmmReqSeen = names already routed in this pass.
+    // AmmLtReqOut = the @lifetime method being checked may hand a
+    // request-level value to its caller (return / throw).
+    private AmmModeFile: bool
+    private AmmReq:      bool
+    private AmmReqDiag:  int
+    private AmmReqNew:   int
+    private AmmReqFail:  bool
+    private AmmReqRoot:  AstNode?
+    private AmmReqSeen:  List<string>
+    private AmmLtReqOut: bool
+    // AMC_AMM_UNITS=1: one stderr line per request unit (region or GC, why)
+    private AmmUnitsLog: bool
 
     public TypeChecker(FullResolver symbols, string filename) {
         this.ExprTypeMap   = new Map<string, string>()
@@ -163,6 +183,15 @@ public class TypeChecker {
         this.AmmReport     = false
         this.AmmReportCount = 0
         this.AmmFile       = ""
+        this.AmmModeFile   = false
+        this.AmmReq        = false
+        this.AmmReqDiag    = 0
+        this.AmmReqNew     = 0
+        this.AmmReqFail    = false
+        this.AmmReqRoot    = null
+        this.AmmReqSeen    = new List<string>()
+        this.AmmLtReqOut   = false
+        this.AmmUnitsLog   = String_Length(Env_Get("AMC_AMM_UNITS")) > 0
     }
 
     // ── Local scope stack (mirrors Resolver) ──────────
@@ -201,6 +230,7 @@ public class TypeChecker {
 
     public TypeCheckResult Check(AstNode program) {
         this.AmmFile = program.Str2
+        this.AmmModeFile = !this.Embedded && program.Str4 == "amm"
         this.CheckProgram(program)
         let result = new TypeCheckResult()
         let ec = this.Errors.Count()
@@ -785,12 +815,21 @@ public class TypeChecker {
         if (!this.Embedded && method.Body != null && this.AmmHasRegion(method.Body)) {
             this.AmmPending = new List<AstNode>()
             this.AmmCheckMethod(method)
+            this.AmmLifetimeTags(method)
             var pi = 0
             while (pi < this.AmmPending.Count()) {
                 let lamDecl: AstNode = this.AmmPending.Get(pi)
                 this.AmmCheckMethod(lamDecl)
+                this.AmmLifetimeTags(lamDecl)
                 pi = pi + 1
             }
+        } else if (this.AmmModeFile && !this.AmmReport && method.Body != null && method.Name != this.CurrentClass) {
+            // AMM phase 5: a method of an @amm file without explicit AMM
+            // construct allocates what the check proves does not outlive
+            // the call in the request region (when one is open at run
+            // time), the rest on the GC. Constructors (named after the class) are
+            // emitted on another path and stay on the GC.
+            this.AmmRequestUnit(method)
         } else if (this.AmmReport && !this.Embedded && method.Body != null) {
             // Report mode: no region in this method; analyze it as if its body
             // ran in the request region of an @amm handler. Diagnostics are
@@ -910,7 +949,17 @@ public class TypeChecker {
         this.AmmRetScalar = this.AmmIsScalarType(method.Str)
         this.AmmLoopLv   = new List<int>()
         this.AmmRt       = new List<int>()
-        if (this.AmmImplicit) {
+        this.AmmLtReqOut = false
+        if (this.AmmReq) {
+            // phase 5 request unit: level 1 = the request region, which
+            // outlives the call but may be released as soon as the caller
+            // returns to the framework, so nothing of level 1 may leave the
+            // unit (return, throw, store into anything not local).
+            this.AmmLevel  = 1
+            this.AmmDyn    = 1
+            this.AmmRetMax = 0
+            this.AmmRegNames.Add("the request region (released when the request ends)")
+        } else if (this.AmmImplicit) {
             // report mode: the method runs in the caller's request region
             this.AmmLevel  = 1
             this.AmmDyn    = 1
@@ -1068,6 +1117,13 @@ public class TypeChecker {
     // allocation to the GC (it reads no non-routable region value) or
     // [error] when it could not.
     private void AmmDiag(string msg, AstNode value, AstNode at) {
+        if (this.AmmReq) {
+            // request unit: no error; send the value to the GC and check
+            // the unit again (AmmRequestUnit).
+            this.AmmReqDiag = this.AmmReqDiag + 1
+            this.AmmRoute(value)
+            return
+        }
         if (!this.AmmImplicit) {
             this.Error(msg, at)
             return
@@ -1156,6 +1212,9 @@ public class TypeChecker {
         if (k == NodeKind.RETURN_STMT) {
             if (s.Left != null) {
                 let hi = this.AmmEval(s.Left)
+                // a request-level value handed to the caller (phase 5:
+                // @lifetime(.request) then stays on the GC).
+                if (hi >= 1 && !this.AmmRetScalar) { this.AmmLtReqOut = true }
                 if (hi > this.AmmRetMax && !this.AmmRetScalar) {
                     this.AmmEscape("AMM004", s.Left, hi, "the caller ('return' leaves the region)", s)
                 }
@@ -1165,6 +1224,7 @@ public class TypeChecker {
         if (k == NodeKind.THROW_STMT) {
             if (s.Left != null) {
                 let hi = this.AmmEval(s.Left)
+                if (hi >= 1) { this.AmmLtReqOut = true }
                 // Décision phase 3: an exception allocated in the throw
                 // expression itself is routed to the GC (cold path).
                 if (hi > this.AmmRetMax && !this.AmmRoutable(s.Left)) {
@@ -1199,7 +1259,11 @@ public class TypeChecker {
             if (s.Else != null) {
                 let mark = this.AmmNames.Count()
                 if (String_Length(s.Name) > 0) {
-                    this.AmmDeclare(s.Name, this.AmmLevel, this.AmmFresh(), 0, 0)
+                    // request unit: every value thrown from the unit or a callee
+                    // is on the GC (thrown region values are routed).
+                    var caughtHi = this.AmmFresh()
+                    if (this.AmmReq) { caughtHi = 0 }
+                    this.AmmDeclare(s.Name, this.AmmLevel, caughtHi, 0, 0)
                     this.AmmRt.Set(this.AmmRt.Count() - 1, 0)
                 }
                 this.AmmBranch(s.Else)
@@ -1266,6 +1330,8 @@ public class TypeChecker {
     // in the current region; anything else may be older (lo 0).
     private int AmmFreshLo(AstNode e) {
         if (e == null) { return 0 }
+        // routed to the GC by the request-region check (phase 5)
+        if (e.Amm == 2) { return 0 }
         let k = e.Kind
         if (k == NodeKind.NEW_EXPR && this.AmmCtorThisLeaks(e.Name)) { return 0 }
         if (k == NodeKind.NEW_EXPR || k == NodeKind.LIST_LITERAL || k == NodeKind.LIST_COMP) { return this.AmmFresh() }
@@ -1385,6 +1451,15 @@ public class TypeChecker {
     // ── expressions: returns hi ──
     private int AmmEval(AstNode e) {
         if (e == null) { return 0 }
+        // request unit: a value routed to the GC (tag 2) is evaluated with
+        // persist semantics: what it allocates is not in the region.
+        if (this.AmmReq && e.Amm == 2 && this.AmmAllocOv != 0) {
+            let savedOv = this.AmmAllocOv
+            this.AmmAllocOv = 0
+            let hp = this.AmmEval(e)
+            this.AmmAllocOv = savedOv
+            return hp
+        }
         let k = e.Kind
         if (k == NodeKind.LITERAL_INT || k == NodeKind.LITERAL_FLOAT || k == NodeKind.LITERAL_BOOL
             || k == NodeKind.LITERAL_NULL || k == NodeKind.THIS_EXPR) { return 0 }
@@ -1392,6 +1467,7 @@ public class TypeChecker {
             // An interpolated literal ("{x}") builds a fresh string.
             if (String_Contains(e.Str, "{")) {
                 this.AmmEvalChildren(e)
+                if (this.AmmReq && e.Amm == 3) { return 0 }
                 return this.AmmFresh()
             }
             return 0
@@ -1421,7 +1497,14 @@ public class TypeChecker {
                 // s += t builds a fresh string at the current level
                 this.AmmEvalTargetBase(e.Left)
                 if (!this.AmmIsScalarType(this.GetType(e.Left))) {
-                    this.AmmStore(e.Left, e.Right, this.AmmFresh(), e)
+                    if (this.AmmReq) {
+                        // the value stored is the string built by `+=` itself
+                        var pe = this.AmmFresh()
+                        if (e.Amm == 3) { pe = 0 }
+                        this.AmmStore(e.Left, e, pe, e)
+                    } else {
+                        this.AmmStore(e.Left, e.Right, this.AmmFresh(), e)
+                    }
                 }
                 return 0
             }
@@ -1430,7 +1513,8 @@ public class TypeChecker {
             // `+` with a numeric operand is arithmetic (a string never takes a
             // number without a conversion call): no allocation.
             if (op == "+" && (this.IsNumeric(this.GetType(e.Left)) || this.IsNumeric(this.GetType(e.Right)))) { return 0 }
-            if (this.GetType(e) == "code_string" || op == "+") { return this.AmmFresh() }
+            if (this.GetType(e) == "code_string" || op == "+") { if (this.AmmReq && e.Amm == 3) { return 0 }
+                return this.AmmFresh() }
             return this.AmmMax(lh, rh)
         }
         if (k == NodeKind.UNARY) {
@@ -1588,6 +1672,8 @@ public class TypeChecker {
     // limit the answer is "leaks" (safe side).
     private bool AmmParamLeaks(AstNode decl, string p, int depth) {
         if (decl == null || decl.Body == null) { return true }
+        // raw C (`@c { }`) can keep anything: not analyzable (phase 5)
+        if (this.AmmHasInlineC(decl.Body)) { return true }
         if (depth > 3) { return true }
         return this.AmmLeakWalk(decl.Body, p, depth, decl)
     }
@@ -1684,6 +1770,10 @@ public class TypeChecker {
             if (this.AmmLeakWalk(n.Else, p, depth, decl)) { return true }
             return false
         }
+        // `return p` (or a path of p): the value goes to the caller's result,
+        // which every caller of this summary already counts as an alias of
+        // the argument / receiver (phase 5). Not a leak beyond the call.
+        if (k == NodeKind.RETURN_STMT && n.Left != null && this.AmmIsP(n.Left, p)) { return false }
         // any other node holding p (or an alias path of p) directly as a
         // child keeps it: return, throw, let, list literal, new, block value.
         if (this.AmmIsP(n.Left, p) || this.AmmIsP(n.Right, p) || this.AmmIsP(n.Body, p) || this.AmmIsP(n.Else, p)) { return true }
@@ -1730,13 +1820,18 @@ public class TypeChecker {
             // The deep copy is not generated (decision of AMM phase 5: the
             // value is allocated with persist(...) or on the GC instead). Say
             // so here rather than at gcc time (the C would not link).
-            if (!this.AmmImplicit) {
+            if (this.AmmReq) {
+                // request unit: the user did not ask for a region here;
+                // no new error, the unit stays on the GC.
+                this.AmmReqFail = true
+            } else if (!this.AmmImplicit) {
                 this.Error("x.copy() is not generated by amc: allocate the value with persist(...) or outside the region (on the GC) instead", e)
             }
             return 0
         }
         var recvHi = 0
         var recv: AstNode? = null
+        var calleeHi = 0
         var mname = ""
         var staticCls = ""
         if (callee != null && callee.Kind == NodeKind.MEMBER) {
@@ -1749,9 +1844,16 @@ public class TypeChecker {
             recvHi = this.AmmEval(recv)
         } else if (callee != null && callee.Kind == NodeKind.IDENTIFIER) {
             mname = callee.Name
+            // a local closure: its result may be one of its captures
+            let cix = this.AmmFind(callee.Name)
+            if (cix >= 0) { calleeHi = this.AmmHi.Get(cix) }
         } else if (callee != null) {
-            this.AmmEval(callee)
+            calleeHi = this.AmmEval(callee)
         }
+        // A method declared in the program is judged on its body (summary),
+        // never on its name: the name lists below are for runtime and
+        // package methods (phase 5; a user `Add` may store into a static).
+        let userDecl: AstNode? = this.AmmUserDecl(staticCls, recv, mname)
         var argMax = 0
         for i in 0..na {
             let a = e.Args.Get(i)
@@ -1764,7 +1866,7 @@ public class TypeChecker {
                 continue
             }
             // Collection mutators store into the receiver.
-            if (recv != null && this.AmmNameIn(mname, "Add,Set,Push,Append,Insert,Put,AddRange,Enqueue,Prepend,AddFirst,AddLast,Unshift,SetAt,PushBack,PushFront")
+            if (recv != null && userDecl == null && this.AmmNameIn(mname, "Add,Set,Push,Append,Insert,Put,AddRange,Enqueue,Prepend,AddFirst,AddLast,Unshift,SetAt,PushBack,PushFront")
                 && String_Length(staticCls) == 0) {
                 if (ah > this.AmmDestLo(recv)) {
                     this.AmmEscape("AMM003", a, ah, this.AmmDestName(recv, "the collection"), e)
@@ -1772,17 +1874,365 @@ public class TypeChecker {
                 continue
             }
             // Higher-order functions run the lambda during the call.
-            if (this.AmmIsLambdaValue(a) && this.AmmNameIn(mname, "Filter,Map,Select,Where,Any,All,ForEach,Each,CountIf,Find,FindIndex,Sort,SortBy,OrderBy,Reduce,Fold,Sum,Min,Max,First,Last,FlatMap,TakeWhile,SkipWhile,GroupBy")) {
+            if (userDecl == null && this.AmmIsLambdaValue(a) && this.AmmNameIn(mname, "Filter,Map,Select,Where,Any,All,ForEach,Each,CountIf,Find,FindIndex,Sort,SortBy,OrderBy,Reduce,Fold,Sum,Min,Max,First,Last,FlatMap,TakeWhile,SkipWhile,GroupBy")) {
                 continue
             }
-            if (this.AmmBorrowCall(staticCls, recv, mname)) { continue }
+            if (userDecl == null && this.AmmBorrowCall(staticCls, recv, mname)) { continue }
             if (this.AmmUserParamSafe(e, staticCls, recv, mname, i)) { continue }
             this.AmmEscape("AMM003", a, ah, "a call to '" + this.AmmCallee(e) + "', which may keep it beyond the region (it stores the argument, or it cannot be analyzed: unknown method, instance method, interface or closure)", e)
         }
+        // phase 5: the object a method is called on can be kept by the
+        // method (`Registry.Add(this)`): a region receiver is checked like
+        // an argument.
+        if (recvHi > 0 && recv != null && String_Length(staticCls) == 0 && !this.AmmRecvSafe(recv, mname, userDecl)) {
+            this.AmmEscape("AMM003", recv, recvHi, "a call to '" + this.AmmCallee(e) + "', which may keep the object it is called on beyond the region (it stores 'this', or it cannot be analyzed)", e)
+        }
         if (this.AmmIsScalarType(this.GetType(e))) { return 0 }
-        // Result: fresh in the current region, or (an element of) an argument
-        // or of the receiver.
-        return this.AmmMax(this.AmmFresh(), this.AmmMax(argMax, recvHi))
+        // Result: (an element of) an argument, of the receiver or of the
+        // closure's captures. What the callee allocates is not in this
+        // region: generated code gives a region pointer only to the
+        // allocations written in the region (phase 4) or proven in the
+        // unit (phase 5), never to a callee. Report mode keeps the phase 3
+        // model (dynamic current region: the result may be fresh there).
+        let aliasHi = this.AmmMax(calleeHi, this.AmmMax(argMax, recvHi))
+        if (this.AmmImplicit) { return this.AmmMax(this.AmmFresh(), aliasHi) }
+        return aliasHi
+    }
+
+    // ── AMM phase 5 helpers ──
+
+    // The method a call resolves to when it is declared in the program
+    // (static class, receiver type, or the current class), else null.
+    private AstNode? AmmUserDecl(string staticCls, AstNode? recv, string mname) {
+        if (String_Length(mname) == 0) { return null }
+        var cls = ""
+        if (String_Length(staticCls) > 0) { cls = staticCls }
+        else if (recv != null) { cls = this.AmmClassOf(recv) }
+        else { cls = this.CurrentClass }
+        if (String_Length(cls) == 0 || cls == "?") { return null }
+        return this.Symbols.FindMethodInPrograms(cls, mname)
+    }
+
+    // Class name of an expression's type: no `?` / `*`, no type arguments.
+    private string AmmClassOf(AstNode e) {
+        var t: string = this.GetType(e)
+        if (String_EndsWith(t, "?") || String_EndsWith(t, "*")) { t = String_Substring(t, 0, String_Length(t) - 1) }
+        let lt: int = String_IndexOf(t, "<")
+        if (lt > 0) { t = String_Substring(t, 0, lt) }
+        return t
+    }
+
+    // A class of the program extends `cls`: a call through a `cls` value
+    // may run an overriding body that was not analyzed.
+    private bool AmmHasSubclass(string cls) {
+        if (String_Length(cls) == 0) { return true }
+        let np: int = this.Symbols.ProgramCount()
+        for i in 0..np {
+            let prog: AstNode = this.Symbols.ProgramAt(i)
+            let nd: int = prog.Children.Count()
+            for j in 0..nd {
+                let d: AstNode = prog.Children.Get(j)
+                if (d.Kind != NodeKind.CLASS_DECL || String_Length(d.Str) == 0) { continue }
+                var b: string = d.Str
+                let lt: int = String_IndexOf(b, "<")
+                if (lt > 0) { b = String_Substring(b, 0, lt) }
+                if (b == cls || String_EndsWith(b, "." + cls)) { return true }
+            }
+        }
+        return false
+    }
+
+    // Calling `mname` on a region object cannot keep the object: a method
+    // of the program whose body does not let `this` escape (and that no
+    // subclass overrides), or a runtime / package method that only reads
+    // or fills its receiver (collections, strings, StringBuilder).
+    private bool AmmRecvSafe(AstNode recv, string mname, AstNode? userDecl) {
+        if (userDecl != null) {
+            if (userDecl.Body == null || userDecl.Flag3) { return false }
+            if (this.AmmHasSubclass(this.AmmClassOf(recv))) { return false }
+            return !this.AmmParamLeaks(userDecl, "this", 0)
+        }
+        let t: string = this.AmmClassOf(recv)
+        if (this.AmmIsKnownBuiltinType(t) || t == "code_string" || t == "string" || t == "AmalgameList" || t == "AmalgameMap" || t == "AmalgameSet") { return true }
+        if (this.AmmNameIn(mname, "Add,Set,Push,Append,Insert,Put,AddRange,Enqueue,Prepend,AddFirst,AddLast,Unshift,SetAt,PushBack,PushFront,Clear,RemoveAt,Reverse")) { return true }
+        if (this.AmmNameIn(mname, "Filter,Map,Select,Where,Any,All,ForEach,Each,CountIf,Find,FindIndex,Sort,SortBy,OrderBy,Reduce,Fold,Sum,Min,Max,First,Last,FlatMap,TakeWhile,SkipWhile,GroupBy,Keys,Values,Peek,Pop,Dequeue,IsEmpty,ToString,ToUpper,ToLower")) { return true }
+        return this.AmmBorrowCall("", recv, mname)
+    }
+
+    // Check a method (or lambda) of an @amm file as a request-region
+    // unit: its allocations go to the request region of the running
+    // request, except those that may outlive the call, which go to the GC.
+    // The check runs, each diagnostic routes its value to the GC (AmmRoute
+    // tags the AST), and the unit is checked again until no diagnostic is
+    // left. A value that cannot be routed, or no progress, leaves the whole
+    // unit on the GC. Lambdas inside are units of their own (separate C
+    // functions). Units with `@c { }`, `async fn`, or an explicit AMM
+    // construct never get a request region.
+    private void AmmRequestUnit(AstNode unit) {
+        if (unit.Body == null && unit.Left == null) { return }
+        if (unit.Flag3) { return }
+        if (unit.Body != null && (this.AmmHasRegion(unit.Body) || this.AmmHasInlineC(unit.Body))) { return }
+        if (unit.Left != null && (this.AmmHasRegion(unit.Left) || this.AmmHasInlineC(unit.Left))) { return }
+        var ok = false
+        var pass = 0
+        while (pass < 32) {
+            pass = pass + 1
+            this.AmmReq = true
+            this.AmmReqRoot = unit
+            this.AmmReqDiag = 0
+            this.AmmReqNew = 0
+            this.AmmReqFail = false
+            this.AmmReqSeen = new List<string>()
+            this.AmmPending = new List<AstNode>()
+            this.AmmCheckMethod(unit)
+            if (unit.Body == null && unit.Left != null) {
+                // expression-bodied lambda: its value is returned
+                let lh = this.AmmEval(unit.Left)
+                if (lh > 0 && !this.AmmIsScalarType(this.GetType(unit.Left))) {
+                    this.AmmDiag("AMM004: lambda result", unit.Left, unit.Left)
+                }
+            }
+            this.AmmReq = false
+            this.AmmReqRoot = null
+            if (this.AmmReqFail) { break }
+            if (this.AmmReqDiag == 0) { ok = true; break }
+            if (this.AmmReqNew == 0) { break }
+        }
+        if (ok && this.AmmReqHasSites(unit)) { unit.Amm = 1 }
+        if (this.AmmUnitsLog) {
+            var why = "region"
+            if (!ok) {
+                why = "gc (diagnostics left)"
+                if (this.AmmReqFail) { why = "gc (a value could not be routed)" }
+            } else if (unit.Amm != 1) { why = "gc (no allocation left in the region)" }
+            Console.WriteError("amm-unit: " + this.AmmFile + ":" + String_FromInt(unit.Line) + ": " + this.CurrentClass + "." + unit.Name + ": " + why + ", " + String_FromInt(pass) + " pass(es)")
+        }
+        // lambdas declared in this unit
+        let lams: List<AstNode> = new List<AstNode>()
+        if (unit.Body != null) { this.AmmCollectLambdas(unit.Body, lams) }
+        if (unit.Left != null) { this.AmmCollectLambdas(unit.Left, lams) }
+        let nl: int = lams.Count()
+        for li in 0..nl { this.AmmRequestUnit(lams.Get(li)) }
+    }
+
+    private bool AmmHasInlineC(AstNode n) {
+        if (n == null) { return false }
+        if (n.Kind == NodeKind.INLINE_C || n.Kind == NodeKind.INLINE_C_LINK) { return true }
+        if (this.AmmHasInlineC(n.Left) || this.AmmHasInlineC(n.Right) || this.AmmHasInlineC(n.Cond)) { return true }
+        if (this.AmmHasInlineC(n.Body) || this.AmmHasInlineC(n.Else)) { return true }
+        let nc: int = n.Children.Count()
+        for i in 0..nc { if (this.AmmHasInlineC(n.Children.Get(i))) { return true } }
+        let na: int = n.Args.Count()
+        for j in 0..na { if (this.AmmHasInlineC(n.Args.Get(j))) { return true } }
+        return false
+    }
+
+    // Lambdas directly in `n` (not those nested in another lambda).
+    private void AmmCollectLambdas(AstNode n, List<AstNode> out) {
+        if (n == null) { return }
+        if (n.Kind == NodeKind.METHOD_DECL) {
+            out.Add(n)
+            return
+        }
+        this.AmmCollectLambdas(n.Left, out)
+        this.AmmCollectLambdas(n.Right, out)
+        this.AmmCollectLambdas(n.Cond, out)
+        this.AmmCollectLambdas(n.Body, out)
+        this.AmmCollectLambdas(n.Else, out)
+        let nc: int = n.Children.Count()
+        for i in 0..nc { this.AmmCollectLambdas(n.Children.Get(i), out) }
+        let na: int = n.Args.Count()
+        for j in 0..na { this.AmmCollectLambdas(n.Args.Get(j), out) }
+    }
+
+    // The unit has at least one allocation the generator may put in the
+    // region (not routed): otherwise it needs no region at all.
+    private bool AmmReqHasSites(AstNode unit) {
+        if (unit.Body != null && this.AmmSiteIn(unit.Body)) { return true }
+        if (unit.Left != null && this.AmmSiteIn(unit.Left)) { return true }
+        return false
+    }
+
+    private bool AmmSiteIn(AstNode n) {
+        if (n == null) { return false }
+        let k = n.Kind
+        if (k == NodeKind.METHOD_DECL || n.Amm == 2 || k == NodeKind.THROW_STMT) { return false }
+        if (k == NodeKind.CALL && n.Left != null && n.Left.Kind == NodeKind.IDENTIFIER && n.Left.Name == "persist") { return false }
+        if (k == NodeKind.NEW_EXPR || k == NodeKind.LIST_LITERAL || k == NodeKind.LIST_COMP) { return true }
+        if (k == NodeKind.LITERAL_STRING && String_Contains(n.Str, "{") && n.Amm != 3) { return true }
+        if (k == NodeKind.BINARY && n.Str == "+" && n.Amm != 3 && !this.AmmIsScalarType(this.GetType(n))
+            && !this.IsNumeric(this.GetType(n.Left)) && !this.IsNumeric(this.GetType(n.Right))) { return true }
+        if (this.AmmSiteIn(n.Left) || this.AmmSiteIn(n.Right) || this.AmmSiteIn(n.Cond)) { return true }
+        if (this.AmmSiteIn(n.Body) || this.AmmSiteIn(n.Else)) { return true }
+        let nc: int = n.Children.Count()
+        for i in 0..nc { if (this.AmmSiteIn(n.Children.Get(i))) { return true } }
+        let na: int = n.Args.Count()
+        for j in 0..na { if (this.AmmSiteIn(n.Args.Get(j))) { return true } }
+        return false
+    }
+
+    private void AmmTag(AstNode n, int tag) {
+        if (n.Amm == tag || n.Amm == 2) { return }
+        n.Amm = tag
+        this.AmmReqNew = this.AmmReqNew + 1
+    }
+
+    // Route a value that would escape to the GC: tag what allocates it
+    // (2 = everything allocated by the expression, 3 = only the string the
+    // node itself builds), and route the locals it may alias.
+    private void AmmRoute(AstNode v) {
+        if (v == null) { return }
+        let k = v.Kind
+        if (k == NodeKind.IDENTIFIER) {
+            this.AmmRouteName(v.Name)
+            return
+        }
+        if (k == NodeKind.LITERAL_STRING) {
+            // interpolated literal: a fresh string, its parts only read
+            if (String_Contains(v.Str, "{")) { this.AmmTag(v, 3) }
+            return
+        }
+        if (k == NodeKind.BINARY && (v.Str == "+" || v.Str == "+=") && !this.AmmIsScalarType(this.GetType(v))) {
+            // string concatenation: a fresh copy, operands only read
+            this.AmmTag(v, 3)
+            return
+        }
+        if (k == NodeKind.MEMBER || k == NodeKind.UNARY) {
+            this.AmmRoute(v.Left)
+            return
+        }
+        if (k == NodeKind.INDEX_EXPR) {
+            this.AmmRoute(v.Left)
+            return
+        }
+        if (k == NodeKind.CALL) {
+            // the result aliases an argument, the receiver or a capture
+            if (v.Left != null && v.Left.Kind == NodeKind.MEMBER) { this.AmmRoute(v.Left.Left) }
+            else if (v.Left != null) { this.AmmRoute(v.Left) }
+            let na: int = v.Args.Count()
+            for i in 0..na { this.AmmRouteArg(v.Args.Get(i)) }
+            return
+        }
+        // new, list literal or comprehension, lambda, ?:, ??, other: the
+        // whole expression on the GC, and every local it reads.
+        this.AmmTag(v, 2)
+        this.AmmRouteReads(v)
+    }
+
+    // An argument of a call whose result escapes: identifiers only when
+    // they may hold a region value now; expressions are routed.
+    private void AmmRouteArg(AstNode a) {
+        if (a == null) { return }
+        if (a.Kind == NodeKind.IDENTIFIER) {
+            let ix = this.AmmFind(a.Name)
+            if (ix >= 0 && this.AmmHi.Get(ix) > 0) { this.AmmRouteName(a.Name) }
+            return
+        }
+        if (a.Kind == NodeKind.LITERAL_INT || a.Kind == NodeKind.LITERAL_FLOAT || a.Kind == NodeKind.LITERAL_BOOL
+            || a.Kind == NodeKind.LITERAL_NULL || a.Kind == NodeKind.THIS_EXPR) { return }
+        if (a.Kind == NodeKind.LITERAL_STRING && !String_Contains(a.Str, "{")) { return }
+        if (this.AmmIsScalarType(this.GetType(a))) { return }
+        this.AmmRoute(a)
+    }
+
+    // Route every local read in `n` that may hold a region value (lambda
+    // bodies included: their captures).
+    private void AmmRouteReads(AstNode n) {
+        if (n == null) { return }
+        if (n.Kind == NodeKind.IDENTIFIER) {
+            let ix = this.AmmFind(n.Name)
+            if (ix >= 0 && this.AmmHi.Get(ix) > 0) { this.AmmRouteName(n.Name) }
+            return
+        }
+        this.AmmRouteReads(n.Left)
+        this.AmmRouteReads(n.Right)
+        this.AmmRouteReads(n.Cond)
+        this.AmmRouteReads(n.Body)
+        this.AmmRouteReads(n.Else)
+        let nc: int = n.Children.Count()
+        for i in 0..nc { this.AmmRouteReads(n.Children.Get(i)) }
+        let na: int = n.Args.Count()
+        for j in 0..na { this.AmmRouteReads(n.Args.Get(j)) }
+    }
+
+    // Route every value a local of the unit may be bound to: its
+    // initializers, assignments and loop collections (by name, over the
+    // whole unit: a shadowed name only routes more to the GC).
+    private void AmmRouteName(string name) {
+        let ix = this.AmmFind(name)
+        if (ix < 0) { return }
+        if (this.AmmHi.Get(ix) == 0) { return }
+        let ns: int = this.AmmReqSeen.Count()
+        for i in 0..ns { if (this.AmmReqSeen.Get(i) == name) { return } }
+        this.AmmReqSeen.Add(name)
+        let root: AstNode = this.AmmReqRoot
+        if (root == null) { this.AmmReqFail = true; return }
+        var found = false
+        if (root.Body != null) { found = this.AmmRouteSources(root.Body, name) }
+        if (!found) { this.AmmReqFail = true }
+    }
+
+    private bool AmmRouteSources(AstNode n, string name) {
+        if (n == null) { return false }
+        let k = n.Kind
+        if (k == NodeKind.METHOD_DECL) { return false }
+        var found = false
+        if (k == NodeKind.VAR_DECL && n.Name == name && n.Left != null) {
+            this.AmmRoute(n.Left)
+            found = true
+        }
+        if (k == NodeKind.FOR_IN_STMT && n.Name == name && n.Left != null) {
+            // the loop variable is an element of the collection
+            this.AmmRoute(n.Left)
+            found = true
+        }
+        if ((k == NodeKind.ASSIGN || (k == NodeKind.BINARY && n.Str == "=")) && n.Left != null
+            && n.Left.Kind == NodeKind.IDENTIFIER && n.Left.Name == name) {
+            this.AmmRoute(n.Right)
+            found = true
+        }
+        if (k == NodeKind.BINARY && n.Str == "+=" && n.Left != null
+            && n.Left.Kind == NodeKind.IDENTIFIER && n.Left.Name == name) {
+            this.AmmTag(n, 3)
+            found = true
+        }
+        if (this.AmmRouteSources(n.Left, name)) { found = true }
+        if (this.AmmRouteSources(n.Right, name)) { found = true }
+        if (this.AmmRouteSources(n.Cond, name)) { found = true }
+        if (this.AmmRouteSources(n.Body, name)) { found = true }
+        if (this.AmmRouteSources(n.Else, name)) { found = true }
+        let nc: int = n.Children.Count()
+        for i in 0..nc { if (this.AmmRouteSources(n.Children.Get(i), name)) { found = true } }
+        let na: int = n.Args.Count()
+        for j in 0..na { if (this.AmmRouteSources(n.Args.Get(j), name)) { found = true } }
+        return found
+    }
+
+    // After a successful check of a method (or lambda) with @lifetime
+    // locals: tag the locals whose initializer may allocate in the region
+    // of its level (phase 5). `.call` and `.loop` always (the check keeps
+    // their values in the method / iteration); `.request` only when no
+    // request-level value leaves the method (return / throw): its caller
+    // is not checked and could keep it beyond the request.
+    private void AmmLifetimeTags(AstNode unit) {
+        if (!this.AmmModeFile || unit.Body == null) { return }
+        unit.Amm = 2
+        this.AmmTagLifetimeDecls(unit.Body, !this.AmmLtReqOut)
+    }
+
+    private void AmmTagLifetimeDecls(AstNode n, bool reqOk) {
+        if (n == null) { return }
+        if (n.Kind == NodeKind.METHOD_DECL) { return }
+        if (n.Kind == NodeKind.VAR_DECL && String_Length(n.Str4) > 0) {
+            if (n.Str4 == ".call" || n.Str4 == ".loop" || (n.Str4 == ".request" && reqOk)) { n.Amm = 4 }
+        }
+        this.AmmTagLifetimeDecls(n.Left, reqOk)
+        this.AmmTagLifetimeDecls(n.Right, reqOk)
+        this.AmmTagLifetimeDecls(n.Cond, reqOk)
+        this.AmmTagLifetimeDecls(n.Body, reqOk)
+        this.AmmTagLifetimeDecls(n.Else, reqOk)
+        let nc: int = n.Children.Count()
+        for i in 0..nc { this.AmmTagLifetimeDecls(n.Children.Get(i), reqOk) }
     }
 
     // Builtins that read their arguments without keeping them.
@@ -1830,8 +2280,10 @@ public class TypeChecker {
         if (decl.Body == null) { return false }
         if (idx >= decl.Params.Count()) { return false }
         // A non-static method can be overridden; overriding bodies are not
-        // analyzed here, so only static methods are trusted.
-        if (!decl.Flag2) { return false }
+        // analyzed here, so an instance method is trusted only when no
+        // class of the program extends its class (phase 5).
+        if (!decl.Flag2 && this.AmmHasSubclass(cls)) { return false }
+        if (decl.Flag3) { return false }
         let pu: AstNode = decl.Params.Get(idx)
         return !this.AmmParamLeaks(decl, pu.Name, 0)
     }

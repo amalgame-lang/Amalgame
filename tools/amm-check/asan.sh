@@ -9,7 +9,7 @@ set -u
 cd "$(dirname "$0")/../.." || exit 2
 CLANG=${CLANG:-clang}
 OUT=${OUT:-$(mktemp -d)}
-SAMPLES=${SAMPLES:-"amm_codegen amm_region_exits fmt_amm"}
+SAMPLES=${SAMPLES:-"amm_codegen amm_region_exits amm_lifetime amm_request fmt_amm"}
 LIBS="-lgc -lm -lz -ldl -lpthread"
 fail=0
 for s in $SAMPLES; do

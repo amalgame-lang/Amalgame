@@ -1,0 +1,293 @@
+@amm
+namespace AmmRequest
+
+import Amalgame.Collections
+
+// AMM phase 5 (docs/memory-management/amm-phase5.md): the methods and
+// lambdas of an @amm file allocate in the request region what the escape
+// check proves does not outlive the call, and everything else on the GC.
+//
+// The test opens a fake request region (OpenRequest: a provider that
+// returns the thread's current region), runs units that try every way a
+// value can outlive its call, closes the region (released: 0xDD under
+// -DAMC_REGION_DEBUG, poisoned under ASan), then reads every value that
+// escaped. A value left in the region reads as garbage ([FAIL]) or is
+// reported by ASan (tools/amm-check/asan.sh).
+
+public class Note {
+    public Title: string
+    public Note(string t) { this.Title = t }
+}
+
+public class Box {
+    public Item: Note?
+    public Box() { this.Item = null }
+}
+
+// Put keeps its parameter in a field of the receiver.
+public class Reg {
+    public Items: List<Note>
+    public Reg() { this.Items = new List<Note>() }
+    public void Put(Note n) { this.Items.Add(n) }
+}
+
+// Into keeps the object it is called on.
+public class SelfReg {
+    public Name: string
+    public SelfReg(string n) { this.Name = n }
+    public void Into(List<SelfReg> sink) { sink.Add(this) }
+}
+
+// Keep does nothing in Base; Keeper overrides it and stores.
+public class Base {
+    public Tag: string
+    public Base(string t) { this.Tag = t }
+    public void Keep(List<Note> sink, Note n) { }
+}
+
+public class Keeper extends Base {
+    public Keeper(string t) { this.Tag = t }
+    public void Keep(List<Note> sink, Note n) { sink.Add(n) }
+}
+
+public class Fn {
+    public F: Closure<int, string>
+    public Fn(Closure<int, string> f) { this.F = f }
+}
+
+public class Problem {
+    public Message: string
+    public Problem(string m) { this.Message = m }
+}
+
+public class Worker {
+    public static void Spawn(List<Closure<int, string>> q, Closure<int, string> f) { q.Add(f) }
+}
+
+public class Program {
+    // ── fake request region (test harness, @c: stays on the GC) ──
+    public static void OpenRequest() {
+        @c {
+            AmcRegion* r = amc_region_acquire();
+            amc_region_enter(r);
+            amc_region_request_fn = amc_region_request_current;
+        }
+    }
+
+    public static void CloseRequest() {
+        @c {
+            AmcRegion* r = amc_region_current_get();
+            amc_region_request_fn = 0;
+            amc_region_leave(r);
+            amc_region_release(r);
+        }
+    }
+
+    // Address of the next free byte of the request region: changes when
+    // a unit allocates there.
+    public static int Mark() {
+        @c {
+            AmcRegion* r = amc_region_current_get();
+            return r ? (i64) (intptr_t) r->cur + (i64) r->nblocks : 0;
+        }
+        return 0
+    }
+
+    // ── units that keep a value beyond their call: all on the GC ──
+    public static void C1(List<string> sink) {
+        let s = "c1-" + String_FromInt(1)
+        sink.Add(s)
+    }
+
+    public static string C2() {
+        return "c2-" + String_FromInt(2)
+    }
+
+    public static Note C3() {
+        let a = new Note("c3-" + String_FromInt(3))
+        let b = a
+        return b
+    }
+
+    public static Note C4(bool first) {
+        let a = new Note("c4a")
+        let b = new Note("c4b")
+        return if (first) { a } else { b }
+    }
+
+    public static Note C5() {
+        let l = new List<Note>()
+        l.Add(new Note("c5-" + String_FromInt(5)))
+        return l.Get(0)
+    }
+
+    public static Fn C6() {
+        let n = new Note("c6-" + String_FromInt(6))
+        let f: Closure<int, string> = k => n.Title
+        return new Fn(f)
+    }
+
+    public static void C7(Box box) {
+        box.Item = new Note("c7-" + String_FromInt(7))
+    }
+
+    public static void C8(Reg reg) {
+        reg.Put(new Note("c8-" + String_FromInt(8)))
+    }
+
+    public static void C9(List<SelfReg> sink) {
+        let s = new SelfReg("c9-" + String_FromInt(9))
+        s.Into(sink)
+    }
+
+    public static void C10() {
+        throw new Problem("c10-" + String_FromInt(10))
+    }
+
+    public static void C11(Box box) {
+        let l = [new Note("c11-" + String_FromInt(11))]
+        for n in l { box.Item = n }
+    }
+
+    public static void C12(Box box) {
+        let m = new Map<string, Note>()
+        m.Set("k", new Note("c12-" + String_FromInt(12)))
+        box.Item = m.Get("k")
+    }
+
+    public static void C13(Box box) {
+        let n = new Note("c13-" + String_FromInt(13))
+        let f: Closure<int, Note> = k => n
+        let got: Note = f(0)
+        box.Item = got
+    }
+
+    public static void C14(List<string> sink) {
+        let x = 14
+        sink.Add("c14-{x}")
+    }
+
+    public static void C15(List<Closure<int, string>> q) {
+        let n = new Note("c15-" + String_FromInt(15))
+        Worker.Spawn(q, k => n.Title)
+    }
+
+    public static string MessageOf(Problem p) { return p.Message }
+
+    public static Note Ident(Note n) { return n }
+
+    public static void C16(Box box) {
+        box.Item = Program.Ident(new Note("c16-" + String_FromInt(16)))
+    }
+
+    public static void C17(Keeper b, List<Note> sink) {
+        b.Keep(sink, new Note("c17-" + String_FromInt(17)))
+    }
+
+    public static void C18(List<string> sink) {
+        var acc = "c18"
+        for i in 0..3 { acc = acc + "-" + String_FromInt(i) }
+        sink.Add(acc)
+    }
+
+    // ── units whose values stay local: in the request region ──
+    public static int Local() {
+        let t = "p-" + String_FromInt(5)
+        let l = [t, t + "!"]
+        let n = new Note(t + "?")
+        return l.Count() + String_Length(t) + String_Length(n.Title)
+    }
+
+    public static int LocalLoop(int k) {
+        var out = "["
+        for i in 0..k {
+            if (i > 0) { out = out + "," }
+            out = out + String_FromInt(i)
+        }
+        let closed = out + "]"
+        return String_Length(closed)
+    }
+
+    public static void Check(string name, bool ok) {
+        if (ok) { Console.WriteLine("[PASS] " + name) } else { Console.WriteLine("[FAIL] " + name) }
+    }
+
+    public static void Main() {
+        let sink = new List<string>()
+        let box7 = new Box()
+        let box11 = new Box()
+        let box12 = new Box()
+        let box13 = new Box()
+        let box16 = new Box()
+        let reg = new Reg()
+        let selves = new List<SelfReg>()
+        let notes = new List<Note>()
+        let q = new List<Closure<int, string>>()
+        let keeper = new Keeper("k")
+        var c2 = ""
+        var thrown = ""
+
+        Program.OpenRequest()
+        let m0 = Program.Mark()
+        let local = Program.Local()
+        let m1 = Program.Mark()
+        let loopLen = Program.LocalLoop(4)
+        let m2 = Program.Mark()
+        Program.C1(sink)
+        c2 = Program.C2()
+        let n3: Note = Program.C3()
+        let n4: Note = Program.C4(false)
+        let n5: Note = Program.C5()
+        let h6: Fn = Program.C6()
+        Program.C7(box7)
+        Program.C8(reg)
+        Program.C9(selves)
+        try {
+            Program.C10()
+        } catch e {
+            thrown = Program.MessageOf(e)
+        }
+        Program.C11(box11)
+        Program.C12(box12)
+        Program.C13(box13)
+        Program.C14(sink)
+        Program.C15(q)
+        Program.C16(box16)
+        Program.C17(keeper, notes)
+        Program.C18(sink)
+        Program.CloseRequest()
+
+        Program.Check("local values go to the request region", m1 != m0 && m2 != m1 && local == 9 && loopLen == 9)
+        Program.Check("stored into a parameter's collection", sink.Get(0) == "c1-1")
+        Program.Check("returned string", c2 == "c2-2")
+        Program.Check("returned through a local", n3.Title == "c3-3")
+        Program.Check("returned through ?:", n4.Title == "c4b")
+        Program.Check("returned list element", n5.Title == "c5-5")
+        let f6: Closure<int, string> = h6.F
+        let t6: string = f6(0)
+        Program.Check("returned object holding a lambda capture", t6 == "c6-6")
+        let i7: Note = box7.Item
+        Program.Check("field of a parameter", i7.Title == "c7-7")
+        let i8: Note = reg.Items.Get(0)
+        Program.Check("kept by an instance method", i8.Title == "c8-8")
+        let s9: SelfReg = selves.Get(0)
+        Program.Check("receiver kept by its method", s9.Name == "c9-9")
+        Program.Check("thrown value", thrown == "c10-10")
+        let i11: Note = box11.Item
+        Program.Check("loop variable over a local list", i11.Title == "c11-11")
+        let i12: Note = box12.Item
+        Program.Check("map value", i12.Title == "c12-12")
+        let i13: Note = box13.Item
+        Program.Check("closure call result", i13.Title == "c13-13")
+        Program.Check("interpolated string", sink.Get(1) == "c14-14")
+        let f15: Closure<int, string> = q.Get(0)
+        let t15: string = f15(0)
+        Program.Check("capture sent to Spawn", t15 == "c15-15")
+        let i16: Note = box16.Item
+        Program.Check("result of a method returning its argument", i16.Title == "c16-16")
+        let i17: Note = notes.Get(0)
+        Program.Check("overridden method that stores", i17.Title == "c17-17")
+        Program.Check("string built in a loop then stored", sink.Get(2) == "c18-0-1-2")
+        Console.WriteLine("done")
+    }
+}
