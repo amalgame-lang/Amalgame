@@ -842,6 +842,17 @@ class Program {
         g_let_block_scope.Add(new CoreCase("let_block_scope: post-nested", "[PASS] post-nested outer=7"))
         Program.RunGroup("./tests/samples/let_block_scope.am", "let_block_scope", g_let_block_scope)
 
+        // ── static_fields (7 cases): static fields (#746) ──
+        let g_static_fields: List<CoreCase> = new List<CoreCase>()
+        g_static_fields.Add(new CoreCase("static fields: read and write", "[PASS] read and write"))
+        g_static_fields.Add(new CoreCase("static fields: method call on a static list", "[PASS] method call on a static list"))
+        g_static_fields.Add(new CoreCase("static fields: compound assign", "[PASS] compound assign"))
+        g_static_fields.Add(new CoreCase("static fields: unqualified access", "[PASS] unqualified access in own class"))
+        g_static_fields.Add(new CoreCase("static fields: constant initializers", "[PASS] constant initializers"))
+        g_static_fields.Add(new CoreCase("static fields: lazy initializers", "[PASS] lazy initializers"))
+        g_static_fields.Add(new CoreCase("static fields: assign a new value", "[PASS] assign a new value"))
+        Program.RunGroup("./tests/samples/static_fields.am", "static_fields", g_static_fields)
+
         // ── lambda_v25_nonint (4 cases) ──
         let g_lambda_v25_nonint: List<CoreCase> = new List<CoreCase>()
         g_lambda_v25_nonint.Add(new CoreCase("lambda_v25: Map<User,int>", "[PASS] Map<User,int> ageSum=95"))
