@@ -1,0 +1,66 @@
+namespace Demo
+
+import Amalgame.Collections
+
+// `s += t` on strings concatenates, like `s = s + t` (#745). It used to
+// lower to a C pointer addition that gcc rejected.
+
+public class Person {
+    public Name: string
+
+    public Person(string name) {
+        this.Name = name
+    }
+
+    public void Shout() {
+        this.Name += "!"
+    }
+}
+
+public class Program {
+    public static void Check(string label, string got, string want) {
+        if (got == want) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label + " got=" + got + " want=" + want)
+        }
+    }
+
+    public static void Main(string[] args) {
+        var s: string = "ab"
+        let t: string = "cd"
+        s += t
+        Program.Check("string var", s, "abcd")
+
+        var lit: string = "x"
+        lit += "y"
+        Program.Check("string literal", lit, "xy")
+
+        var inferred = "in"
+        inferred += "ferred"
+        Program.Check("inferred local", inferred, "inferred")
+
+        var acc = ""
+        for i in 0..3 {
+            acc += "z"
+        }
+        Program.Check("in loop", acc, "zzz")
+
+        let p = new Person("bob")
+        p.Name += "by"
+        p.Shout()
+        Program.Check("fields", p.Name, "bobby!")
+
+        var w = String_FromInt(4)
+        w += "{lit}-{s}"
+        Program.Check("interpolated rhs", w, "4xy-abcd")
+
+        var n = 3
+        n += 2
+        if (n == 5) {
+            Console.WriteLine("[PASS] int unchanged")
+        } else {
+            Console.WriteLine("[FAIL] int unchanged")
+        }
+    }
+}

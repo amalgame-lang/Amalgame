@@ -4232,6 +4232,22 @@ public class CGen {
         for i in 0..ac { this.CollectTryAssigned(n.Args.Get(i), inside, names) }
     }
 
+    // #745: true when `lhs += rhs` targets a string (local, field,
+    // element…). Either the target's inferred C type is code_string,
+    // or the RHS is a string (`int += string` is not valid anyway).
+    private bool IsStringPlusAssign(AstNode n) {
+        let lt: string = this.InferTypeFromExpr(n.Left)
+        if (lt == "code_string") { return true }
+        if (n.Left.Kind == NodeKind.IDENTIFIER) {
+            if (this.LocalTypeGet(n.Left.Name) == "code_string") { return true }
+        }
+        if (n.Right != null) {
+            if (n.Right.Kind == NodeKind.LITERAL_STRING) { return true }
+            if (this.InferTypeFromExpr(n.Right) == "code_string") { return true }
+        }
+        return false
+    }
+
     private bool IsAssignOp(string op) {
         return op == "=" || op == "+=" || op == "-=" || op == "*=" || op == "/=" || op == "%="
             || op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>="
@@ -5377,6 +5393,18 @@ public class CGen {
                     this.GenSkipNode = prevSkipA
                     return lhsA + " = " + this.BoxAsVoid(this.EmitExprStr(expr.Right))
                 }
+            }
+            // #745: `s += t` on a string target. C has no string `+=`
+            // (it would emit a pointer addition), so desugar to
+            // `s = s + t` and let the `=` / `+` paths below pick the
+            // concat lowering. The target expression is emitted twice
+            // (as in any `a = a + b` rewrite); targets are lvalues
+            // (local, field, element), so this only matters for an
+            // index expression with side effects.
+            if (expr.Str == "+=" && expr.Left != null && this.IsStringPlusAssign(expr)) {
+                let plus: AstNode = Ast.Binary(expr.Left, "+", expr.Right, expr.Line, expr.Column)
+                let asg: AstNode = Ast.Binary(expr.Left, "=", plus, expr.Line, expr.Column)
+                return this.EmitExprStr(asg)
             }
             var left  = this.EmitExprStr(expr.Left)
             let op    = expr.Str
