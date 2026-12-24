@@ -219,6 +219,12 @@ public class CGen {
     // struct bodies must be emitted once, or gcc stops on
     // `redefinition of 'struct _Amalgame_Net_Http_Cookie'`.
     public ExternalProgsSeen:  List<string>
+    // #746: static fields, keyed "<mangled class>.<field>": C type, raw
+    // Amalgame type, and "1" when the initializer is not a C constant
+    // (the field is then reached through a lazy-init accessor).
+    public StaticFieldC:     Map<string, string>
+    public StaticFieldRaw:   Map<string, string>
+    public StaticFieldLazy:  Map<string, string>
     public ExternalEnumNsArr:  List<string>
 
     // v0.8.37: opaque C types declared as return types in a
@@ -313,6 +319,9 @@ public class CGen {
         this.PkgOpaqueTypes    = new List<string>()
         this.PkgOpaqueTypeNs   = new List<string>()
         this.LocalClasses      = new List<string>()
+        this.StaticFieldC      = new Map<string, string>()
+        this.StaticFieldRaw    = new Map<string, string>()
+        this.StaticFieldLazy   = new Map<string, string>()
         this.IfaceShortNames   = new List<string>()
         this.IfaceMangledNames = new List<string>()
         this.IfaceNodes        = new List<AstNode>()
@@ -396,6 +405,7 @@ public class CGen {
         // Forward-declare every constructor before any class body —
         // see AddFilePass2 for the rationale.
         this.EmitConstructorForwards(prog)
+        this.EmitStaticFieldForwards(prog)
         this.Out.EmitBlank()
         for j in 0..decls {
             let decl = prog.Children.Get(j)
@@ -506,6 +516,7 @@ public class CGen {
     public void AddFilePass2Forwards(AstNode prog) {
         this.EmitConstructorForwards(prog)
         this.EmitMethodForwards(prog)
+        this.EmitStaticFieldForwards(prog)
         // Phase A — assign ids and emit env struct + forward decl for
         // every lambda in this file. The fn bodies themselves land in
         // AddFilePass2Bodies so they can dereference fields on class
@@ -533,6 +544,160 @@ public class CGen {
         // now visible, so typed param unboxing (e.g. `Probe_User* u =
         // (Probe_User*)__arg0;` followed by `u->Name`) lowers cleanly.
         this.EmitLambdaBodies(prog)
+    }
+
+    // ── Static fields (#746) ──────────────────────────
+    //
+    // `public static Count: int = 0` in class Counter is one global per
+    // class, named like the other class-scoped symbols:
+    // `<Ns>_Counter_Count`. `Counter.Count` already lowers to that name
+    // (the class-qualified MEMBER path), so reads, writes, compound
+    // assignments and method calls on the static all go through it.
+    //
+    // Initialization:
+    //   - no initializer, or a C constant one (number, bool, null, plain
+    //     string literal): a C global with a static initializer, ready
+    //     before Main runs.
+    //   - any other initializer (`new List<string>()`, a call, ...):
+    //     evaluated once, on the first access to the field (read or
+    //     write), by a lazy accessor `<sym>__ref()`; `<sym>` is a macro
+    //     for `(*<sym>__ref())`. First use, rather than "before Main",
+    //     works the same for package classes (no init list to collect
+    //     across precompiled objects) and an initializer can read other
+    //     statics whatever the declaration order. An initializer that
+    //     reads its own field sees the zero value. Not synchronized:
+    //     first-touch the field from one thread.
+    // Both storages are C globals, scanned by the GC as roots.
+    //
+    // The instance struct keeps its (unused) slot for the field, so the
+    // struct layout is the same as before static fields were lowered.
+    private bool StaticInitIsConst(AstNode init) {
+        if (init == null) { return true }
+        let k = init.Kind
+        if (k == NodeKind.LITERAL_INT || k == NodeKind.LITERAL_FLOAT || k == NodeKind.LITERAL_BOOL || k == NodeKind.LITERAL_NULL) { return true }
+        if (k == NodeKind.LITERAL_STRING) { return !String_Contains(init.Str, "{") }
+        if (k == NodeKind.UNARY && init.Str == "-" && init.Left != null) {
+            let lk = init.Left.Kind
+            return lk == NodeKind.LITERAL_INT || lk == NodeKind.LITERAL_FLOAT
+        }
+        return false
+    }
+
+    // Register the static fields of `cls` (C symbol prefix `mangled`) and
+    // emit their declarations: `extern T sym;`, or the accessor prototype
+    // + macro for a lazily initialized one.
+    private void EmitStaticFieldForwardsFor(AstNode cls, string mangled) {
+        let mc: int = cls.Children.Count()
+        for i in 0..mc {
+            let m: AstNode = cls.Children.Get(i)
+            if (m.Kind != NodeKind.VAR_DECL || !m.Flag3) { continue }
+            let key: string = mangled + "." + m.Name
+            let ct: string = this.TypeToC(m.Str)
+            let sym: string = mangled + "_" + m.Name
+            this.StaticFieldC.Set(key, ct)
+            this.StaticFieldRaw.Set(key, m.Str)
+            // Element / value type of a static List<T> / Map<K,V>, read by
+            // StaticElemOf (`Counter.Names.Get(i)`).
+            let raw: string = m.Str
+            if (String_StartsWith(raw, "List<") && String_EndsWith(raw, ">")) {
+                this.ListElemSet(mangled + "__static__", m.Name, this.TypeToC(String_Substring(raw, 5, String_Length(raw) - 6)))
+            }
+            if (String_StartsWith(raw, "Map<") && String_EndsWith(raw, ">")) {
+                let mparts: List<string> = this.SplitTopLevelCommas(String_Substring(raw, 4, String_Length(raw) - 5))
+                if (mparts.Count() == 2) {
+                    this.ListElemSet(mangled + "__static__", m.Name, this.TypeToC(String_Trim(mparts.Get(1))))
+                }
+            }
+            if (this.StaticInitIsConst(m.Left)) {
+                this.Out.EmitLine("extern " + ct + " " + sym + ";")
+            } else {
+                this.StaticFieldLazy.Set(key, "1")
+                this.Out.EmitLine(ct + "* " + sym + "__ref(void);")
+                this.Out.EmitLine("#define " + sym + " (*" + sym + "__ref())")
+            }
+        }
+    }
+
+    private void EmitStaticFieldForwards(AstNode prog) {
+        let decls = prog.Children.Count()
+        for i in 0..decls {
+            let decl = prog.Children.Get(i)
+            if (decl.Kind == NodeKind.CLASS_DECL && !decl.Flag2) {
+                this.EmitStaticFieldForwardsFor(decl, this.SymName(decl.Name))
+            }
+        }
+    }
+
+    // Definitions, emitted with the class body (EmitClass).
+    private void EmitStaticFieldDefs(AstNode cls, string name) {
+        let mc: int = cls.Children.Count()
+        for i in 0..mc {
+            let m: AstNode = cls.Children.Get(i)
+            if (m.Kind != NodeKind.VAR_DECL || !m.Flag3) { continue }
+            let ct: string = this.TypeToC(m.Str)
+            let sym: string = name + "_" + m.Name
+            this.LocalTypeClear()
+            if (this.StaticInitIsConst(m.Left)) {
+                if (m.Left == null) {
+                    this.Out.EmitLine(ct + " " + sym + ";")
+                } else {
+                    this.Out.EmitLine(ct + " " + sym + " = " + this.EmitExprStr(m.Left) + ";")
+                }
+            } else {
+                this.Out.EmitLine("static " + ct + " " + sym + "__s;")
+                this.Out.EmitLine("static int " + sym + "__done;")
+                this.Out.EmitLine(ct + "* " + sym + "__ref(void) {")
+                this.Out.Indent_()
+                this.Out.EmitLine("if (!" + sym + "__done) {")
+                this.Out.Indent_()
+                this.Out.EmitLine(sym + "__done = 1;")
+                this.Out.EmitLine(sym + "__s = " + this.EmitExprStr(m.Left) + ";")
+                this.Out.Dedent()
+                this.Out.EmitLine("}")
+                this.Out.EmitLine("return &" + sym + "__s;")
+                this.Out.Dedent()
+                this.Out.EmitLine("}")
+            }
+            this.LocalTypeClear()
+        }
+        this.Out.EmitBlank()
+    }
+
+    // Key of the static field `field` of class `cls` (short name as
+    // written in the source), or "" when `cls` is a local or has no
+    // such static field.
+    private string StaticFieldKeyFor(string cls, string field) {
+        if (this.StaticFieldC.Size() == 0) { return "" }
+        if (String_Length(this.LocalTypeGet(cls)) > 0) { return "" }
+        let k1: string = this.SymName(cls) + "." + field
+        if (this.StaticFieldC.Has(k1)) { return k1 }
+        let ext: string = this.ExternalClassMangled(cls)
+        if (String_Length(ext) > 0) {
+            let k2: string = ext + "." + field
+            if (this.StaticFieldC.Has(k2)) { return k2 }
+        }
+        return ""
+    }
+
+    // Element / value C type of a static List / Map field reached as
+    // `Class.Field` (MEMBER on a class name), "" otherwise.
+    private string StaticElemOf(AstNode mem) {
+        if (mem == null) { return "" }
+        if (mem.Kind != NodeKind.MEMBER || mem.Left == null) { return "" }
+        if (mem.Left.Kind != NodeKind.IDENTIFIER) { return "" }
+        let key: string = this.StaticFieldKeyFor(mem.Left.Name, mem.Name)
+        if (String_Length(key) == 0) { return "" }
+        let owner: string = String_Substring(key, 0, String_IndexOf(key, "."))
+        return this.ListElemGet(owner + "__static__", mem.Name)
+    }
+
+    private bool ClassHasStaticFields(AstNode cls) {
+        let mc: int = cls.Children.Count()
+        for i in 0..mc {
+            let m: AstNode = cls.Children.Get(i)
+            if (m.Kind == NodeKind.VAR_DECL && m.Flag3) { return true }
+        }
+        return false
     }
 
     // Emit forward decls for every non-constructor method in the prog.
@@ -1482,6 +1647,9 @@ public class CGen {
                     if (String_Length(bare) > 0) {
                         return this.FieldTypeGet(bare, expr.Name)
                     }
+                    // #746: `Counter.Count` on a static field.
+                    let sfKeyT: string = this.StaticFieldKeyFor(lname, expr.Name)
+                    if (String_Length(sfKeyT) > 0) { return this.StaticFieldC.Get(sfKeyT) }
                     // Not a local var — check if it's an enum type (Direction.North → Tests_Direction)
                     let symT = this.SymName(lname)
                     if (this.IsEnum(symT)) { return symT }
@@ -1809,6 +1977,8 @@ public class CGen {
                                         let et = this.ListElemGet(this.CurrentClass, fn3)
                                         if (String_Length(et) > 0) { return et }
                                     }
+                                    let sEt: string = this.StaticElemOf(ll)
+                                    if (String_Length(sEt) > 0) { return sEt }
                                     // Bug 10 (v0.8.28): obj.Field.Get(i) where obj is
                                     // a local var of class type C and C.Field is
                                     // `List<T>` or `Map<K,V>`. Without this, the
@@ -2788,6 +2958,8 @@ public class CGen {
                         }
                     }
                 }
+                // #746: static fields live in the package's own object.
+                this.EmitStaticFieldForwardsFor(decl, mangled)
                 // For each interface this external class implements, the
                 // itab const lives in the package's own object; declare it
                 // extern so a consumer can reference it when packing.
@@ -3165,6 +3337,8 @@ public class CGen {
                 return this.ListElemGet(this.CurrentClass, callee.Left.Name)
             }
             if (lll.Kind == NodeKind.IDENTIFIER) {
+                let sEl: string = this.StaticElemOf(callee.Left)
+                if (String_Length(sEl) > 0) { return sEl }
                 let bare4: string = String_Replace(this.LocalTypeGet(lll.Name), "*", "")
                 return this.ListElemGet(bare4, callee.Left.Name)
             }
@@ -3755,6 +3929,7 @@ public class CGen {
         // ordered methods to this class's concrete methods. const → lands
         // in .rodata (flash on MCU); exported so a consumer in another
         // unit can reference it when packing a value.
+        if (this.ClassHasStaticFields(cls)) { this.EmitStaticFieldDefs(cls, name) }
         this.EmitClassItabs(cls, name)
     }
 
@@ -5370,6 +5545,11 @@ public class CGen {
                         // package's namespace, not the consumer's. Symmetric to
                         // ExternalClassMangled for cross-package CLASS dispatch
                         // (PR #521).
+                        // #746: static field of a package class.
+                        let sfKey: string = this.StaticFieldKeyFor(tname, expr.Name)
+                        if (String_Length(sfKey) > 0) {
+                            return String_Replace(sfKey, ".", "_")
+                        }
                         let externalEnumMangled: string = this.ExternalEnumMangled(tname)
                         if (String_Length(externalEnumMangled) > 0) {
                             return externalEnumMangled + "_" + expr.Name
@@ -6181,6 +6361,16 @@ public class CGen {
                         rxType = this.FieldTypeGet(bn, fn)
                         rxElem = bn + "." + fn
                         rxKey  = this.MapKeyOfRaw(this.FieldRawGet(bn, fn))
+                    } else {
+                        // #746: `Class.Field.Method()` on a static field.
+                        let sfKeyR: string = this.StaticFieldKeyFor(vn, fn)
+                        if (String_Length(sfKeyR) > 0) {
+                            let sfOwner: string = String_Substring(sfKeyR, 0, String_IndexOf(sfKeyR, "."))
+                            rxExpr = sfOwner + "_" + fn
+                            rxType = this.StaticFieldC.Get(sfKeyR)
+                            rxElem = sfOwner + "__static__." + fn
+                            rxKey  = this.MapKeyOfRaw(this.StaticFieldRaw.Get(sfKeyR))
+                        }
                     }
                 }
             }
@@ -6430,6 +6620,7 @@ public class CGen {
                             let bare4 = String_Replace(vt4, "*", "")
                             let fn4b  = callee.Left.Name
                             elemType = this.ListElemGet(bare4, fn4b)
+                            if (String_Length(elemType) == 0) { elemType = this.StaticElemOf(callee.Left) }
                         }
                     }
                 }

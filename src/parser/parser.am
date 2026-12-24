@@ -560,7 +560,7 @@ public class Parser {
         if (this.CheckType(TokenType.IDENTIFIER)) {
             let peek = this.Peek(1)
             if (peek.Value == ":") {
-                return this.ParseField(isPublic)
+                return this.ParseField(isPublic, isStatic)
             }
             if (peek.Value == "(") {
                 return this.ParseMethod("void", isPublic, isStatic, isAsync, tok.Line, tok.Column)
@@ -609,13 +609,16 @@ public class Parser {
 
     // ── Field ─────────────────────────────────────────
 
-    private AstNode ParseField(bool isPublic) {
+    private AstNode ParseField(bool isPublic, bool isStatic) {
         let nameTok = this.ExpectIdent()
         this.Expect(":")
         let typeName = this.ParseTypeName()
         let field = Ast.VarDecl(nameTok.Value, false, nameTok.Line, nameTok.Column)
         field.Str  = typeName
         field.Flag = isPublic
+        // #746: `static` field (one storage per class). Flag3 is free on
+        // VAR_DECL (Flag2 is read as "private" by doc_cmd).
+        field.Flag3 = isStatic
         if (this.CheckValue("=")) {
             this.Advance()
             field.Left = this.ParseExpr()
