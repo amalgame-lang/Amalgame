@@ -24,7 +24,10 @@
 Rappel : en phase 3, `region { }`, `@lifetime` et `persist(...)` restent
 **sans effet à l'exécution** sur cible hébergée (tout va au GC). Le
 contrôle garantit qu'un programme accepté reste correct le jour où la
-phase 4 allouera vraiment dans la région.
+phase 4 allouera vraiment dans la région. Depuis la phase 4, un `region { }`
+d'un fichier `@amm` accepté par ce contrôle alloue réellement dans une
+région (`amm-phase4.md`) ; le contrôle marque le bloc (`Str4 =
+"amm-checked"`) et seul un bloc marqué reçoit une région.
 
 ### Niveaux `@lifetime` (spec §3.2)
 
@@ -159,13 +162,14 @@ condition que :
 
 Pas encore garanti / pas encore fait :
 
-- `@amm` / `@gc` et l'allocation réelle en région (phase 4). Sans phase
-  4, rien n'est alloué en région sur cible hébergée.
+- Allocation réelle en région : faite en phase 4 pour les `region { }`
+  des fichiers `@amm` seulement (`amm-phase4.md`) ; ailleurs tout va
+  au GC.
 - `@lifetime(objet)` (phase 6) ; la région de requête *implicite* d'un
   handler `@amm` (sans `@lifetime(.request)` écrit) : seulement dans le
   modèle du mode rapport (§6).
-- `amc fmt` garde `@lifetime` mais perd `region {` (défaut antérieur à la
-  phase 3, à corriger avant de publier la syntaxe).
+- `amc fmt` garde `@lifetime`, `region {`, `setup {` et `@amm` / `@gc`
+  (corrigé en phase 4).
 - Le mode rapport (§6) suppose que les paramètres et `this` sont plus
   anciens que les allocations de la méthode. Dans un vrai handler `@amm`,
   un paramètre peut lui-même être dans la région de requête et `this`

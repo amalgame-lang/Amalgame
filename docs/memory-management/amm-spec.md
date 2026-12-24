@@ -344,7 +344,7 @@ message, phase 6), région de requête implicite des fichiers `@amm`
 
 ### 7.1 Allocation
 
-Une région hébergée est une liste de blocs (64 KiB par défaut) avec un
+Une région hébergée est une liste de blocs (16 Kio par défaut depuis la phase 4) avec un
 pointeur d'allocation (*bump*). Allouer = avancer le pointeur ; libérer
 la région = remettre le pointeur au début et rendre les blocs au pool.
 Les régions de requête viennent d'un **pool par worker** : aucun appel
@@ -416,8 +416,10 @@ at line N but escapes into <destination>; ... Fix: ...`
 - ✅ (phase 3, `region { }` hébergé) aucune valeur allouée dans un
   `region { }` n'est rangée dans un état qui lui survit, si le code hors
   programme respecte la liste « lecture seule » et hors `@c` / FFI
-  (`amm-escape.md` §4). Pas encore : allocation réelle en région
-  (phase 4), `@lifetime` (phases 5-6), région de requête implicite.
+  (`amm-escape.md` §4). Depuis la phase 4, ces valeurs sont réellement
+  allouées en région dans un fichier `@amm` (`amm-phase4.md`). Pas
+  encore : méthodes appelées en région, `@lifetime` à l'exécution
+  (phases 5-6), région de requête implicite, `.copy()`.
 - 🎯 Objectif v0.5 : aucun accès à une valeur de région libérée **quand le contrôle
   d'échappement accepte le programme** (hors `@unsafe` et FFI).
 - ✅ Aucun changement de comportement pour le code `@gc`.

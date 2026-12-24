@@ -52,7 +52,7 @@ pour l'instant : `_runtime.h`, les autres headers et le compilateur sont
 inchangés (C généré identique, §1 bis). La phase 4 l'inclura pour le
 code `@amm`. API et cohabitation avec le GC : `amm-runtime.md`.
 
-- [x] `AmcRegion` : liste de blocs de 64 KiB, allocation *bump*
+- [x] `AmcRegion` : liste de blocs de 64 KiB (16 KiB depuis la phase 4), allocation *bump*
       (alignement 16 octets, bloc dédié au-delà de 16 KiB)
 - [x] Blocs en `GC_MALLOC_UNCOLLECTABLE` (parcourus par Boehm),
       remis à zéro à la libération ; blocs en trop rendus au GC
@@ -70,8 +70,8 @@ code `@amm`. API et cohabitation avec le GC : `amm-runtime.md`.
 - [x] Mode debug `-DAMC_REGION_DEBUG` (poison 0xDD, contrôles, stats) ;
       empoisonnement ASan de la mémoire libérée
 - [x] Tests `tests/region/run.sh` : normal, debug + UBSan, ASan + UBSan
-- [ ] Le mode mémoire entre dans la clé du cache des `.o` précompilés
-      (côté compilateur : phase 4)
+- [x] Le mode mémoire entre dans la clé du cache des `.o` précompilés
+      (fait en phase 4 : `build/<plateforme>-amm/`, `amm-phase4.md` §4)
 
 **Critère :** micro-benchmark allocation + libération d'une région au
 moins 10× plus rapide que les mêmes allocations GC ; tests sous
@@ -148,13 +148,29 @@ Généraliser le contrôle *arena ↛ persistent* de l'embarqué
 
 ## Phase 4 — `@amm` / `@gc` et génération de code
 
-- [ ] `[memory] mode` dans `amalgame.toml`, `@amm` / `@gc` par fichier
-- [ ] c_gen : `AMC_ALLOC` dans les fichiers `@amm` (new, listes,
-      concaténations, boxing générique)
-- [ ] `region { }` et `persist(...)` hébergés (aujourd'hui no-op hors
-      embarqué)
-- [ ] `.copy()` profonde générée par classe
-- [ ] Libération sur toutes les sorties (même mécanisme que `defer`)
+- [x] `[memory] mode` dans `amalgame.toml`, `@amm` / `@gc` par fichier,
+      `amc --memory=gc|amm` ; ignoré sur cible embarquée ; `amc fmt` les garde
+- [x] Le mode mémoire dans la clé du cache des `.o` des paquets
+- [~] c_gen : allocation en région dans les fichiers `@amm` (new, listes,
+      Map / Set, concaténations et interpolations) — **seulement dans un
+      `region { }` contrôlé**, par pointeur de région explicite (pas
+      `AMC_ALLOC` / région courante : voir `amm-phase4.md` §2). Boxing
+      générique : rien à allouer sur 64 bits. Méthodes appelées : GC
+      (phase 7)
+- [x] `region { }` hébergé (`acquire` / `release`) et `persist(...)`
+      (allocations de l'argument au GC) dans les fichiers `@amm`
+- [ ] `.copy()` profonde générée par classe — **non faite** : `x.copy()`
+      est une erreur amc claire en attendant
+- [x] Libération sur toutes les sorties (même `try/finally` que `defer` :
+      fin de bloc, `return`, `break`, `continue`, exception)
+- [ ] Région de requête implicite d'un fichier `@amm` (avec la phase 5)
+
+**Résultat (2026-12-24, `amm-phase4.md`) :** suite 810 PASS / 0 FAIL /
+8 SKIP, golden-c 15/15, C identique à amc 0.9.3 pour les 118 exemples
+sans AMM et pour la cible embarquée ; exemples `@amm` verts sous ASan +
+UBSan + `-DAMC_REGION_DEBUG` (`tools/amm-check/asan.sh`) ; mode rapport :
+0 `[error]`. Micro-benchmark : −44 % de temps, collections du GC ÷ 5,6.
+Taille de bloc par défaut passée à 16 Kio.
 
 ---
 

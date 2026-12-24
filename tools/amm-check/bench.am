@@ -1,0 +1,67 @@
+namespace AmmBench
+
+import Amalgame.Collections
+
+@c_include "<sys/resource.h>"
+@c_include "<time.h>"
+
+// AMM phase 4 micro-benchmark: the same file built twice,
+//   amc --memory=gc  tools/amm-check/bench.am   (region {} = plain block)
+//   amc --memory=amm tools/amm-check/bench.am   (real regions)
+// Each iteration builds a few objects, a list and strings that die with
+// the iteration. Prints the time and the number of GC collections.
+
+public class Row {
+    public Name: string
+    public Qty: int
+    public Row(string name, int qty) {
+        this.Name = name
+        this.Qty = qty
+    }
+}
+
+public class Program {
+    public static int Collections() {
+        @c {
+            return (i64) GC_get_gc_no();
+        }
+        return 0
+    }
+
+    public static int MaxRssKb() {
+        @c {
+            struct rusage ru;
+            getrusage(RUSAGE_SELF, &ru);
+            return (i64) ru.ru_maxrss;
+        }
+        return 0
+    }
+
+    public static int Now() {
+        @c {
+            struct timespec ts;
+            clock_gettime(CLOCK_MONOTONIC, &ts);
+            return (i64) ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+        }
+        return 0
+    }
+
+    public static void Main() {
+        let n = 2000000
+        var total: int = 0
+        let gc0 = Program.Collections()
+        let t0 = Program.Now()
+        for i in 0..n {
+            region {
+                let rows = new List<Row>()
+                for j in 0..4 {
+                    rows.Add(new Row("row-" + String_FromInt(j), j))
+                }
+                let label = "batch " + String_FromInt(i) + ": " + String_FromInt(rows.Count())
+                total = total + String_Length(label) + rows.Count()
+            }
+        }
+        let t1 = Program.Now()
+        Console.WriteLine("total=" + String_FromInt(total) + " ms=" + String_FromInt(t1 - t0) + " gc_collections=" + String_FromInt(Program.Collections() - gc0) + " max_rss_kb=" + String_FromInt(Program.MaxRssKb()))
+    }
+}
