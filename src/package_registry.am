@@ -432,6 +432,9 @@ public class PackageRegistry {
         for i in 0..n {
             let p: LoadedPackage = this.Packages.Get(i)
             if (String_Length(p.Facade) == 0) { continue }
+            // #748: an archive written by another amc version is stale;
+            // the lazy facade compile (PreCompilePackageSources) covers it.
+            if (!PackageRegistry.PrecompileCacheCurrent(p.PkgDir)) { continue }
             let archive: string = PackageRegistry.FacadeArchivePath(p)
             if (File.Exists(archive)) {
                 out.Add(archive)
@@ -544,6 +547,34 @@ public class PackageRegistry {
         let p: string = PackageRegistry.PlatformTag()
         let buildDir: string = Path_Combine(pkgDir, "build")
         return Path_Combine(buildDir, p)
+    }
+
+    // #748: the precompile cache is keyed by amc version. The objects
+    // under PrecompileCacheDir hold code generated (facade) or compiled
+    // (vendored C against the runtime headers) by one amc; an amc with a
+    // different struct layout must not link them. The directory keeps
+    // its name (package scripts and tools point at
+    // `build/<platform>/`); a stamp file next to the objects records the
+    // amc version that wrote them. No stamp (a cache written before this
+    // check existed) or another version means stale: consumers ignore
+    // the objects and fall back to the lazy compile, and the next
+    // `amc package add` / `update` rebuilds them and rewrites the stamp.
+    public static string PrecompileStampPath(string pkgDir) {
+        return Path_Combine(PackageRegistry.PrecompileCacheDir(pkgDir), "amc-version")
+    }
+
+    // True when the package's precompile cache was written by this amc.
+    public static bool PrecompileCacheCurrent(string pkgDir) {
+        let stamp: string = PackageRegistry.PrecompileStampPath(pkgDir)
+        if (!File.Exists(stamp)) { return false }
+        return String_Trim(File.ReadAll(stamp)) == PackageRegistry.AmcVersion()
+    }
+
+    // Record that the package's precompile cache now belongs to this
+    // amc. Callers write it only after the stale objects were replaced
+    // or removed. True on success.
+    public static bool StampPrecompileCache(string pkgDir) {
+        return File.WriteAll(PackageRegistry.PrecompileStampPath(pkgDir), PackageRegistry.AmcVersion() + "\n")
     }
 
     // Lowercased `<os>-<arch>` triple. Used as a directory name

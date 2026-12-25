@@ -1729,7 +1729,9 @@ public class Program {
     //      — persistent, written by `amc package add` when the
     //      manifest declares `[stdlib].precompile = true`. Survives
     //      reboots, shared across all `amc test` invocations.
-    //   2. `<TempDir>/amc-pkg-<class>-<basename>.o` (Program.TempDir)
+    //      Used only when its `amc-version` stamp matches this amc
+    //      (#748, PackageRegistry.PrecompileCacheCurrent).
+    //   2. `<TempDir>/amc-pkg-<version>-<class>-<basename>.o` (Program.TempDir)
     //      — volatile, written here on the lazy path when (1) misses.
     //      Wiped on reboot but cheap to rebuild.
     //   3. Compile fresh.
@@ -1746,12 +1748,31 @@ public class Program {
     public static bool VolatileObjFresh(string obj, List<string> sources) {
         let t: int = File.Mtime(obj)
         if (t <= 0) { return false }
+        if (!Program.BuiltAfterSelf(t)) { return false }
         if (File.Exists("amalgame.lock") && File.Mtime("amalgame.lock") > t) { return false }
         let n: int = sources.Count()
         for i in 0..n {
             if (File.Mtime(sources.Get(i)) > t) { return false }
         }
         return true
+    }
+
+    // #748: false when the running amc binary is newer than an object
+    // stamped `t` (a rebuilt amc with the same version string, e.g. a
+    // development build, may lay out classes differently).
+    public static bool BuiltAfterSelf(int t) {
+        let selfPath: string = Program.ResolveSelfPath()
+        if (String_Length(selfPath) == 0) { return true }
+        let st: int = File.Mtime(selfPath)
+        if (st <= 0) { return true }
+        return st <= t
+    }
+
+    // #748: prefix of the volatile package objects under TempDir. It
+    // carries the amc version so an object compiled by another amc is
+    // never picked up.
+    public static string VolatilePkgPrefix() {
+        return Program.TempDir() + "/amc-pkg-" + PackageRegistry.AmcVersion() + "-"
     }
 
     public static List<string> PreCompilePackageSources(PackageRegistry reg, string amcRuntime) {
@@ -1778,6 +1799,8 @@ public class Program {
             // package (only used if .o is present there; not
             // created here).
             let persistentDir: string = PackageRegistry.PrecompileCacheDir(p.PkgDir)
+            // #748: objects there count only if this amc wrote them.
+            let persistentOk: bool = PackageRegistry.PrecompileCacheCurrent(p.PkgDir)
 
             // Split sources into AM vs C/C++.  AM sources all compile
             // together via a single `amc --lib` invocation (cross-file
@@ -1798,10 +1821,10 @@ public class Program {
 
             // ── AM path: single combined .o per package ───
             if (amSources.Count() > 0) {
-                let amObj: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + ".o"
+                let amObj: string = Program.VolatilePkgPrefix() + p.ClassName + ".o"
                 let amCacheObj: string = persistentDir + "/" + p.ClassName + ".o"
                 var skipAm: bool = false
-                if (File.Exists(amCacheObj)) {
+                if (persistentOk && File.Exists(amCacheObj)) {
                     out.Add(amCacheObj); skipAm = true
                 } else if (File.Exists(amObj) && Program.VolatileObjFresh(amObj, amSources)) {
                     out.Add(amObj); skipAm = true
@@ -1870,12 +1893,12 @@ public class Program {
                     srcLeaf = String_Substring(srcPath, lastSlash + 1, String_Length(srcPath) - lastSlash - 1)
                 }
                 let persistentObj: string = persistentDir + "/" + p.ClassName + "-" + srcLeaf + ".o"
-                if (File.Exists(persistentObj)) {
+                if (persistentOk && File.Exists(persistentObj)) {
                     out.Add(persistentObj)
                     continue
                 }
-                let objPath: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + "-" + srcLeaf + ".o"
-                if (File.Exists(objPath)) {
+                let objPath: string = Program.VolatilePkgPrefix() + p.ClassName + "-" + srcLeaf + ".o"
+                if (File.Exists(objPath) && Program.BuiltAfterSelf(File.Mtime(objPath))) {
                     out.Add(objPath)
                     continue
                 }
