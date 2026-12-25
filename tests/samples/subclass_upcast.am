@@ -6,8 +6,8 @@ import Amalgame.Collections
 // (#748): argument, annotated local, assignment, field, return, list
 // element. A subclass struct starts with its parent's fields, so the
 // upcast is a pointer cast. Methods the subclass does not declare are
-// found on its ancestors. Calls are bound to the declared class of the
-// receiver (no virtual dispatch; use an interface for that).
+// found on its ancestors. A method a subclass redefines dispatches on
+// the runtime type (see virtual_dispatch.am).
 
 public class Shape {
     public Name: string
@@ -56,6 +56,18 @@ public class Tag extends Labeled {
     public Tag(string color) {
         this.Name = "tag"
         this.Color = color
+    }
+}
+
+// Three levels where every level declares fields: Cube starts with
+// Square's struct, which starts with Shape's.
+public class Cube extends Square {
+    public Depth: int
+
+    public Cube(int s, int d) {
+        this.Name = "cube"
+        this.Side = s
+        this.Depth = d
     }
 }
 
@@ -127,6 +139,15 @@ public class Program {
             Console.WriteLine("[PASS] inherited methods")
         } else {
             Console.WriteLine("[FAIL] inherited methods")
+        }
+
+        let cube = new Cube(2, 7)
+        let cs: Shape = cube
+        let csq: Square = cube
+        if (cs.Name == "cube" && csq.Side == 2 && csq.SideArea() == 4 && cube.Depth == 7 && Program.Describe(cube) == "cube") {
+            Console.WriteLine("[PASS] three levels with fields")
+        } else {
+            Console.WriteLine("[FAIL] three levels with fields")
         }
     }
 }

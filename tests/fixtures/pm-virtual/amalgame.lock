@@ -1,0 +1,10 @@
+# amalgame.lock — fixture for the package-class subclassing e2e test
+# (#748, stdlib_test.am::RunPmVirtualE2E). Points at a synthetic
+# fake-virtual package (no real git remote) whose facade declares a
+# class hierarchy with an override.
+
+[[package]]
+name = "fake-virtual"
+git  = "example.com/fake/fake-virtual"
+tag  = "v0.1.0"
+rev  = "deadbeefcafebabe0000000000000000000000ab"

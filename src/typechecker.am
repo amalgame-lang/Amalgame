@@ -81,6 +81,8 @@ public class TypeChecker {
     // #748: "<Class>.<Method>" -> name of a subclass of Class that
     // redefines Method (instance methods). Rebuilt by Check().
     private RedefinedBy:   Map<string, string>
+    // #748: which calls dispatch on the runtime type (shared with the cgen).
+    private Plan:          DispatchPlan
     // Local symbol stack — owned by the TypeChecker (Resolver scopes are popped after resolution)
     private LocalNames:    List<string>
     private LocalTypes:    List<string>
@@ -99,6 +101,11 @@ public class TypeChecker {
     // and the arena↛persistent escape check (§6.4). No-op when false → hosted
     // behavior unchanged.
     public  Embedded:      bool
+    // #748: set while checking a package program attached to this
+    // compilation (not compiled here). Its calls were checked when the
+    // package was compiled, against the subclasses it could see; a
+    // subclass declared here must not turn them into errors.
+    public  CheckingExternal: bool
     // Escape-check origin tracking (per method, embedded-only). PersistLocals
     // = locals bound via persist(...); ArenaLocals = locals bound to a fresh
     // arena allocation. PersistDepth > 0 inside a setup{} block, where
@@ -115,6 +122,7 @@ public class TypeChecker {
         this.Filename      = filename
         this.Symbols       = symbols
         this.RedefinedBy   = new Map<string, string>()
+        this.Plan          = new DispatchPlan()
         this.LocalNames    = new List<string>()
         this.LocalTypes    = new List<string>()
         this.ScopeStarts   = new List<int>()
@@ -122,6 +130,7 @@ public class TypeChecker {
         this.SubstArgs     = new List<string>()
         this.Sources       = new SourceMap()
         this.Embedded      = false
+        this.CheckingExternal = false
         this.PersistLocals = new List<string>()
         this.ArenaLocals   = new List<string>()
         this.PersistDepth  = 0
@@ -246,18 +255,20 @@ public class TypeChecker {
         return false
     }
 
-    // #748: methods are bound to the receiver's declared class (no
-    // dispatch on the runtime type). Index, for every class C and
-    // instance method M, a subclass of C that declares M: a call
-    // `c.M()` through a C reference would then silently run C's (or
-    // C's ancestor's) M on a subclass instance. Classes considered:
-    // every class of the programs the resolver knows in this
-    // compilation (the sources being compiled and the package facades
-    // they load). A subclass declared in a compilation that this one
-    // cannot see (a consumer extending a package class) is not known
-    // here, so the package's own calls are not checked against it.
+    // #748: a method that a subclass overrides (same signature)
+    // dispatches on the runtime type through a vtable (DispatchPlan,
+    // shared with the cgen). A redefinition that cannot dispatch (another
+    // return type, a generic class introducing it, an override of a
+    // package class that has no vtable) is still bound to the receiver's
+    // declared class, so a call `c.M()` through a C reference would run
+    // C's M on a subclass instance: CheckStaticDispatch refuses it. Index,
+    // for every class C and instance method M, a subclass of C that
+    // declares M. Classes considered: every class of the programs the
+    // resolver knows in this compilation (the sources being compiled and
+    // the package facades they load).
     private void BuildRedefinedIndex() {
         this.RedefinedBy = new Map<string, string>()
+        this.Plan = new DispatchPlan()
         let pn: int = this.Symbols.ProgramCount()
         for ip in 0..pn {
             let prog = this.Symbols.ProgramAt(ip)
@@ -265,6 +276,7 @@ public class TypeChecker {
             for ic in 0..cn {
                 let d: AstNode = prog.Children.Get(ic)
                 if (d.Kind != NodeKind.CLASS_DECL || d.Flag2) { continue }
+                this.Plan.Add(prog.Str, d, "")
                 if (String_Length(this.ParentNameOf(d)) == 0) { continue }
                 let mc: int = d.Children.Count()
                 for im in 0..mc {
@@ -311,6 +323,7 @@ public class TypeChecker {
     // `recv.M(...)` where recv's static type is class C and a subclass of
     // C redefines M: refuse rather than run C's M on a subclass instance.
     private void CheckStaticDispatch(AstNode mem) {
+        if (this.CheckingExternal) { return }
         if (this.RedefinedBy.Size() == 0) { return }
         var recv: string = this.GetType(mem.Left)
         if (String_EndsWith(recv, "?") || String_EndsWith(recv, "*")) { recv = String_Substring(recv, 0, String_Length(recv) - 1) }
@@ -319,11 +332,50 @@ public class TypeChecker {
         if (!this.RedefinedBy.Has(key)) { return }
         // A static call (`Shape.Make()`) or a name that is not an instance
         // method of the receiver's class is not a dispatch question.
-        if (this.FindInstanceMethodOnChain(recv, mem.Name) == null) { return }
-        let sub: string = this.RedefinedBy.Get(key)
+        let reached = this.FindInstanceMethodOnChain(recv, mem.Name)
+        if (reached == null) { return }
+        // The call dispatches on the runtime type (vtable): fine.
+        let pk: string = this.Plan.KeyForName(recv)
+        if (String_Length(pk) > 0 && this.Plan.CallDispatches(pk, mem.Name)) { return }
+        // Only a redefinition with the same parameter types can be
+        // mistaken for an override; another parameter list is another
+        // method, and the base one is the right call.
+        let sub: string = this.RedefinerWithSameParams(recv, mem.Name, reached)
+        if (String_Length(sub) == 0) { return }
         this.Error(recv + "." + mem.Name + "() is called through a '" + recv + "' reference, but "
-            + sub + " redefines " + mem.Name + "; amc does not dispatch on the runtime type yet (#748). "
+            + sub + " redefines " + mem.Name + " in a way that cannot dispatch on the runtime type "
+            + "(another signature, a generic class, or a class of another package or namespace; #748). "
             + "Call it on a '" + sub + "', or use an interface.", mem)
+    }
+
+    // #748: a strict subclass of `cls` that declares instance method
+    // `name` with the same parameter types as `m`, "" when none.
+    private string RedefinerWithSameParams(string cls, string name, AstNode m) {
+        let pn: int = this.Symbols.ProgramCount()
+        for ip in 0..pn {
+            let prog = this.Symbols.ProgramAt(ip)
+            let cn = prog.Children.Count()
+            for ic in 0..cn {
+                let d: AstNode = prog.Children.Get(ic)
+                if (d.Kind != NodeKind.CLASS_DECL || d.Flag2) { continue }
+                if (!this.IsSubclassOf(d.Name, cls)) { continue }
+                let mc: int = d.Children.Count()
+                for im in 0..mc {
+                    let x: AstNode = d.Children.Get(im)
+                    if (x.Kind != NodeKind.METHOD_DECL || x.Flag2 || x.Name != name || x.Name == d.Name) { continue }
+                    let xc: int = x.Params.Count()
+                    if (xc != m.Params.Count()) { continue }
+                    var same: bool = true
+                    for pi in 0..xc {
+                        let xp: AstNode = x.Params.Get(pi)
+                        let mp: AstNode = m.Params.Get(pi)
+                        if (String_Trim(xp.Str) != String_Trim(mp.Str)) { same = false }
+                    }
+                    if (same) { return d.Name }
+                }
+            }
+        }
+        return ""
     }
 
     // #748: true when class `actual` extends `expected`, directly or not.
@@ -345,28 +397,21 @@ public class TypeChecker {
     }
 
     // #748: field names of class `cls` in C struct order, mirroring the
-    // cgen (EmitClass): the parent's fields in the order the parent
-    // registered them (its own fields first, then its inherited ones),
-    // then the class's own fields. For a grandchild whose parent and
-    // grandparent both declare fields this is not a prefix-extension of
-    // the parent struct, so such an upcast is refused (no pointer cast
-    // can make it read the right fields).
+    // cgen (EmitClass): the parent's struct (in its own struct order),
+    // then the class's own fields. A vtable pointer, when the hierarchy
+    // has one, is the first member of every class of it, so it does not
+    // change prefixes.
     private string LayoutOf(string cls) {
-        let decl = this.FindClassDecl(cls)
-        if (decl == null) { return "" }
-        var inherited: string = ""
-        let p: string = this.ParentNameOf(decl)
-        if (String_Length(p) > 0) { inherited = this.FieldOrderOf(p, 0) }
-        return this.JoinCsvTc(inherited, this.OwnFieldsCsv(decl))
+        return this.LayoutOfDepth(cls, 0)
     }
 
-    private string FieldOrderOf(string cls, int depth) {
+    private string LayoutOfDepth(string cls, int depth) {
         let decl = this.FindClassDecl(cls)
         if (decl == null || depth > 64) { return "" }
         var inherited: string = ""
         let p: string = this.ParentNameOf(decl)
-        if (String_Length(p) > 0) { inherited = this.FieldOrderOf(p, depth + 1) }
-        return this.JoinCsvTc(this.OwnFieldsCsv(decl), inherited)
+        if (String_Length(p) > 0) { inherited = this.LayoutOfDepth(p, depth + 1) }
+        return this.JoinCsvTc(inherited, this.OwnFieldsCsv(decl))
     }
 
     private bool LayoutIsPrefix(string sub, string base) {

@@ -411,6 +411,71 @@ class Program {
         Program.ShellExit("rm -rf '" + tmp + "'")
     }
 
+    // #748: user classes extending package classes. The fake-virtual
+    // facade is precompiled into an archive like `amc package add` does;
+    // a consumer class extends the package's Greeter (which has a vtable
+    // because the package overrides Greet) and its override is reached
+    // by the package's own code. Plain has no override in the package:
+    // a consumer override stays statically bound, and a call through a
+    // Plain reference is refused.
+    public static void RunPmVirtualE2E() {
+        let tmp = Program.ShellRead("mktemp -d '" + Program.TempDir() + "/pm-virtual-e2e-XXXXXX'")
+        if (String_Length(tmp) == 0) {
+            Console.WriteLine("[FAIL] virtual e2e: mktemp failed")
+            return
+        }
+        Program.ShellExit("cp -r tests/fixtures/pm-virtual/cache '" + tmp + "/cache'")
+        Program.ShellExit("cp tests/fixtures/pm-virtual/amalgame.lock '" + tmp + "/amalgame.lock'")
+        let pkgDir = tmp + "/cache/example.com/fake/fake-virtual/v0.1.0_deadbeef"
+        let buildDir = pkgDir + "/build/" + Program.PlatformTag()
+        Program.ShellExit("mkdir -p '" + buildDir + "'")
+        let amcAbs = Program.ShellRead(Program.RealpathCmd("./amc"))
+        let runtimeAbs = Program.ShellRead(Program.RealpathCmd("runtime"))
+        let cacheAbs = tmp + "/cache"
+        let base = buildDir + "/Greeter-facade"
+        let archive = buildDir + "/libamalgame-pkg-Greeter.a"
+
+        let pc = Program.ShellExit("(cd '" + tmp + "' && AMALGAME_PACKAGES_DIR='" + cacheAbs + "' '" + amcAbs + "' --lib --quiet '" + pkgDir + "/facade.am' -o '" + base + "') > '" + tmp + "/precompile.log' 2>&1")
+        let gc = Program.ShellExit("gcc -O2 -I'" + runtimeAbs + "' -w -c '" + base + ".c' -o '" + base + ".o'")
+        let ar = Program.ShellExit("ar rcs '" + archive + "' '" + base + ".o'")
+        if (pc == 0 && gc == 0 && ar == 0) {
+            Console.WriteLine("[PASS] virtual e2e: package precompiled")
+        } else {
+            Console.WriteLine("[FAIL] virtual e2e: package precompiled")
+            Program.ShellExit("rm -rf '" + tmp + "'")
+            return
+        }
+
+        let userBody = "namespace UserApp\n\nimport Amalgame.Fake.Virtual\n\npublic class Polite extends Greeter {\n    public Level: int\n\n    public Polite(int level) {\n        this.Name = \"polite\"\n        this.Level = level\n    }\n\n    public string Greet() {\n        return \"good day \" + String_FromInt(this.Level)\n    }\n}\n\npublic class Mine extends Plain {\n    public string Hi() {\n        return \"mine\"\n    }\n}\n\npublic class Program {\n    public static void Main() {\n        let p = new Polite(2)\n        let g: Greeter = p\n        let l: Greeter = new Loud()\n        Console.WriteLine(Greeter.Announce(p) + Greeter.Announce(l) + Greeter.Announce(new Greeter()) + g.Greet() + \"/\" + String_FromInt(p.Level))\n        let m = new Mine()\n        Console.WriteLine(m.Hi() + \"/\" + Plain.Call(m))\n    }\n}\n"
+        File.WriteAll(tmp + "/user.am", userBody)
+        let uc = Program.ShellExit("(cd '" + tmp + "' && AMALGAME_PACKAGES_DIR='" + cacheAbs + "' '" + amcAbs + "' -o out user.am --quiet) > '" + tmp + "/usercompile.log' 2>&1")
+        Program.ShellExit("gcc -O2 -I'" + runtimeAbs + "' '" + tmp + "/out.c' '" + archive + "' -lgc -lm -lz -ldl -lpthread -o '" + tmp + "/out' 2> '" + tmp + "/link.log'")
+        let runOut = Program.ShellRead("'" + tmp + "/out' 2>&1")
+        if (uc == 0 && String_Contains(runOut, "[polite:good day 2][loud:HELLO][greeter:hello]good day 2/2")) {
+            Console.WriteLine("[PASS] virtual e2e: package code calls the consumer override")
+        } else {
+            Console.WriteLine("[FAIL] virtual e2e: package code calls the consumer override (exit=" + String_FromInt(uc) + ", got: " + runOut + ")")
+        }
+        if (String_Contains(runOut, "mine/hi")) {
+            Console.WriteLine("[PASS] virtual e2e: package class without vtable stays static")
+        } else {
+            Console.WriteLine("[FAIL] virtual e2e: package class without vtable stays static (got: " + runOut + ")")
+        }
+
+        let badBody = "namespace UserApp\n\nimport Amalgame.Fake.Virtual\n\npublic class Mine extends Plain {\n    public string Hi() {\n        return \"mine\"\n    }\n}\n\npublic class Program {\n    public static void Main() {\n        let q: Plain = new Mine()\n        Console.WriteLine(q.Hi())\n    }\n}\n"
+        File.WriteAll(tmp + "/bad.am", badBody)
+        let badCmd = "(cd '" + tmp + "' && AMALGAME_PACKAGES_DIR='" + cacheAbs + "' '" + amcAbs + "' -o badout bad.am --quiet)"
+        let bc = Program.ShellExit(badCmd)
+        let badLog = Program.ShellRead(badCmd + " 2>&1")
+        if (bc != 0 && String_Contains(badLog, "Plain.Hi() is called through a 'Plain' reference, but Mine redefines Hi")) {
+            Console.WriteLine("[PASS] virtual e2e: override of a package class without vtable rejected")
+        } else {
+            Console.WriteLine("[FAIL] virtual e2e: override of a package class without vtable rejected (exit=" + String_FromInt(bc) + ")")
+        }
+
+        Program.ShellExit("rm -rf '" + tmp + "'")
+    }
+
     public static void Main() {
         Program.InitPlatform()
         // ── io (14 cases) ──
@@ -679,6 +744,9 @@ class Program {
 
         // ── PackageManager facade e2e (project F follow-up) ──
         Program.RunPmFacadeE2E()
+
+        // ── Package classes extended by user code (#748) ──
+        Program.RunPmVirtualE2E()
 
         // ── UDP (v0.8.52: ReceiveFrom + ephemeral BoundPort fix) ──
         let g_udp: List<StdlibCase> = new List<StdlibCase>()

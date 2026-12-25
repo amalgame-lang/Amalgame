@@ -1192,7 +1192,7 @@ class Program {
         g_foreach.Add(new CoreCase("for-in list", "list total: 3"))
         Program.RunGroup("./tests/samples/foreach.am", "foreach", g_foreach)
 
-        // ── subclass_upcast (6 cases): subclass where the base is expected (#748) ──
+        // ── subclass_upcast (7 cases): subclass where the base is expected (#748) ──
         let g_upcast: List<CoreCase> = new List<CoreCase>()
         g_upcast.Add(new CoreCase("upcast: subclass argument", "[PASS] subclass argument"))
         g_upcast.Add(new CoreCase("upcast: annotated local and assignment", "[PASS] annotated local and assignment"))
@@ -1200,7 +1200,25 @@ class Program {
         g_upcast.Add(new CoreCase("upcast: list of base class", "[PASS] list of base class"))
         g_upcast.Add(new CoreCase("upcast: non-redefined method through a base reference", "[PASS] non-redefined method through a base reference"))
         g_upcast.Add(new CoreCase("upcast: inherited methods", "[PASS] inherited methods"))
+        g_upcast.Add(new CoreCase("upcast: three levels with fields", "[PASS] three levels with fields"))
         Program.RunGroup("./tests/samples/subclass_upcast.am", "subclass_upcast", g_upcast)
+
+        // ── virtual_dispatch (13 cases): overrides dispatch on the runtime type (#748) ──
+        let g_vdisp: List<CoreCase> = new List<CoreCase>()
+        g_vdisp.Add(new CoreCase("vdispatch: through a base reference", "[PASS] dispatch through a base reference"))
+        g_vdisp.Add(new CoreCase("vdispatch: through this in the base class", "[PASS] dispatch through this in the base class"))
+        g_vdisp.Add(new CoreCase("vdispatch: four levels with fields", "[PASS] four-level hierarchy with fields at every level"))
+        g_vdisp.Add(new CoreCase("vdispatch: slot introduced by a middle class", "[PASS] slot introduced by a middle class"))
+        g_vdisp.Add(new CoreCase("vdispatch: inherited implementation", "[PASS] inherited implementation"))
+        g_vdisp.Add(new CoreCase("vdispatch: void method with arguments", "[PASS] void method with arguments"))
+        g_vdisp.Add(new CoreCase("vdispatch: in a constructor", "[PASS] dispatch in a constructor"))
+        g_vdisp.Add(new CoreCase("vdispatch: list of base class", "[PASS] list of base class"))
+        g_vdisp.Add(new CoreCase("vdispatch: override and interface", "[PASS] override and interface"))
+        g_vdisp.Add(new CoreCase("vdispatch: other signature shadows", "[PASS] other signature shadows"))
+        g_vdisp.Add(new CoreCase("vdispatch: closure field and static factory", "[PASS] closure field and static factory"))
+        g_vdisp.Add(new CoreCase("vdispatch: generic subclass override", "[PASS] generic subclass override"))
+        g_vdisp.Add(new CoreCase("vdispatch: class without overrides unchanged", "[PASS] class without overrides unchanged"))
+        Program.RunGroup("./tests/samples/virtual_dispatch.am", "virtual_dispatch", g_vdisp)
 
         // ── map_int_keys (14 cases, issue #662) ──
         let g_map_int_keys: List<CoreCase> = new List<CoreCase>()
@@ -1337,14 +1355,11 @@ class Program {
         Program.RunCheckFail("untyped lambda param rejected",
             "./tests/samples/bug13_lambda_param_bad.am",
             "cannot infer the type of lambda parameter `c` (used as `c.Name`); annotate it as `(c: T) =>`")
-        // #748: a grandchild whose struct does not start with the base's.
-        Program.RunCheckFail("upcast with incompatible layout rejected",
-            "./tests/samples/subclass_upcast_bad.am",
-            "Cannot assign 'Cube' to 's' of type 'Shape'")
-        // #748: a redefined method called through a base-class reference.
+        // #748: a method redefined with another return type (not an
+        // override) called through a base-class reference.
         Program.RunCheckFail("redefined method through a base reference rejected",
             "./tests/samples/subclass_dispatch_bad.am",
-            "Shape.Area() is called through a 'Shape' reference, but Square redefines Area; amc does not dispatch on the runtime type yet (#748). Call it on a 'Square', or use an interface.")
+            "Shape.Area() is called through a 'Shape' reference, but Square redefines Area in a way that cannot dispatch on the runtime type")
         Program.RunCheckFail("redefined method through an intermediate class rejected",
             "./tests/samples/subclass_dispatch_bad.am",
             "Polygon.Area() is called through a 'Polygon' reference, but Square redefines Area")

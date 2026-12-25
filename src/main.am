@@ -612,9 +612,11 @@ public class AmalgameCompiler {
         // External programs are type-checked too so referenced
         // signatures stay consistent; cgen will still skip their
         // emission in pass 2.
+        tc.CheckingExternal = true
         for ti2 in 0..extCount {
             tc.Check(externalProgs.Get(ti2))
         }
+        tc.CheckingExternal = false
         if (tc.HasErrors()) {
             Console.WriteError(tc.FormatErrors())
             this.ExitCode = 1
