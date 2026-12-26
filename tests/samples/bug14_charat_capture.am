@@ -1,0 +1,65 @@
+namespace Demo
+
+import Amalgame.String
+
+// String.CharAt returns a one-byte string (#763), and a lambda capture
+// of a local built by a call on `new X()` or a call chain keeps its
+// class type (#766).
+
+public class Builder {
+    public Name: string
+    public Count: int
+    public Builder() {
+        this.Name = "b"
+        this.Count = 0
+    }
+    public Builder With(string n) {
+        this.Name = n
+        this.Count = this.Count + 1
+        return this
+    }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        let s: string = "a,b"
+        let c: string = String.CharAt(s, 1)
+        let d: string = String_CharAt(s, 2)
+        if (c == "," && d == "b" && String.CharAt(s, 0) == "a") {
+            Console.WriteLine("[PASS] CharAt returns a string")
+        } else {
+            Console.WriteLine("[FAIL] CharAt returns a string")
+        }
+        if (String.CharAt(s, 3) == "" && String.CharAt(s, -1) == "" && String.Length(String.CharAt(s, 1)) == 1) {
+            Console.WriteLine("[PASS] CharAt out of range is empty")
+        } else {
+            Console.WriteLine("[FAIL] CharAt out of range is empty")
+        }
+        let joined: string = String.CharAt(s, 2) + String.CharAt(s, 0)
+        if (joined == "ba" && "{String.CharAt(s, 1)}" == ",") {
+            Console.WriteLine("[PASS] CharAt in expressions")
+        } else {
+            Console.WriteLine("[FAIL] CharAt in expressions got=" + joined)
+        }
+
+        let b = new Builder().With("x")
+        let f = (k: int) => {
+            if (b.Name == "x" && k == 1) {
+                Console.WriteLine("[PASS] capture of new X().M()")
+            } else {
+                Console.WriteLine("[FAIL] capture of new X().M()")
+            }
+            return 0
+        }
+        f(1)
+        let b2 = new Builder().With("y").With("z")
+        let g = (k: int) => {
+            return b2.Count + k
+        }
+        if (g(10) == 12 && b2.Name == "z") {
+            Console.WriteLine("[PASS] capture of a call chain")
+        } else {
+            Console.WriteLine("[FAIL] capture of a call chain")
+        }
+    }
+}

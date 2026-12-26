@@ -409,6 +409,17 @@ static inline char String_CharAt(code_string s, i64 i) {
     return s[i];
 }
 
+/* What `String.CharAt(s, i)` / `String_CharAt(s, i)` lower to in
+   Amalgame code: the byte at i as a one-byte string, "" when i is out
+   of range (the type the typechecker and docs give CharAt). The C
+   `String_CharAt` above keeps returning a `char` for C code that calls
+   it directly (#763). */
+static inline code_string String_CharAtString(code_string s, i64 i) {
+    if (!s || i < 0) return "";
+    if (i >= (i64) strlen(s)) return "";
+    return String_Substring(s, i, 1);
+}
+
 /* ─────────────────────────────────────────────
    Runes (Unicode code points, UTF-8)
    Length / Substring / CharAt count bytes; these count code points.
