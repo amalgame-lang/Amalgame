@@ -890,6 +890,18 @@ class Program {
         Program.RunMultiFile("multifile: field of a class in a later file", "Late: cross-file 10",
             "'./tests/samples/decl_order_multi/main.am' './tests/samples/decl_order_multi/late.am'")
 
+        // ── binders (8 cases): tuple and match-expression binders ──
+        let g_binders: List<CoreCase> = new List<CoreCase>()
+        g_binders.Add(new CoreCase("binders: tuple binders in expressions", "[PASS] tuple binders in expressions"))
+        g_binders.Add(new CoreCase("binders: var tuple binders", "[PASS] var tuple binders"))
+        g_binders.Add(new CoreCase("binders: tuple binder captured by a lambda", "[PASS] tuple binder captured by a lambda"))
+        g_binders.Add(new CoreCase("binders: match expression guard binder", "[PASS] match expression guard binder"))
+        g_binders.Add(new CoreCase("binders: match expression bare binder and guard", "[PASS] match expression bare binder and guard"))
+        g_binders.Add(new CoreCase("binders: match expression variant binders", "[PASS] match expression variant binders"))
+        g_binders.Add(new CoreCase("binders: variant guard and string payload", "[PASS] match expression variant guard and string payload"))
+        g_binders.Add(new CoreCase("binders: match expression on a call subject", "[PASS] match expression on a call subject"))
+        Program.RunGroup("./tests/samples/binders.am", "binders", g_binders)
+
         // ── static_fields (7 cases): static fields (#746) ──
         let g_static_fields: List<CoreCase> = new List<CoreCase>()
         g_static_fields.Add(new CoreCase("static fields: read and write", "[PASS] read and write"))
