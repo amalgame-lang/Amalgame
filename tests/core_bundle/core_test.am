@@ -848,6 +848,16 @@ class Program {
         g_closure_ac.Add(new CoreCase("closure call: local unchanged", "[PASS] closure local unchanged"))
         Program.RunGroup("./tests/samples/closure_assign_call.am", "closure_assign_call", g_closure_ac)
 
+        // ── bug14_charat_capture (5 cases): String.CharAt is a string (#763),
+        //    captures of `new X().M()` and call chains (#766) ──
+        let g_bug14: List<CoreCase> = new List<CoreCase>()
+        g_bug14.Add(new CoreCase("bug14: CharAt returns a string", "[PASS] CharAt returns a string"))
+        g_bug14.Add(new CoreCase("bug14: CharAt out of range", "[PASS] CharAt out of range is empty"))
+        g_bug14.Add(new CoreCase("bug14: CharAt in expressions", "[PASS] CharAt in expressions"))
+        g_bug14.Add(new CoreCase("bug14: capture of new X().M()", "[PASS] capture of new X().M()"))
+        g_bug14.Add(new CoreCase("bug14: capture of a call chain", "[PASS] capture of a call chain"))
+        Program.RunGroup("./tests/samples/bug14_charat_capture.am", "bug14_charat_capture", g_bug14)
+
         // ── generic_classes (5 cases) ──
         let g_generic_classes: List<CoreCase> = new List<CoreCase>()
         g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))
@@ -1384,6 +1394,11 @@ class Program {
         Program.RunMultiFile("multifile: logger",          "[LOG] Game started",   mfFiles)
         Program.RunMultiFile("multifile: cross-file clamp", "Clamped: 100",        mfFiles)
         Program.RunMultiFile("multifile: enemy",           "Enemy: Dragon",        mfFiles)
+        // #767: an input named json.am (another namespace) keeps the
+        // bundled json.am attached, so `Json` resolves.
+        Program.RunCmdGrep("multifile: input named json.am",
+            "./amc --check './tests/samples/json_named_input/main.am' './tests/samples/json_named_input/json.am'",
+            "Check OK")
 
         // ── Phase 3: LSP cases (38) ────────────────────
         // Fixtures pre-built at tests/core_bundle/fixtures/lsp_*.bin

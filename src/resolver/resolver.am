@@ -1868,6 +1868,15 @@ public class FullResolver {
             }
         } else if (callee.Left.Kind == NodeKind.THIS_EXPR) {
             recvType = this.CurrentClass
+        } else if (callee.Left.Kind == NodeKind.NEW_EXPR) {
+            // #766: `new Builder().With(x)` — the class being built
+            // (a generic one is rejected below like a generic local).
+            recvType = callee.Left.Name
+            if (String_Length(callee.Left.Str2) > 0) { return "" }
+        } else if (callee.Left.Kind == NodeKind.CALL) {
+            // #766: a chain, `new B().With(a).With(b)` or `Make(1).Twin()`:
+            // the receiver is what the inner call returns.
+            recvType = this.InferCaptureHint(callee.Left)
         } else {
             return ""
         }

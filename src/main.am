@@ -335,6 +335,7 @@ public class AmalgameCompiler {
             // can consume it for #include filtering.
             let inputNs:    List<string> = new List<string>()
             let inputLeafs: List<string> = new List<string>()
+            let inputLeafNs: List<string> = new List<string>()
 
             // Build the list of files whose imports we want to scan:
             // the user's CLI inputs PLUS each registered package's
@@ -373,6 +374,7 @@ public class AmalgameCompiler {
                     } else {
                         inputLeafs.Add(ipath)
                     }
+                    inputLeafNs.Add(AmalgameCompiler.DeclaredNamespace(ipath))
                 }
                 let isrc: string = File.ReadAll(ipath)
                 let ilines: List<string> = String_Split(isrc, "\n")
@@ -451,11 +453,15 @@ public class AmalgameCompiler {
                 // De-duplicate against inputs (by leaf basename — the
                 // path strings may differ between relative and absolute
                 // forms) and against explicit externals (full path
-                // expected to match).
+                // expected to match). #767: a same-named file is the
+                // bundled one only if it declares the same namespace —
+                // a package source or input that happens to be called
+                // json.am must not hide the bundled json.am.
                 var dup: bool = false
+                let candNs: string = AmalgameCompiler.DeclaredNamespace(candidate)
                 let ilc: int = inputLeafs.Count()
                 for ilf in 0..ilc {
-                    if (inputLeafs.Get(ilf) == leaf) { dup = true }
+                    if (inputLeafs.Get(ilf) == leaf && inputLeafNs.Get(ilf) == candNs) { dup = true }
                 }
                 let ecc: int = this.ExternalFiles.Count()
                 for ec in 0..ecc {
@@ -464,7 +470,7 @@ public class AmalgameCompiler {
                     let extSlash: int = String_LastIndexOf(extPath, "/")
                     if (extSlash >= 0) {
                         let extLeaf: string = String_Substring(extPath, extSlash + 1, String_Length(extPath) - extSlash - 1)
-                        if (extLeaf == leaf) { dup = true }
+                        if (extLeaf == leaf && AmalgameCompiler.DeclaredNamespace(extPath) == candNs) { dup = true }
                     }
                 }
                 if (!dup) {
@@ -750,6 +756,27 @@ public class AmalgameCompiler {
             Console.WriteError("  cgen:      " + phaseSw.Reset())
         }
         this.Diag.PrintCompileOk("Build")
+    }
+
+    // The namespace a .am file declares (its first `namespace X.Y`
+    // line outside `//` comments), "" if none or unreadable. #767: the
+    // bundled-stdlib auto-attach uses it to tell the bundled json.am
+    // from another file that only shares its base name.
+    public static string DeclaredNamespace(string path) {
+        if (!File.Exists(path)) { return "" }
+        let lines: List<string> = String_Split(File.ReadAll(path), "\n")
+        let ln: int = lines.Count()
+        for i in 0..ln {
+            let trimmed: string = String_TrimStart(lines.Get(i))
+            if (String_StartsWith(trimmed, "//")) { continue }
+            if (String_StartsWith(trimmed, "namespace ")) {
+                var body: string = String_From(trimmed, 10)
+                let cmt: int = String_IndexOf(body, "//")
+                if (cmt >= 0) { body = String_Substring(body, 0, cmt) }
+                return String_Trim(body)
+            }
+        }
+        return ""
     }
 
     // v0.8.51: walk a list of .am file paths, append every `import X.Y`

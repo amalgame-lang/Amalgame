@@ -2727,7 +2727,8 @@ public class CGen {
                     return "(" + iCall + " ? " + iCall + " : \"\")"
                 }
             }
-            let cCallee = String_Replace(callee, ".", "_")
+            var cCallee: string = String_Replace(callee, ".", "_")
+            if (cCallee == "String_CharAt") { cCallee = "String_CharAtString" }   // #763
             let cCall  = cCallee + rest
             let retT   = this.BuiltinCallReturnType(cCallee)
             if (String_Length(retT) > 0) {
@@ -6463,6 +6464,10 @@ public class CGen {
             if (isSelfCall && this.VCallFor.Size() > 0 && this.VCallFor.Has(callee)) {
                 calleeEmit = this.VCallFor.Get(callee)
             }
+            // #763: CharAt is a string in Amalgame (docs, resolver, the
+            // inference above); the C `String_CharAt` returns a char and
+            // stays as is for C callers, so call its string twin.
+            if (calleeEmit == "String_CharAt") { calleeEmit = "String_CharAtString" }
             var callStr = calleeEmit + "("
             var first = true
             if (isSelfCall) {

@@ -547,7 +547,7 @@ class Program {
         g_collections.Add(new StdlibCase("Collections: Set.Remove", "after remove: 1"))
         Program.RunGroup("./tests/samples/stdlib_collections.am", "", "collections", g_collections)
 
-        // ── json (32 cases) ──
+        // ── json (33 cases) ──
         let g_json: List<StdlibCase> = new List<StdlibCase>()
         g_json.Add(new StdlibCase("Json: parse null", "[PASS] parse null"))
         g_json.Add(new StdlibCase("Json: parse true", "[PASS] parse true"))
@@ -574,6 +574,7 @@ class Program {
         g_json.Add(new StdlibCase("Json: encode escape", "[PASS] encode escape"))
         g_json.Add(new StdlibCase("Json: round-trip nested", "[PASS] round-trip nested"))
         g_json.Add(new StdlibCase("Json: escape direct", "[PASS] escape direct"))
+        g_json.Add(new StdlibCase("Json: escape control characters", "[PASS] escape control characters"))
         g_json.Add(new StdlibCase("Json: chained calls", "[PASS] chained calls"))
         g_json.Add(new StdlibCase("Json: nesting limit", "[PASS] nesting limit"))
         g_json.Add(new StdlibCase("Json: nesting far too deep", "[PASS] nesting far too deep"))
