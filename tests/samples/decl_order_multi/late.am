@@ -1,0 +1,13 @@
+namespace Demo
+
+public class Late {
+    public Name: string
+    public Count: int
+
+    public Late(string n) {
+        this.Name = n
+        this.Count = String_Length(n)
+    }
+
+    public static Late Of(string n) { return new Late(n) }
+}
