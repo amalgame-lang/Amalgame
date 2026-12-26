@@ -1,0 +1,11 @@
+namespace Demo
+
+// #768: main.am is compiled before late.am and reads a field of a class
+// declared there.
+
+public class Program {
+    public static void Main(string[] args) {
+        let x = Late.Of("cross-file")
+        Console.WriteLine("Late: {x.Name} " + String_FromInt(x.Count))
+    }
+}

@@ -867,6 +867,19 @@ class Program {
         g_let_block_scope.Add(new CoreCase("let_block_scope: post-nested", "[PASS] post-nested outer=7"))
         Program.RunGroup("./tests/samples/let_block_scope.am", "let_block_scope", g_let_block_scope)
 
+        // ── decl_order (6 cases): methods using a class declared later (#768) ──
+        let g_decl_order: List<CoreCase> = new List<CoreCase>()
+        g_decl_order.Add(new CoreCase("decl order: via local", "[PASS] later class via local"))
+        g_decl_order.Add(new CoreCase("decl order: via call chain", "[PASS] later class via call chain"))
+        g_decl_order.Add(new CoreCase("decl order: field of a parameter", "[PASS] later class field of a parameter"))
+        g_decl_order.Add(new CoreCase("decl order: interpolation", "[PASS] later class field in interpolation"))
+        g_decl_order.Add(new CoreCase("decl order: string method compared", "[PASS] later class string method compared"))
+        g_decl_order.Add(new CoreCase("decl order: enum field", "[PASS] later class with an enum field"))
+        Program.RunGroup("./tests/samples/decl_order.am", "decl_order", g_decl_order)
+        // #768: the first file reads a field of a class of the second.
+        Program.RunMultiFile("multifile: field of a class in a later file", "Late: cross-file 10",
+            "'./tests/samples/decl_order_multi/main.am' './tests/samples/decl_order_multi/late.am'")
+
         // ── static_fields (7 cases): static fields (#746) ──
         let g_static_fields: List<CoreCase> = new List<CoreCase>()
         g_static_fields.Add(new CoreCase("static fields: read and write", "[PASS] read and write"))

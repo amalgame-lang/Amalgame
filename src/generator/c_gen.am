@@ -55,6 +55,32 @@ public class Emitter {
         this.Indent = this.Indent - 1
     }
 
+    // #768: line bookkeeping to move a struct body earlier. Only
+    // meaningful when not streaming (lines kept in memory).
+    public bool IsStreaming() { return this.Streaming }
+
+    public int LineCount() { return this.Lines.Count() }
+
+    // Remove lines [from, to) and return them joined by "\n".
+    public string TakeLines(int from, int to) {
+        var text: string = ""
+        for i in from..to {
+            if (i > from) { text = text + "\n" }
+            text = text + this.Lines.Get(i)
+        }
+        var k: int = to - 1
+        while (k >= from) {
+            this.Lines.RemoveAt(k)
+            k = k - 1
+        }
+        return text
+    }
+
+    // Put `text` (one or more lines) before line `at`.
+    public void InsertBefore(int at, string text) {
+        this.Lines.Set(at, text + "\n" + this.Lines.Get(at))
+    }
+
     public string GetOutput() {
         var result = ""
         let count = this.Lines.Count()
@@ -259,6 +285,16 @@ public class CGen {
     private CurUnit:      string
     public VCallFor:      Map<string, string>
     private StructLinesC: Map<string, string>
+    // #768: local classes whose struct body is not emitted yet, the ones
+    // a method already emitted reads a field of (value: the line to move
+    // the body above).
+    private StructPending: Map<string, string>
+    private StructNeeded:  Map<string, string>
+    private StructPendingN: int
+    // #768: line where the decl (or lambda bodies) being emitted starts,
+    // and where each local enum body starts ("-1" until emitted).
+    private CurAnchor:     int
+    private LocalEnumLine: Map<string, string>
     private VtMembersMemo: Map<string, string>
 
     // Classes declared in the current compilation unit, accumulated by
@@ -350,6 +386,11 @@ public class CGen {
         this.CurUnit           = ""
         this.VCallFor          = new Map<string, string>()
         this.StructLinesC      = new Map<string, string>()
+        this.StructPending     = new Map<string, string>()
+        this.StructNeeded      = new Map<string, string>()
+        this.StructPendingN    = 0
+        this.CurAnchor         = 0
+        this.LocalEnumLine     = new Map<string, string>()
         this.VtMembersMemo     = new Map<string, string>()
         this.ParamIfaceKeys    = new List<string>()
         this.ParamIfaceVals    = new List<string>()
@@ -545,6 +586,7 @@ public class CGen {
     public void AddFilePass2Forwards(AstNode prog) {
         this.EmitConstructorForwards(prog)
         this.EmitMethodForwards(prog)
+        this.RegisterClassTypesEarly(prog)
         this.EmitStaticFieldForwards(prog)
         // #748: vtables of the classes that dispatch virtually.
         this.EmitVtForwards(prog)
@@ -553,6 +595,91 @@ public class CGen {
         // AddFilePass2Bodies so they can dereference fields on class
         // structs (like u->Name) whose bodies emit there.
         this.EmitLambdaForwards(prog)
+    }
+
+    // #768: method and field types of every class, known before any body
+    // is emitted. EmitClass records them again (same values) when the
+    // class itself is emitted; until then, a method of a class emitted
+    // earlier that calls `Later.Of(...)` or reads `later.Name` saw no
+    // type (a `void*` local, a field read on it that gcc refused).
+    private void RegisterClassTypesEarly(AstNode prog) {
+        let saved: string = this.CurrentClass
+        let decls = prog.Children.Count()
+        for i in 0..decls {
+            let decl = prog.Children.Get(i)
+            if (decl.Kind == NodeKind.ENUM_DECL) {
+                let en: string = this.SymName(decl.Name)
+                if (!this.LocalEnumLine.Has(en)) { this.LocalEnumLine.Set(en, "-1") }
+                continue
+            }
+            if (decl.Kind != NodeKind.CLASS_DECL || decl.Flag2) { continue }
+            let name: string = this.SymName(decl.Name)
+            if (!this.Out.IsStreaming() && !this.StructPending.Has(name)) {
+                this.StructPending.Set(name, "1")
+                this.StructPendingN = this.StructPendingN + 1
+            }
+            this.CurrentClass = name
+            this.RegisterFieldTypes(decl, name)
+            let mc: int = decl.Children.Count()
+            for j in 0..mc {
+                let m = decl.Children.Get(j)
+                if (m.Kind == NodeKind.METHOD_DECL && m.Name != decl.Name && !m.Flag3) {
+                    this.MethodRetSet(name, m.Name, this.TypeToC(m.Str))
+                    this.MethodRetRawSet(name, m.Name, m.Str)
+                }
+            }
+        }
+        this.CurrentClass = saved
+    }
+
+    // #768: a field of C class type `ctype` (pointer or not) is read in
+    // code emitted now. If that class's struct body comes later, note it:
+    // EmitClass then moves the body above the decl being emitted now.
+    private void NoteFieldRead(string ctype) {
+        if (this.StructPendingN == 0 || this.Out.IsStreaming()) { return }
+        let bare: string = String_Trim(String_Replace(ctype, "*", ""))
+        if (String_Length(bare) == 0) { return }
+        if (this.StructPending.Has(bare) && this.StructPending.Get(bare) == "1" && !this.StructNeeded.Has(bare)) {
+            this.StructNeeded.Set(bare, String_FromInt(this.CurAnchor))
+        }
+    }
+
+    // A simple enum of a package: its full body is emitted with the
+    // package's declarations, before any body of this compile.
+    private bool IsEnumType(string ct) {
+        let n: int = this.ExternalEnums.Count()
+        for i in 0..n {
+            if (this.ExternalEnumNsArr.Get(i) + "_" + this.ExternalEnums.Get(i) == ct) { return true }
+        }
+        return false
+    }
+
+    // True when the struct body of C class `c` can stand at line `at`:
+    // every member (lines "ctype|name") is a pointer, a scalar, an
+    // interface value, a package enum or a local enum whose body is
+    // above `at`.
+    private bool StructMovable(string c, int at) {
+        if (!this.StructLinesC.Has(c)) { return false }
+        let rows: List<string> = String_Split(this.StructLinesC.Get(c), "\n")
+        let n: int = rows.Count()
+        for i in 0..n {
+            let row: string = rows.Get(i)
+            if (String_Length(row) == 0) { continue }
+            let bar: int = String_LastIndexOf(row, "|")
+            if (bar < 0) { return false }
+            let ct: string = String_Trim(String_Substring(row, 0, bar))
+            if (String_EndsWith(ct, "*")) { continue }
+            if (ct == "i64" || ct == "i32" || ct == "double" || ct == "float" || ct == "f64" || ct == "f32" || ct == "u8" || ct == "int" || ct == "char" || ct == "code_bool" || ct == "code_string" || ct == "bool") { continue }
+            if (this.IsInterface(ct)) { continue }
+            if (this.LocalEnumLine.Has(ct)) {
+                let el: int = String_ToInt(this.LocalEnumLine.Get(ct))
+                if (el >= 0 && el < at) { continue }
+                return false
+            }
+            if (this.IsEnumType(ct)) { continue }
+            return false
+        }
+        return true
     }
 
     // Pass 2b — bodies only. Class struct + method bodies, lambda fn
@@ -574,6 +701,7 @@ public class CGen {
         // Phase C — emit each lambda fn body. Class struct bodies are
         // now visible, so typed param unboxing (e.g. `Probe_User* u =
         // (Probe_User*)__arg0;` followed by `u->Name`) lowers cleanly.
+        if (!this.Out.IsStreaming()) { this.CurAnchor = this.Out.LineCount() }
         this.EmitLambdaBodies(prog)
     }
 
@@ -2754,6 +2882,7 @@ public class CGen {
             let objName = String_Substring(expr, 0, dotIdx)
             let field2  = String_Substring(expr, dotIdx + 1, String_Length(expr) - dotIdx - 1)
             let objType = this.LocalTypeGet(objName)
+            if (this.StructPendingN > 0) { this.NoteFieldRead(objType) }
             let bareT   = String_Replace(objType, "*", "")
             // v0.9.1 (#730): a field typed by a type parameter of a
             // generic class (`r.Value` on a `Result<int, string>`) holds
@@ -3905,6 +4034,7 @@ public class CGen {
 
     private void EmitDecl(AstNode decl) {
         let k = decl.Kind
+        if (!this.Out.IsStreaming()) { this.CurAnchor = this.Out.LineCount() }
         if (k == NodeKind.ENUM_DECL) { this.EmitEnum(decl) }
         if (k == NodeKind.CLASS_DECL) { this.EmitClass(decl) }
         if (k == NodeKind.INLINE_C_INCLUDE) {
@@ -3929,6 +4059,7 @@ public class CGen {
 
     private void EmitEnum(AstNode en) {
         let name  = this.SymName(en.Name)
+        if (this.LocalEnumLine.Has(name) && !this.Out.IsStreaming()) { this.LocalEnumLine.Set(name, String_FromInt(this.Out.LineCount())) }
         let count = en.Children.Count()
 
         // Check if this is an algebraic enum (any variant has payload types)
@@ -4078,39 +4209,11 @@ public class CGen {
         }
     }
 
-    private void EmitClass(AstNode cls) {
-        let name    = this.SymName(cls.Name)
+    // Record the C types of the instance fields of `cls` (C name
+    // `name`) for method emission. #768: also called from the forward
+    // pass, so methods of classes emitted earlier know them.
+    private void RegisterFieldTypes(AstNode cls, string name) {
         let members = cls.Children.Count()
-
-        // Interface: emit the itab struct body (one fn-ptr per method, in
-        // declaration order = stable slot numbering) and nothing else —
-        // no object struct, no _new(), no method stubs. Dispatch happens
-        // through the itab at call sites.
-        if (cls.Flag2) {
-            this.Out.EmitLine("struct " + name + "_itab {")
-            this.Out.Indent_()
-            for i in 0..members {
-                let im = cls.Children.Get(i)
-                if (im.Kind == NodeKind.METHOD_DECL) {
-                    this.Out.EmitLine(this.IfaceFnPtrField(im) + ";")
-                    // Register the return type so InferTypeFromExpr can
-                    // type `iface.Method()` — without it, `x.Name() == s`
-                    // on a string-returning interface method lowered to a
-                    // pointer compare instead of code_string_equals.
-                    this.MethodRetSet(name, im.Name, this.TypeToC(im.Str))
-                    this.MethodRetRawSet(name, im.Name, im.Str)
-                }
-            }
-            this.Out.Dedent()
-            this.Out.EmitLine("};")
-            this.Out.EmitBlank()
-            return
-        }
-
-        // Track current class for field-type lookups inside methods
-        this.CurrentClass = name
-
-        // Record field C types for later method emission
         for i in 0..members {
             let m  = cls.Children.Get(i)
             let mk = m.Kind
@@ -4159,8 +4262,46 @@ public class CGen {
                 }
             }
         }
+    }
+
+    private void EmitClass(AstNode cls) {
+        let name    = this.SymName(cls.Name)
+        let members = cls.Children.Count()
+
+        // Interface: emit the itab struct body (one fn-ptr per method, in
+        // declaration order = stable slot numbering) and nothing else —
+        // no object struct, no _new(), no method stubs. Dispatch happens
+        // through the itab at call sites.
+        if (cls.Flag2) {
+            this.Out.EmitLine("struct " + name + "_itab {")
+            this.Out.Indent_()
+            for i in 0..members {
+                let im = cls.Children.Get(i)
+                if (im.Kind == NodeKind.METHOD_DECL) {
+                    this.Out.EmitLine(this.IfaceFnPtrField(im) + ";")
+                    // Register the return type so InferTypeFromExpr can
+                    // type `iface.Method()` — without it, `x.Name() == s`
+                    // on a string-returning interface method lowered to a
+                    // pointer compare instead of code_string_equals.
+                    this.MethodRetSet(name, im.Name, this.TypeToC(im.Str))
+                    this.MethodRetRawSet(name, im.Name, im.Str)
+                }
+            }
+            this.Out.Dedent()
+            this.Out.EmitLine("};")
+            this.Out.EmitBlank()
+            return
+        }
+
+        // Track current class for field-type lookups inside methods
+        this.CurrentClass = name
+
+        // Record field C types for later method emission
+        this.RegisterFieldTypes(cls, name)
 
         // Struct fields
+        var structStart: int = -1
+        if (!this.Out.IsStreaming()) { structStart = this.Out.LineCount() }
         this.Out.EmitLine("struct _" + name + " {")
         this.Out.Indent_()
         // Embed the parent's struct members first if this class extends
@@ -4186,6 +4327,19 @@ public class CGen {
         this.Out.Dedent()
         this.Out.EmitLine("};")
         this.Out.EmitBlank()
+        // #768: a method emitted earlier reads a field of this class:
+        // move the struct body above the decl that did.
+        if (this.StructPending.Has(name) && this.StructPending.Get(name) == "1") {
+            this.StructPending.Set(name, "0")
+            this.StructPendingN = this.StructPendingN - 1
+        }
+        if (structStart >= 0 && this.StructNeeded.Has(name)) {
+            let at: int = String_ToInt(this.StructNeeded.Get(name))
+            if (at < structStart && this.StructMovable(name, at)) {
+                let moved: string = this.Out.TakeLines(structStart, this.Out.LineCount())
+                this.Out.InsertBefore(at, moved)
+            }
+        }
 
         // Forward declare non-constructor methods only
         for i in 0..members {
@@ -5950,6 +6104,7 @@ public class CGen {
             // Use a let-binding for complex receivers.
             if (expr.Flag) {
                 let target = this.EmitExprStr(expr.Left)
+                if (this.StructPendingN > 0) { this.NoteFieldRead(this.InferTypeFromExpr(expr.Left)) }
                 return "(" + target + " ? " + target + "->" + expr.Name + " : NULL)"
             }
             if (expr.Left != null) {
@@ -5980,10 +6135,12 @@ public class CGen {
                         // Enum or static class access: TokenType.NEWLINE → Ns_TokenType_NEWLINE
                         return this.SymName(tname) + "_" + expr.Name
                     }
+                    if (this.StructPendingN > 0) { this.NoteFieldRead(this.LocalTypeGet(tname)) }
                     return tname + "->" + expr.Name
                 }
             }
             let target = this.EmitExprStr(expr.Left)
+            if (this.StructPendingN > 0) { this.NoteFieldRead(this.InferTypeFromExpr(expr.Left)) }
             return target + "->" + expr.Name
         }
         NodeKind.BINARY => {
