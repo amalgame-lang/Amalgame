@@ -1,0 +1,10 @@
+namespace Demo
+
+// #767: an input file named json.am (namespace Demo) must not stop the
+// bundled json.am from being attached.
+
+public class Program {
+    public static void Main(string[] args) {
+        Console.WriteLine(Helper.Encode1())
+    }
+}

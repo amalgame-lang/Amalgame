@@ -731,31 +731,44 @@ public class Json {
     // Escape a string for embedding in a JSON string literal. Does
     // NOT add surrounding quotes — Encode does that. Handles the
     // RFC 8259 mandatory escapes (\" \\ \b \f \n \r \t) plus
-    // \u-escapes for any other ASCII control (0x00-0x1F).
+    // \u-escapes for any other ASCII control (0x00-0x1F) (#764: these
+    // used to be left raw). One pass counts what to add; a string with
+    // nothing to escape (the usual case) is returned as is.
     public static string EscapeString(string s) {
-        // Nothing to escape (the usual case) → return s as is: the loop
-        // below allocates several strings per character.
-        if (!String_Contains(s, "\"") && !String_Contains(s, "\\")
-            && !String_Contains(s, "\n") && !String_Contains(s, "\t")
-            && !String_Contains(s, String_FromByte(13))
-            && !String_Contains(s, String_FromCodepoint(8))
-            && !String_Contains(s, String_FromCodepoint(12))) {
-            return s
+        var r: string = s
+        @c {
+            const unsigned char* p = (const unsigned char*) s;
+            size_t extra = 0;
+            if (p) {
+                for (; *p; p++) {
+                    unsigned char c = *p;
+                    if (c == 34 || c == 92 || c == 8 || c == 12 || c == 10 || c == 13 || c == 9) extra += 1;
+                    else if (c < 32) extra += 5;
+                }
+            }
+            if (extra > 0) {
+                static const char hex[] = "0123456789abcdef";
+                char* b = (char*) GC_MALLOC_ATOMIC(strlen(s) + extra + 1);
+                char* o = b;
+                for (p = (const unsigned char*) s; *p; p++) {
+                    unsigned char c = *p;
+                    char e = 0;
+                    if (c == 34) e = 34;
+                    else if (c == 92) e = 92;
+                    else if (c == 8) e = 98;
+                    else if (c == 12) e = 102;
+                    else if (c == 10) e = 110;
+                    else if (c == 13) e = 114;
+                    else if (c == 9) e = 116;
+                    if (e != 0) { *o++ = 92; *o++ = e; }
+                    else if (c < 32) { *o++ = 92; *o++ = 117; *o++ = 48; *o++ = 48; *o++ = hex[c >> 4]; *o++ = hex[c & 15]; }
+                    else *o++ = (char) c;
+                }
+                *o = 0;
+                r = (code_string) b;
+            }
         }
-        let n: int = String_Length(s)
-        let out = new List<string>()
-        for i in 0..n {
-            let c: string = String_CharAtUnchecked(s, i)   // i < n = String_Length(s)
-            if      (c == "\"") { out.Add("\\\"") }
-            else if (c == "\\") { out.Add("\\\\") }
-            else if (c == "\n") { out.Add("\\n") }
-            else if (c == String_FromByte(13)) { out.Add("\\r") }  // see lexer.am "\r" workaround
-            else if (c == "\t") { out.Add("\\t") }
-            else if (c == String_FromCodepoint(8))  { out.Add("\\b") }
-            else if (c == String_FromCodepoint(12)) { out.Add("\\f") }
-            else { out.Add(c) }
-        }
-        return String_Join(out, "")
+        return r
     }
 
     // ── Factories ────────────────────────────────────
