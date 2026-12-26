@@ -1,0 +1,96 @@
+namespace Demo
+
+// Locals, parameters and fields named like a C keyword or a name of the
+// C prelude get a C-safe name in the generated C (#765).
+
+public enum Shape {
+    Circle(int)
+    Square(int)
+}
+
+public class Box {
+    public long: int
+    public default: string
+    public Box(int short, string char) {
+        this.long = short
+        this.default = char
+    }
+    public int Twice() { return long * 2 }
+    public string Describe() { return "{this.default}={this.long}" }
+}
+
+public class Boom {
+    public Message: string
+    public Boom(string m) { this.Message = m }
+}
+
+public class Program {
+    public static int Plus(int signed, int unsigned) { return signed + unsigned }
+
+    public static int Area(Shape s) {
+        match s {
+            Circle(register) => return register * 3,
+            Square(volatile) => return volatile * volatile
+        }
+        return 0
+    }
+
+    public static void Main(string[] args) {
+        let long: string = "x"
+        var auto: int = 1
+        let unix: int = 5
+        let errno: int = 6
+        let self: string = "me"
+        let i64: int = 2
+        if (long == "x" && auto + unix + errno + i64 == 14 && self == "me") {
+            Console.WriteLine("[PASS] reserved locals")
+        } else {
+            Console.WriteLine("[FAIL] reserved locals")
+        }
+
+        let xs = new List<int>()
+        xs.Add(4)
+        xs.Add(5)
+        for register in xs { auto = auto + register }
+        if (auto == 10 && Program.Plus(auto, 1) == 11) {
+            Console.WriteLine("[PASS] reserved for-in variable and parameters")
+        } else {
+            Console.WriteLine("[FAIL] reserved for-in variable and parameters")
+        }
+
+        let f = (char: int) => { return char + unix }
+        let g: Closure<int, int> = const => const * 2
+        if (f(1) == 6 && g(4) == 8) {
+            Console.WriteLine("[PASS] reserved lambda parameters and captures")
+        } else {
+            Console.WriteLine("[FAIL] reserved lambda parameters and captures")
+        }
+
+        let b = new Box(3, "d")
+        b.long = b.long + 1
+        if (b.long == 4 && b.Twice() == 8 && b.Describe() == "d=4" && b.default == "d") {
+            Console.WriteLine("[PASS] reserved fields")
+        } else {
+            Console.WriteLine("[FAIL] reserved fields")
+        }
+
+        let msg: string = "{long}-{unix}-{b.long}"
+        if (msg == "x-5-4") {
+            Console.WriteLine("[PASS] reserved names in interpolations")
+        } else {
+            Console.WriteLine("[FAIL] reserved names in interpolations got=" + msg)
+        }
+
+        var caught: string = ""
+        try {
+            throw new Boom("boom")
+        } catch extern {
+            caught = "c"
+        }
+        if (caught == "c" && Program.Area(Shape.Circle(2)) == 6 && Program.Area(Shape.Square(3)) == 9) {
+            Console.WriteLine("[PASS] reserved catch and match binders")
+        } else {
+            Console.WriteLine("[FAIL] reserved catch and match binders")
+        }
+    }
+}
