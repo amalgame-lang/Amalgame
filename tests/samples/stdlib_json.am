@@ -256,13 +256,13 @@ class Program {
 
         // ── #764: other control characters are \u-escaped ─
         // Fast path (only a control char) and slow path (with a quote).
-        let ctl1: string = Json.EscapeString("a" + String_FromByte(1) + "b" + String_FromByte(31))
-        let ctl2: string = Json.EscapeString("q\"" + String_FromByte(1) + String_FromCodepoint(8) + String_FromByte(127))
-        let ctlRt = Json.Parse(Json.Encode(Json.OfString("x" + String_FromByte(2))))
-        if (ctl1 == "a\\u0001b\\u001f" && ctl2 == "q\\\"\\u0001\\b" + String_FromByte(127) && ctlRt.Ok && ctlRt.Value.AsString() == "x" + String_FromByte(2)) {
+        let escC1: string = Json.EscapeString("a" + String_FromByte(1) + "b" + String_FromByte(31))
+        let escC2: string = Json.EscapeString("q\"" + String_FromByte(1) + String_FromCodepoint(8) + String_FromByte(127))
+        let escCRt = Json.Parse(Json.Encode(Json.OfString("x" + String_FromByte(2))))
+        if (escC1 == "a\\u0001b\\u001f" && escC2 == "q\\\"\\u0001\\b" + String_FromByte(127) && escCRt.Ok && escCRt.Value.AsString() == "x" + String_FromByte(2)) {
             Console.WriteLine("[PASS] escape control characters")
         } else {
-            Console.WriteLine("[FAIL] escape control characters got=" + ctl1 + " / " + ctl2)
+            Console.WriteLine("[FAIL] escape control characters got=" + escC1 + " / " + escC2)
         }
 
         // ── Chained calls on the parse result (v0.8.99) ─
