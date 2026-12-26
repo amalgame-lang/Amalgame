@@ -164,7 +164,21 @@ public class Cat extends Animal {
     }
     public string Speak() { return "meow" }
 }
+
+let a: Animal = new Cat("Tom")   // a subclass instance where the base is expected
+Console.WriteLine(a.Speak())     // "meow": the runtime type's method
 ```
+
+A method that a subclass redefines with the same signature (same
+return type and parameter types) is an override: a call through a
+base-class reference, including `this` inside the base class, runs the
+method of the object's runtime class. Only hierarchies that contain such
+an override carry a vtable; calls on other classes stay direct calls.
+amc refuses, at compile time, a call through a base reference to a
+method that a subclass redefines without overriding it (another return
+type, an override introduced by a generic class, or a user class
+overriding a method of a package class that has no override in its own
+package): call it on the subclass, or use an interface.
 
 ### Data classes / records
 

@@ -1,0 +1,46 @@
+// facade.am — fake-virtual fixture (#748).
+//
+// Greeter has a vtable in the package's own object because Loud, in the
+// same package, overrides Greet. A consumer class that extends Greeter
+// and overrides Greet is called by the package's code (Announce)
+// through that vtable. Plain has no override in the package, so it has
+// no vtable: a consumer override of Plain.Hi stays statically bound and
+// a call through a Plain reference is refused by the typechecker.
+
+namespace Amalgame.Fake.Virtual
+
+public class Greeter {
+    public Name: string
+
+    public Greeter() {
+        this.Name = "greeter"
+    }
+
+    public string Greet() {
+        return "hello"
+    }
+
+    public static string Announce(Greeter g) {
+        return "[" + g.Name + ":" + g.Greet() + "]"
+    }
+}
+
+public class Loud extends Greeter {
+    public Loud() {
+        this.Name = "loud"
+    }
+
+    public string Greet() {
+        return "HELLO"
+    }
+}
+
+public class Plain {
+    public string Hi() {
+        return "hi"
+    }
+
+    public static string Call(Plain p) {
+        return p.Hi()
+    }
+}

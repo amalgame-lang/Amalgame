@@ -1,0 +1,16 @@
+# Manifest for the fake-virtual fixture (#748): a pure-Amalgame facade
+# with a class hierarchy that dispatches virtually (Greeter / Loud) and
+# a class without any override (Plain), to test user classes that
+# extend package classes.
+
+[package]
+name           = "fake-virtual"
+version        = "0.1.0"
+license        = "Apache-2.0"
+schema-version = 1
+
+[stdlib]
+classes   = ["Greeter", "Loud", "Plain"]
+header    = "virtual-stub.h"
+namespace = "Amalgame.Fake.Virtual"
+facade    = "facade.am"

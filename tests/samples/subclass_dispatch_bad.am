@@ -1,9 +1,12 @@
 namespace Demo
 
-// amc binds a method call to the receiver's declared class (#748): a
-// call through a base-class reference to a method that a subclass
-// redefines would run the base method on a subclass instance. The
-// typechecker refuses such calls.
+// A method that a subclass redefines with the same parameters but
+// another return type is not an override (#748): the subclass method
+// only shadows the base one, so it cannot dispatch on the runtime type.
+// A call through a base-class reference (including `this` in the base
+// class) would run the base method on a subclass instance; the
+// typechecker refuses it. With the same signature the call dispatches
+// (see virtual_dispatch.am).
 
 public class Shape {
     public Name: string
@@ -22,8 +25,8 @@ public class Polygon extends Shape {
 }
 
 public class Square extends Polygon {
-    public int Area() {
-        return 4
+    public string Area() {
+        return "four"
     }
 }
 

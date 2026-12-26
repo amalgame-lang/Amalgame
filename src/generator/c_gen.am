@@ -250,12 +250,16 @@ public class CGen {
     // (filled in pass 1, before any body is emitted).
     public ClassParentC:       Map<string, string>
     public MethodDeclByCallee: Map<string, AstNode>
-    // #748: field names (CSV) in struct order, and in the order EmitClass
-    // registers them (own fields first, then the copied parent fields:
-    // that is what a grandchild copies). An upcast is a plain pointer cast
-    // only when the base layout is a prefix of the subclass layout.
-    public ClassLayoutC:       Map<string, string>
-    public ClassFieldOrderC:   Map<string, string>
+    // #748: virtual dispatch plan (see DispatchPlan), the namespace of the
+    // file whose classes are being registered, the dispatcher that
+    // replaces a method symbol at a call site ("<C>_<M>" ->
+    // "<C>_<M>__vcall"), and the struct members each class was emitted
+    // with ("ctype|name" lines), copied by its subclasses.
+    public Plan:          DispatchPlan
+    private CurUnit:      string
+    public VCallFor:      Map<string, string>
+    private StructLinesC: Map<string, string>
+    private VtMembersMemo: Map<string, string>
 
     // Classes declared in the current compilation unit, accumulated by
     // EmitForwardDecl during AddFilePass1. Lets EmitCalleeStr / TypeToC
@@ -342,8 +346,11 @@ public class CGen {
         this.IfaceNodes        = new List<AstNode>()
         this.ClassParentC      = new Map<string, string>()
         this.MethodDeclByCallee = new Map<string, AstNode>()
-        this.ClassLayoutC      = new Map<string, string>()
-        this.ClassFieldOrderC  = new Map<string, string>()
+        this.Plan              = new DispatchPlan()
+        this.CurUnit           = ""
+        this.VCallFor          = new Map<string, string>()
+        this.StructLinesC      = new Map<string, string>()
+        this.VtMembersMemo     = new Map<string, string>()
         this.ParamIfaceKeys    = new List<string>()
         this.ParamIfaceVals    = new List<string>()
         this.CurrentSource     = ""
@@ -425,6 +432,8 @@ public class CGen {
         // see AddFilePass2 for the rationale.
         this.EmitConstructorForwards(prog)
         this.EmitStaticFieldForwards(prog)
+        // #748: vtables of the classes that dispatch virtually.
+        this.EmitVtForwards(prog)
         this.Out.EmitBlank()
         for j in 0..decls {
             let decl = prog.Children.Get(j)
@@ -505,6 +514,7 @@ public class CGen {
     }
 
     public void AddFilePass1(AstNode prog) {
+        this.CurUnit = prog.Str
         let decls = prog.Children.Count()
         for i in 0..decls {
             let decl = prog.Children.Get(i)
@@ -536,6 +546,8 @@ public class CGen {
         this.EmitConstructorForwards(prog)
         this.EmitMethodForwards(prog)
         this.EmitStaticFieldForwards(prog)
+        // #748: vtables of the classes that dispatch virtually.
+        this.EmitVtForwards(prog)
         // Phase A — assign ids and emit env struct + forward decl for
         // every lambda in this file. The fn bodies themselves land in
         // AddFilePass2Bodies so they can dereference fields on class
@@ -803,32 +815,19 @@ public class CGen {
 
     // ── Inheritance (#748) ────────────────────────────
     //
-    // A subclass struct starts with a copy of its parent's fields (see
+    // A subclass struct starts with a copy of its parent's struct (see
     // EmitClass), so a `Sub*` can be used as a `Base*`: the upcast is a
     // plain C pointer cast, emitted where a subclass value reaches a
     // base-typed slot (call argument, annotated local, assignment,
-    // return). Method calls stay statically bound to the receiver's
-    // declared class; a method the class does not declare is looked up
-    // in its ancestors.
+    // return). A method the class does not declare is looked up in its
+    // ancestors. A call to a method that a subclass overrides goes
+    // through the vtable of its hierarchy (see DispatchPlan and the
+    // "Virtual dispatch" section); every other call is a direct call.
 
     // Record `cls` (C name `mangled`): its parent and its methods.
     private void RegisterClassShape(AstNode cls, string mangled, string parentC) {
+        this.Plan.Add(this.CurUnit, cls, mangled)
         if (String_Length(parentC) > 0) { this.ClassParentC.Set(mangled, parentC) }
-        var own: string = ""
-        let fc: int = cls.Children.Count()
-        for fi in 0..fc {
-            let f: AstNode = cls.Children.Get(fi)
-            if (f.Kind == NodeKind.VAR_DECL) {
-                if (String_Length(own) > 0) { own = own + "," }
-                own = own + f.Name
-            }
-        }
-        var inherited: string = ""
-        if (String_Length(parentC) > 0 && this.ClassFieldOrderC.Has(parentC)) {
-            inherited = this.ClassFieldOrderC.Get(parentC)
-        }
-        this.ClassFieldOrderC.Set(mangled, this.JoinCsv(own, inherited))
-        this.ClassLayoutC.Set(mangled, this.JoinCsv(inherited, own))
         let mc: int = cls.Children.Count()
         for i in 0..mc {
             let m: AstNode = cls.Children.Get(i)
@@ -856,25 +855,62 @@ public class CGen {
         return a + "," + b
     }
 
+    // C name of the parent of C class `c`, "" if none. The plan resolves
+    // parents once every class (local and external) is registered, so a
+    // local class extending a package class finds its package parent.
+    private string ParentC(string c) {
+        let k: string = this.Plan.KeyOfC(c)
+        if (String_Length(k) > 0) {
+            let pk: string = this.Plan.ParentOf(k)
+            if (String_Length(pk) > 0) {
+                let pc: string = this.Plan.CNameOf(pk)
+                if (String_Length(pc) > 0) { return pc }
+            }
+        }
+        if (this.ClassParentC.Has(c)) { return this.ClassParentC.Get(c) }
+        return ""
+    }
+
+    // Field names of C class `c` in struct order: its parent's layout,
+    // then its own fields. "?" when the class is unknown.
+    private string LayoutCsvC(string c, int depth) {
+        let k: string = this.Plan.KeyOfC(c)
+        if (String_Length(k) == 0 || depth > 64) { return "?" }
+        let d: AstNode = this.Plan.DeclOf(k)
+        if (d == null) { return "?" }
+        var own: string = ""
+        let fc: int = d.Children.Count()
+        for fi in 0..fc {
+            let f: AstNode = d.Children.Get(fi)
+            if (f.Kind == NodeKind.VAR_DECL) {
+                if (String_Length(own) > 0) { own = own + "," }
+                own = own + f.Name
+            }
+        }
+        let p: string = this.ParentC(c)
+        if (String_Length(p) == 0) { return own }
+        let inh: string = this.LayoutCsvC(p, depth + 1)
+        if (inh == "?") { return "?" }
+        return this.JoinCsv(inh, own)
+    }
+
     // True when the struct of C class `base` is a prefix of the struct of
-    // `sub`, so a `sub*` can be read as a `base*`. Not the case today for
-    // a grandchild whose parent and grandparent both declare fields
-    // (EmitClass copies the parent's fields in registration order).
+    // `sub`, so a `sub*` can be read as a `base*`.
     private bool LayoutPrefixC(string sub, string base) {
-        if (!this.ClassLayoutC.Has(sub) || !this.ClassLayoutC.Has(base)) { return false }
-        let ls: string = this.ClassLayoutC.Get(sub)
-        let lb: string = this.ClassLayoutC.Get(base)
+        let ls: string = this.LayoutCsvC(sub, 0)
+        let lb: string = this.LayoutCsvC(base, 0)
+        if (ls == "?" || lb == "?") { return false }
         if (String_Length(lb) == 0 || ls == lb) { return true }
         return String_StartsWith(ls, lb + ",")
     }
 
     // True when C class `sub` strictly derives from C class `base`.
     private bool IsSubclassC(string sub, string base) {
-        var cur: string = sub
+        var cur: string = this.ParentC(sub)
         var hops: int = 0
-        while (this.ClassParentC.Has(cur) && hops < 64) {
-            cur = this.ClassParentC.Get(cur)
+        while (String_Length(cur) > 0 && hops < 64) {
             if (cur == base) { return true }
+            cur = this.ParentC(cur)
             hops = hops + 1
         }
         return false
@@ -904,17 +940,229 @@ public class CGen {
         if (!String_EndsWith(callee, suffix)) { return "" }
         if (this.MethodDeclByCallee.Has(callee)) { return "" }
         let recvC: string = String_Substring(callee, 0, String_Length(callee) - String_Length(suffix))
-        var cur: string = recvC
+        var cur: string = this.ParentC(recvC)
         var hops: int = 0
-        while (this.ClassParentC.Has(cur) && hops < 64) {
-            cur = this.ClassParentC.Get(cur)
+        while (String_Length(cur) > 0 && hops < 64) {
             if (this.MethodDeclByCallee.Has(cur + suffix)) {
                 if (this.LayoutPrefixC(recvC, cur)) { return cur }
                 return ""
             }
+            cur = this.ParentC(cur)
             hops = hops + 1
         }
         return ""
+    }
+
+    // ── Virtual dispatch (#748) ───────────────────────
+    //
+    // For a class C of a hierarchy that carries a vtable (DispatchPlan):
+    //   struct C__vt { R (*M)(void* self, P p); ... };   one fn per slot
+    //   R C_M__vthunk(void* self, P p);   C's implementation of slot M,
+    //                                     for every slot C fills itself
+    //   static inline R C_M__vcall(C* self, P p)          the dispatcher
+    //   static const struct C__vt C__vtbl = { ... };     C's vtable
+    // The root's struct starts with `const void* __amc_vt;` (so every
+    // class of the hierarchy has it at offset 0), C_new stores &C__vtbl
+    // there, and a call to M on a C receiver calls C_M__vcall instead of
+    // C_M. C_M itself keeps its name and meaning (C's implementation).
+    // Classes outside such hierarchies are emitted exactly as before.
+
+    // Plan key of C class `c` when it carries a vtable pointer, else "".
+    private string VtKeyOfC(string c) {
+        if (this.Plan.Empty()) { return "" }
+        let k: string = this.Plan.KeyOfC(c)
+        if (String_Length(k) == 0) { return "" }
+        if (!this.Plan.HasVt(k)) { return "" }
+        return k
+    }
+
+    // ", P1 a, P2 b" for the parameters of `m`.
+    private string VtParamsC(AstNode m) {
+        var s: string = ""
+        let pc: int = m.Params.Count()
+        for i in 0..pc {
+            let p: AstNode = m.Params.Get(i)
+            s = s + ", " + this.TypeToC(p.Str) + " " + p.Name
+        }
+        return s
+    }
+
+    // ", a, b" for the parameters of `m`.
+    private string VtArgsC(AstNode m) {
+        var s: string = ""
+        let pc: int = m.Params.Count()
+        for i in 0..pc {
+            let mp: AstNode = m.Params.Get(i)
+            s = s + ", " + mp.Name
+        }
+        return s
+    }
+
+    // Struct members ("ctype|name") of a class of a vtable hierarchy: the
+    // parent's members (or the vtable pointer for the root), then its own
+    // fields. Computed from the declarations, so it does not depend on
+    // the order in which classes are emitted.
+    private List<string> VtStructMembers(string c, int depth) {
+        if (this.VtMembersMemo.Has(c)) { return String_Split(this.VtMembersMemo.Get(c), "\n") }
+        let out: List<string> = new List<string>()
+        let k: string = this.Plan.KeyOfC(c)
+        if (String_Length(k) == 0 || depth > 64) { return out }
+        let d: AstNode = this.Plan.DeclOf(k)
+        if (d == null) { return out }
+        let p: string = this.ParentC(c)
+        if (String_Length(p) > 0) {
+            let inh: List<string> = this.VtStructMembers(p, depth + 1)
+            let ic: int = inh.Count()
+            for i in 0..ic {
+                if (String_Length(inh.Get(i)) > 0) { out.Add(inh.Get(i)) }
+            }
+        } else {
+            out.Add("const void*|__amc_vt")
+        }
+        let fc: int = d.Children.Count()
+        for fi in 0..fc {
+            let f: AstNode = d.Children.Get(fi)
+            if (f.Kind == NodeKind.VAR_DECL) { out.Add(this.TypeToC(f.Str) + "|" + f.Name) }
+        }
+        var joined: string = ""
+        let oc: int = out.Count()
+        for i in 0..oc {
+            if (i > 0) { joined = joined + "\n" }
+            joined = joined + out.Get(i)
+        }
+        this.VtMembersMemo.Set(c, joined)
+        return out
+    }
+
+    // Vtable struct, thunk prototypes and dispatchers of class `c` (plan
+    // key `key`). Registers the dispatchers for the call sites.
+    private void EmitVtDecls(string key, string c) {
+        let slots: List<string> = this.Plan.Slots(key)
+        let sc: int = slots.Count()
+        if (sc == 0) { return }
+        this.Out.EmitLine("struct " + c + "__vt {")
+        this.Out.Indent_()
+        for si in 0..sc {
+            let s: string = slots.Get(si)
+            let im: AstNode = this.Plan.EligibleMethod(this.Plan.SlotIntro(key, s), s)
+            if (im == null) { continue }
+            this.Out.EmitLine(this.TypeToC(im.Str) + " (*" + s + ")(void* self" + this.VtParamsC(im) + ");")
+        }
+        this.Out.Dedent()
+        this.Out.EmitLine("};")
+        for si in 0..sc {
+            let s: string = slots.Get(si)
+            if (this.Plan.SlotOwner(key, s) != key) { continue }
+            let m: AstNode = this.Plan.EligibleMethod(key, s)
+            if (m == null) { continue }
+            let retC: string = this.TypeToC(m.Str)
+            this.Out.EmitLine(retC + " " + c + "_" + s + "__vthunk(void* self" + this.VtParamsC(m) + ");")
+            var ret: string = "return "
+            if (retC == "void") { ret = "" }
+            this.Out.EmitLine("static inline " + retC + " " + c + "_" + s + "__vcall(" + c + "* self" + this.VtParamsC(m) + ") { " + ret + "((const struct " + c + "__vt*)(*(const void* const*)self))->" + s + "(self" + this.VtArgsC(m) + "); }")
+            this.VCallFor.Set(c + "_" + s, c + "_" + s + "__vcall")
+        }
+        this.Out.EmitBlank()
+    }
+
+    // Thunk bodies and the vtable of local class `c` (after its struct).
+    private void EmitVtDefs(string key, string c) {
+        let slots: List<string> = this.Plan.Slots(key)
+        let sc: int = slots.Count()
+        if (sc == 0) { return }
+        for si in 0..sc {
+            let s: string = slots.Get(si)
+            if (this.Plan.SlotOwner(key, s) != key) { continue }
+            let m: AstNode = this.Plan.EligibleMethod(key, s)
+            if (m == null) { continue }
+            let retC: string = this.TypeToC(m.Str)
+            var ret: string = "return "
+            if (retC == "void") { ret = "" }
+            this.Out.EmitLine(retC + " " + c + "_" + s + "__vthunk(void* self" + this.VtParamsC(m) + ") { " + ret + c + "_" + s + "((" + c + "*)self" + this.VtArgsC(m) + "); }")
+        }
+        var line: string = "static const struct " + c + "__vt " + c + "__vtbl = { "
+        for si in 0..sc {
+            let s: string = slots.Get(si)
+            if (si > 0) { line = line + ", " }
+            line = line + this.Plan.CNameOf(this.Plan.SlotOwner(key, s)) + "_" + s + "__vthunk"
+        }
+        this.Out.EmitLine(line + " };")
+        this.Out.EmitBlank()
+    }
+
+    // Local classes of `prog` that carry a vtable: their declarations.
+    private void EmitVtForwards(AstNode prog) {
+        if (this.Plan.Empty()) { return }
+        let decls = prog.Children.Count()
+        for i in 0..decls {
+            let decl = prog.Children.Get(i)
+            if (decl.Kind == NodeKind.CLASS_DECL && !decl.Flag2) {
+                let c: string = this.SymName(decl.Name)
+                let k: string = this.VtKeyOfC(c)
+                if (String_Length(k) > 0) { this.EmitVtDecls(k, c) }
+            }
+        }
+    }
+
+    // `self->__amc_vt = &C__vtbl;` in C_new, for a class with slots.
+    private void EmitVtStore(string c) {
+        let k: string = this.VtKeyOfC(c)
+        if (String_Length(k) == 0) { return }
+        let vs: List<string> = this.Plan.Slots(k)
+        if (vs.Count() == 0) { return }
+        this.Out.EmitLine("self->__amc_vt = &" + c + "__vtbl;")
+    }
+
+    // Emit a struct body's members for class `c`. A class of a vtable
+    // hierarchy takes them from VtStructMembers; any other class copies
+    // its parent's members as the parent was emitted (falling back to
+    // the parent's registered fields when the parent is not emitted yet,
+    // as before #748), then its own `ownLines`. Inherited fields are
+    // registered on `c` for member lookup. Records the members for `c`'s
+    // own subclasses.
+    private void EmitStructMembers(string c, string parentC, List<string> ownLines) {
+        var lines: List<string> = new List<string>()
+        var ownFrom: int = 0
+        if (String_Length(this.VtKeyOfC(c)) > 0) {
+            lines = this.VtStructMembers(c, 0)
+            ownFrom = lines.Count() - ownLines.Count()
+        } else {
+            if (String_Length(parentC) > 0) {
+                if (this.StructLinesC.Has(parentC)) {
+                    let rec: List<string> = String_Split(this.StructLinesC.Get(parentC), "\n")
+                    let rc: int = rec.Count()
+                    for ri in 0..rc {
+                        if (String_Length(rec.Get(ri)) > 0) { lines.Add(rec.Get(ri)) }
+                    }
+                } else {
+                    let pfc = this.FieldNames.Count()
+                    let pfPrefix = parentC + "."
+                    for pfi in 0..pfc {
+                        let pfkey = this.FieldNames.Get(pfi)
+                        if (String_StartsWith(pfkey, pfPrefix)) {
+                            let pfname = String_Substring(pfkey, String_Length(pfPrefix), String_Length(pfkey) - String_Length(pfPrefix))
+                            lines.Add(this.FieldCTypes.Get(pfi) + "|" + pfname)
+                        }
+                    }
+                }
+            }
+            ownFrom = lines.Count()
+            let oc: int = ownLines.Count()
+            for oi in 0..oc { lines.Add(ownLines.Get(oi)) }
+        }
+        var joined: string = ""
+        let n: int = lines.Count()
+        for i in 0..n {
+            let ln: string = lines.Get(i)
+            let bar: int = String_LastIndexOf(ln, "|")
+            let ct: string = String_Substring(ln, 0, bar)
+            let fname: string = String_Substring(ln, bar + 1, String_Length(ln) - bar - 1)
+            this.Out.EmitLine(ct + " " + fname + ";")
+            if (i < ownFrom && fname != "__amc_vt") { this.FieldTypeSet(c, fname, ct) }
+            if (i > 0) { joined = joined + "\n" }
+            joined = joined + ln
+        }
+        this.StructLinesC.Set(c, joined)
     }
 
     // ── Lambda discovery & top-level emission ─────────
@@ -2878,6 +3126,7 @@ public class CGen {
         if (String_Length(ns) == 0) { return }
         if (!this.ExternalProgFirstTime("p1", prog)) { return }
         let nsPrefix: string = String_Replace(ns, ".", "_")
+        this.CurUnit = ns
         let kids: List<AstNode> = prog.Children
         let n: int = kids.Count()
         // Bug 9 (v0.8.27): enums get the same treatment — registered
@@ -3058,30 +3307,20 @@ public class CGen {
             this.Out.Indent_()
             // Embed parent fields directly if this class extends another
             // external class (same shape as EmitClass's parent embed).
+            // #748: in the parent's struct order (EmitStructMembers).
             let parentName: string = decl.Str
+            var parentMangled: string = ""
             if (String_Length(parentName) > 0) {
-                let parentMangled: string = this.ExternalClassMangled(parentName)
-                if (String_Length(parentMangled) > 0) {
-                    let pfc: int = this.FieldNames.Count()
-                    let pfPrefix: string = parentMangled + "."
-                    for pfi in 0..pfc {
-                        let pfkey: string = this.FieldNames.Get(pfi)
-                        if (String_StartsWith(pfkey, pfPrefix)) {
-                            let pfname: string = String_Substring(pfkey, String_Length(pfPrefix), String_Length(pfkey) - String_Length(pfPrefix))
-                            let pftype: string = this.FieldCTypes.Get(pfi)
-                            this.Out.EmitLine(pftype + " " + pfname + ";")
-                            this.FieldTypeSet(mangled, pfname, pftype)
-                        }
-                    }
-                }
+                parentMangled = this.ExternalClassMangled(parentName)
             }
+            let ownLines: List<string> = new List<string>()
             for mi in 0..mc {
                 let m: AstNode = members.Get(mi)
                 if (m.Kind == NodeKind.VAR_DECL) {
-                    let ftype: string = this.TypeToC(m.Str)
-                    this.Out.EmitLine(ftype + " " + m.Name + ";")
+                    ownLines.Add(this.TypeToC(m.Str) + "|" + m.Name)
                 }
             }
+            this.EmitStructMembers(mangled, parentMangled, ownLines)
             this.Out.Dedent()
             this.Out.EmitLine("};")
         }
@@ -3111,6 +3350,11 @@ public class CGen {
                 }
                 // #746: static fields live in the package's own object.
                 this.EmitStaticFieldForwardsFor(decl, mangled)
+                // #748: vtable layout and dispatchers of a package class
+                // that dispatches virtually (its thunks and vtable live
+                // in the package's own object).
+                let vtKey: string = this.VtKeyOfC(mangled)
+                if (String_Length(vtKey) > 0) { this.EmitVtDecls(vtKey, mangled) }
                 // For each interface this external class implements, the
                 // itab const lives in the package's own object; declare it
                 // extern so a consumer can reference it when packing.
@@ -3919,32 +4163,26 @@ public class CGen {
         // Struct fields
         this.Out.EmitLine("struct _" + name + " {")
         this.Out.Indent_()
-        // Embed parent fields directly if this class extends another
+        // Embed the parent's struct members first if this class extends
+        // another (#748: in the parent's struct order, so a grandchild
+        // starts with its grandparent's struct too; a package parent is
+        // found under its package's C name).
         let parentName = cls.Str
+        var parentC: string = ""
         if (String_Length(parentName) > 0) {
-            let parentC = this.SymName(parentName)
-            // Copy parent field declarations into child struct
-            let pfc = this.FieldNames.Count()
-            let pfPrefix = parentC + "."
-            for pfi in 0..pfc {
-                let pfkey = this.FieldNames.Get(pfi)
-                if (String_StartsWith(pfkey, pfPrefix)) {
-                    let pfname = String_Substring(pfkey, String_Length(pfPrefix), String_Length(pfkey) - String_Length(pfPrefix))
-                    let pftype = this.FieldCTypes.Get(pfi)
-                    this.Out.EmitLine(pftype + " " + pfname + ";")
-                    // Register in child's field table for method lookup
-                    this.FieldTypeSet(name, pfname, pftype)
-                }
-            }
+            parentC = this.SymName(parentName)
+            let extParentC: string = this.ExternalClassMangled(this.ParentShortName(cls))
+            if (String_Length(extParentC) > 0 && !this.IsLocalClass(this.ParentShortName(cls))) { parentC = extParentC }
         }
+        let ownLines: List<string> = new List<string>()
         for i in 0..members {
             let m  = cls.Children.Get(i)
             let mk = m.Kind
             if (mk == NodeKind.VAR_DECL) {
-                let ftype = this.TypeToC(m.Str)
-                this.Out.EmitLine(ftype + " " + m.Name + ";")
+                ownLines.Add(this.TypeToC(m.Str) + "|" + m.Name)
             }
         }
+        this.EmitStructMembers(name, parentC, ownLines)
         this.Out.Dedent()
         this.Out.EmitLine("};")
         this.Out.EmitBlank()
@@ -3998,6 +4236,11 @@ public class CGen {
         }
         this.Out.EmitBlank()
 
+        // #748: vtable of a class whose hierarchy dispatches virtually
+        // (after the method prototypes above: the thunks call them).
+        let vtKey: string = this.VtKeyOfC(name)
+        if (String_Length(vtKey) > 0) { this.EmitVtDefs(vtKey, name) }
+
         // Constructor — find the constructor method (Name == class name)
         // Build _new() signature with constructor params
         var ctorFound = false
@@ -4027,6 +4270,7 @@ public class CGen {
                     this.Out.EmitLine(ctorSig + " {")
                     this.Out.Indent_()
                     this.Out.EmitLine(name + "* self = (" + name + "*) " + this.AllocFn() + "(sizeof(" + name + "));")
+                    this.EmitVtStore(name)
                     // Emit constructor body with param types tracked
                     this.LocalTypeClear()
                     this.LocalTypeSet("self", name + "*")
@@ -4071,6 +4315,7 @@ public class CGen {
             this.Out.EmitLine(name + "* " + name + "_new() {")
             this.Out.Indent_()
             this.Out.EmitLine(name + "* self = (" + name + "*) " + this.AllocFn() + "(sizeof(" + name + "));")
+            this.EmitVtStore(name)
             this.Out.EmitLine("return self;")
             this.Out.Dedent()
             this.Out.EmitLine("}")
@@ -4124,7 +4369,12 @@ public class CGen {
                 let m: AstNode = inode.Children.Get(mi)
                 if (m.Kind != NodeKind.METHOD_DECL) { continue }
                 if (!first) { line = line + ", " }
-                line = line + this.IfaceFnPtrCast(m) + " " + name + "_" + m.Name
+                // #748: a method a subclass overrides goes through the
+                // dispatcher, so a subclass instance packed as this class
+                // runs its own override.
+                var implC: string = name + "_" + m.Name
+                if (this.VCallFor.Has(implC)) { implC = this.VCallFor.Get(implC) }
+                line = line + this.IfaceFnPtrCast(m) + " " + implC
                 first = false
             }
             line = line + " };"
@@ -6207,7 +6457,13 @@ public class CGen {
                     selfExpr = "(" + inhOwner + "*)(" + selfExpr + ")"
                 }
             }
-            var callStr = callee + "("
+            // #748: a method that a subclass overrides dispatches through
+            // the vtable (the dispatcher takes the same arguments).
+            var calleeEmit = callee
+            if (isSelfCall && this.VCallFor.Size() > 0 && this.VCallFor.Has(callee)) {
+                calleeEmit = this.VCallFor.Get(callee)
+            }
+            var callStr = calleeEmit + "("
             var first = true
             if (isSelfCall) {
                 callStr = callStr + selfExpr
@@ -7569,5 +7825,395 @@ public class CGen {
             if (this.EnumNames.Get(ei2) == algKey) { return sym }
         }
         return sym + "*"
+    }
+}
+
+// ── Virtual dispatch plan (#748) ──────────────────────
+//
+// Decides, from the class declarations alone, which classes carry a
+// vtable pointer and which methods dispatch on the runtime type. Shared
+// by the typechecker (which refuses a call through a base reference that
+// cannot dispatch) and the cgen (which emits the vtables), so both see
+// the same answer.
+//
+// Classes are keyed "<unit>|<Name>", the unit being the namespace of the
+// file that declares the class. A package is compiled with all its files
+// in one namespace and a consumer sees the same files as externals in
+// that namespace, so the package and its consumers compute the same
+// layout for the package's classes.
+//
+// Rules:
+//   - A method M of class C is eligible when it is an instance method
+//     (not a constructor, static or async), with no variadic parameter
+//     and no tuple return.
+//   - C introduces a slot for M when C is not generic and a descendant
+//     of C in the same unit redeclares M with the same signature (same
+//     return type and parameter types, as written).
+//   - A hierarchy carries a vtable pointer, as the first member of its
+//     root, when a class of the root's unit introduces a slot in it.
+//     Every class of such a hierarchy has the pointer (inherited
+//     layout); classes of every other hierarchy are unchanged.
+//   - A class's slots are its parent's slots, then the slots it
+//     introduces. Redeclaring an inherited slot with the same signature
+//     overrides it; with another signature the method only shadows it
+//     (statically bound, as before).
+// A class of another unit (a consumer extending a package class) can
+// override the package's slots and introduce slots of its own under a
+// package class that has a vtable, but it cannot add a vtable to a
+// package hierarchy that has none: those calls stay statically bound.
+public class DispatchPlan {
+    public Keys:   List<string>
+    public Units:  List<string>
+    public CNames: List<string>
+    public Decls:  List<AstNode>
+    private Index:     Map<string, string>
+    private ByC:       Map<string, string>
+    private ParentIdx: List<string>
+    private BuiltCount: int
+    private VtTree:    Map<string, string>
+    private SlotCsv:   Map<string, string>
+    private OwnerOf:   Map<string, string>
+    private IntroOf:   Map<string, string>
+    private Done:      Map<string, string>
+    private HasKids:   Map<string, string>
+
+    public DispatchPlan() {
+        this.Keys   = new List<string>()
+        this.Units  = new List<string>()
+        this.CNames = new List<string>()
+        this.Decls  = new List<AstNode>()
+        this.Index  = new Map<string, string>()
+        this.ByC    = new Map<string, string>()
+        this.ParentIdx = new List<string>()
+        this.BuiltCount = -1
+        this.VtTree  = new Map<string, string>()
+        this.SlotCsv = new Map<string, string>()
+        this.OwnerOf = new Map<string, string>()
+        this.IntroOf = new Map<string, string>()
+        this.Done    = new Map<string, string>()
+        this.HasKids = new Map<string, string>()
+    }
+
+    // Register a class (interfaces are ignored). `cname` is its C name
+    // ("" when the caller has none, e.g. the typechecker).
+    public void Add(string unit, AstNode decl, string cname) {
+        if (decl == null) { return }
+        if (decl.Kind != NodeKind.CLASS_DECL || decl.Flag2) { return }
+        let key: string = unit + "|" + decl.Name
+        if (this.Index.Has(key)) { return }
+        this.Index.Set(key, String_FromInt(this.Keys.Count()))
+        this.Keys.Add(key)
+        this.Units.Add(unit)
+        this.CNames.Add(cname)
+        this.Decls.Add(decl)
+        if (String_Length(cname) > 0 && !this.ByC.Has(cname)) { this.ByC.Set(cname, key) }
+    }
+
+    public bool Empty() {
+        return this.Keys.Count() == 0
+    }
+
+    // Key of the class whose C name is `cname`, "" when unknown.
+    public string KeyOfC(string cname) {
+        if (this.ByC.Has(cname)) { return this.ByC.Get(cname) }
+        return ""
+    }
+
+    // First class named `name` (registration order), "" when none.
+    public string KeyForName(string name) {
+        let n: int = this.Keys.Count()
+        for i in 0..n {
+            let di: AstNode = this.Decls.Get(i)
+            if (di.Name == name) { return this.Keys.Get(i) }
+        }
+        return ""
+    }
+
+    public string CNameOf(string key) {
+        let i: int = this.Idx(key)
+        if (i < 0) { return "" }
+        return this.CNames.Get(i)
+    }
+
+    public AstNode DeclOf(string key) {
+        let i: int = this.Idx(key)
+        if (i < 0) { return null }
+        return this.Decls.Get(i)
+    }
+
+    public string ParentOf(string key) {
+        this.Build()
+        let i: int = this.Idx(key)
+        if (i < 0) { return "" }
+        let p: int = String_ToInt(this.ParentIdx.Get(i))
+        if (p < 0) { return "" }
+        return this.Keys.Get(p)
+    }
+
+    // True when the class carries the vtable pointer.
+    public bool HasVt(string key) {
+        this.Build()
+        let r: string = this.RootOf(key)
+        if (String_Length(r) == 0) { return false }
+        return this.VtTree.Has(r)
+    }
+
+    // True when the class has no parent in the plan.
+    public bool IsRoot(string key) {
+        return String_Length(this.ParentOf(key)) == 0
+    }
+
+    // Slot names of the class, in vtable order.
+    public List<string> Slots(string key) {
+        this.Build()
+        let out: List<string> = new List<string>()
+        if (!this.SlotCsv.Has(key)) { return out }
+        let csv: string = this.SlotCsv.Get(key)
+        if (String_Length(csv) == 0) { return out }
+        return String_Split(csv, ",")
+    }
+
+    public bool IsSlot(string key, string m) {
+        this.Build()
+        return this.OwnerOf.Has(key + "." + m)
+    }
+
+    // Class whose implementation fills slot `m` in the vtable of `key`.
+    public string SlotOwner(string key, string m) {
+        this.Build()
+        let k: string = key + "." + m
+        if (this.OwnerOf.Has(k)) { return this.OwnerOf.Get(k) }
+        return ""
+    }
+
+    // Class that introduced slot `m` (its declaration gives the slot type).
+    public string SlotIntro(string key, string m) {
+        this.Build()
+        let k: string = key + "." + m
+        if (this.IntroOf.Has(k)) { return this.IntroOf.Get(k) }
+        return ""
+    }
+
+    // True when a call `recv.m(...)` with `recv` statically of class
+    // `key` dispatches on the runtime type: the nearest class from `key`
+    // up that declares `m` fills slot `m` with its own declaration.
+    public bool CallDispatches(string key, string m) {
+        this.Build()
+        var cur: string = key
+        var hops: int = 0
+        while (String_Length(cur) > 0 && hops < 64) {
+            let d: AstNode = this.DeclOf(cur)
+            if (d == null) { return false }
+            if (this.DeclaresMethod(d, m)) {
+                return this.SlotOwner(cur, m) == cur
+            }
+            cur = this.ParentOf(cur)
+            hops = hops + 1
+        }
+        return false
+    }
+
+    // The eligible instance method `m` declared by class `key`, or null.
+    public AstNode EligibleMethod(string key, string m) {
+        let d: AstNode = this.DeclOf(key)
+        if (d == null) { return null }
+        return this.EligibleIn(d, m)
+    }
+
+    // ── internals ─────────────────────────────────────
+
+    private int Idx(string key) {
+        if (!this.Index.Has(key)) { return -1 }
+        return String_ToInt(this.Index.Get(key))
+    }
+
+    private bool DeclaresMethod(AstNode d, string m) {
+        let mc: int = d.Children.Count()
+        for i in 0..mc {
+            let x: AstNode = d.Children.Get(i)
+            if (x.Kind == NodeKind.METHOD_DECL && x.Name == m && x.Name != d.Name) { return true }
+        }
+        return false
+    }
+
+    private bool Eligible(AstNode d, AstNode x) {
+        if (x.Kind != NodeKind.METHOD_DECL) { return false }
+        if (x.Name == d.Name) { return false }
+        if (x.Flag2 || x.Flag3) { return false }
+        if (String_StartsWith(String_Trim(x.Str), "(")) { return false }
+        let pc: int = x.Params.Count()
+        for i in 0..pc {
+            let xp: AstNode = x.Params.Get(i)
+            if (xp.Flag) { return false }
+        }
+        return true
+    }
+
+    private AstNode EligibleIn(AstNode d, string m) {
+        let mc: int = d.Children.Count()
+        for i in 0..mc {
+            let x: AstNode = d.Children.Get(i)
+            if (x.Kind == NodeKind.METHOD_DECL && x.Name == m && x.Name != d.Name) {
+                if (this.Eligible(d, x)) { return x }
+                return null
+            }
+        }
+        return null
+    }
+
+    private bool SameSig(AstNode a, AstNode b) {
+        if (String_Trim(a.Str) != String_Trim(b.Str)) { return false }
+        let pc: int = a.Params.Count()
+        if (pc != b.Params.Count()) { return false }
+        for i in 0..pc {
+            let ap: AstNode = a.Params.Get(i)
+            let bp: AstNode = b.Params.Get(i)
+            if (String_Trim(ap.Str) != String_Trim(bp.Str)) { return false }
+        }
+        return true
+    }
+
+    private bool IsGeneric(AstNode d) {
+        if (String_Length(d.Str3) > 0) { return true }
+        return String_Contains(d.Str, "<")
+    }
+
+    private string ParentName(AstNode d) {
+        var p: string = String_Trim(d.Str)
+        let lt: int = String_IndexOf(p, "<")
+        if (lt > 0) { p = String_Trim(String_Substring(p, 0, lt)) }
+        return p
+    }
+
+    private string RootOf(string key) {
+        var cur: string = key
+        var hops: int = 0
+        while (hops < 64) {
+            let p: string = this.ParentOf(cur)
+            if (String_Length(p) == 0) { return cur }
+            cur = p
+            hops = hops + 1
+        }
+        return ""
+    }
+
+    // True when class index `j` strictly descends from class index `i`.
+    private bool Descends(int j, int i) {
+        var cur: int = String_ToInt(this.ParentIdx.Get(j))
+        var hops: int = 0
+        while (cur >= 0 && hops < 64) {
+            if (cur == i) { return true }
+            cur = String_ToInt(this.ParentIdx.Get(cur))
+            hops = hops + 1
+        }
+        return false
+    }
+
+    // Class index `i` would introduce a slot for its method `x`: a
+    // descendant in the same unit redeclares it with the same signature.
+    private bool Candidate(int i, AstNode x) {
+        if (!this.HasKids.Has(String_FromInt(i))) { return false }
+        let d: AstNode = this.Decls.Get(i)
+        if (this.IsGeneric(d)) { return false }
+        if (!this.Eligible(d, x)) { return false }
+        let n: int = this.Keys.Count()
+        for j in 0..n {
+            if (j == i) { continue }
+            if (this.Units.Get(j) != this.Units.Get(i)) { continue }
+            if (!this.Descends(j, i)) { continue }
+            let y: AstNode = this.EligibleIn(this.Decls.Get(j), x.Name)
+            if (y != null && this.SameSig(x, y)) { return true }
+        }
+        return false
+    }
+
+    private void Build() {
+        let n: int = this.Keys.Count()
+        if (this.BuiltCount == n) { return }
+        this.BuiltCount = n
+        this.ParentIdx = new List<string>()
+        this.VtTree  = new Map<string, string>()
+        this.SlotCsv = new Map<string, string>()
+        this.OwnerOf = new Map<string, string>()
+        this.IntroOf = new Map<string, string>()
+        this.Done    = new Map<string, string>()
+        this.HasKids = new Map<string, string>()
+        // Parents: a class of the same unit first, else the first class
+        // of that name in another unit.
+        for i in 0..n {
+            let pn: string = this.ParentName(this.Decls.Get(i))
+            var p: int = -1
+            if (String_Length(pn) > 0) {
+                let same: string = this.Units.Get(i) + "|" + pn
+                if (this.Index.Has(same)) {
+                    p = String_ToInt(this.Index.Get(same))
+                } else {
+                    for j in 0..n {
+                        let dj: AstNode = this.Decls.Get(j)
+                        if (dj.Name == pn) { p = j; break }
+                    }
+                }
+                if (p == i) { p = -1 }
+            }
+            this.ParentIdx.Add(String_FromInt(p))
+            if (p >= 0) { this.HasKids.Set(String_FromInt(p), "1") }
+        }
+        // Hierarchies carrying a vtable pointer.
+        for i in 0..n {
+            let d: AstNode = this.Decls.Get(i)
+            let mc: int = d.Children.Count()
+            var cand: bool = false
+            for mi in 0..mc {
+                if (this.Candidate(i, d.Children.Get(mi))) { cand = true; break }
+            }
+            if (!cand) { continue }
+            let root: string = this.RootOf(this.Keys.Get(i))
+            if (String_Length(root) == 0) { continue }
+            if (this.Units.Get(this.Idx(root)) == this.Units.Get(i)) { this.VtTree.Set(root, "1") }
+        }
+        for i in 0..n { this.BuildSlots(i, 0) }
+    }
+
+    private void BuildSlots(int i, int depth) {
+        let key: string = this.Keys.Get(i)
+        if (this.Done.Has(key) || depth > 64) { return }
+        this.Done.Set(key, "1")
+        let p: int = String_ToInt(this.ParentIdx.Get(i))
+        if (p >= 0) { this.BuildSlots(p, depth + 1) }
+        let root: string = this.RootOf(key)
+        if (String_Length(root) == 0 || !this.VtTree.Has(root)) { return }
+        var csv: string = ""
+        if (p >= 0) {
+            let pk: string = this.Keys.Get(p)
+            if (this.SlotCsv.Has(pk)) { csv = this.SlotCsv.Get(pk) }
+            if (String_Length(csv) > 0) {
+                let inh: List<string> = String_Split(csv, ",")
+                let ic: int = inh.Count()
+                for si in 0..ic {
+                    let s: string = inh.Get(si)
+                    this.OwnerOf.Set(key + "." + s, this.OwnerOf.Get(pk + "." + s))
+                    this.IntroOf.Set(key + "." + s, this.IntroOf.Get(pk + "." + s))
+                }
+            }
+        }
+        let d: AstNode = this.Decls.Get(i)
+        let mc: int = d.Children.Count()
+        for mi in 0..mc {
+            let x: AstNode = d.Children.Get(mi)
+            if (!this.Eligible(d, x)) { continue }
+            let k: string = key + "." + x.Name
+            if (this.IntroOf.Has(k)) {
+                // Inherited slot: same signature overrides, another shadows.
+                let ik: string = this.IntroOf.Get(k)
+                let im: AstNode = this.EligibleMethod(ik, x.Name)
+                if (im != null && this.SameSig(im, x)) { this.OwnerOf.Set(k, key) }
+            } else if (this.Candidate(i, x)) {
+                if (String_Length(csv) > 0) { csv = csv + "," }
+                csv = csv + x.Name
+                this.OwnerOf.Set(k, key)
+                this.IntroOf.Set(k, key)
+            }
+        }
+        this.SlotCsv.Set(key, csv)
     }
 }
