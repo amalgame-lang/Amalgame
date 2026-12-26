@@ -878,6 +878,17 @@ class Program {
         g_static_fields.Add(new CoreCase("static fields: assign a new value", "[PASS] assign a new value"))
         Program.RunGroup("./tests/samples/static_fields.am", "static_fields", g_static_fields)
 
+        // ── c_reserved_names (6 cases): names that are C keywords or
+        //    prelude names get a C-safe name (#765) ──
+        let g_c_reserved: List<CoreCase> = new List<CoreCase>()
+        g_c_reserved.Add(new CoreCase("c reserved: locals", "[PASS] reserved locals"))
+        g_c_reserved.Add(new CoreCase("c reserved: for-in and params", "[PASS] reserved for-in variable and parameters"))
+        g_c_reserved.Add(new CoreCase("c reserved: lambdas", "[PASS] reserved lambda parameters and captures"))
+        g_c_reserved.Add(new CoreCase("c reserved: fields", "[PASS] reserved fields"))
+        g_c_reserved.Add(new CoreCase("c reserved: interpolations", "[PASS] reserved names in interpolations"))
+        g_c_reserved.Add(new CoreCase("c reserved: catch and match", "[PASS] reserved catch and match binders"))
+        Program.RunGroup("./tests/samples/c_reserved_names.am", "c_reserved_names", g_c_reserved)
+
         // ── lambda_v25_nonint (4 cases) ──
         let g_lambda_v25_nonint: List<CoreCase> = new List<CoreCase>()
         g_lambda_v25_nonint.Add(new CoreCase("lambda_v25: Map<User,int>", "[PASS] Map<User,int> ageSum=95"))

@@ -531,7 +531,13 @@ public class AmalgameCompiler {
                 this.ExitCode = 1
                 parseOk = false
             }
-            gen.AddFilePass1(prog)
+        }
+        // #765: locals, parameters and fields named like a C keyword or
+        // prelude name get a C-safe name, in every program (inputs and
+        // externals) before any pass reads them.
+        CNames.ApplyAll(progs, externalProgs)
+        for p1 in 0..inputCount {
+            gen.AddFilePass1(progs.Get(p1))
         }
         // External facades were parsed up-front (before BeginMulti) into
         // externalProgs; their decls are registered with the cgen below.

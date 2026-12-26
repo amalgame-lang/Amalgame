@@ -8217,3 +8217,262 @@ public class DispatchPlan {
         this.SlotCsv.Set(key, csv)
     }
 }
+
+// ── C-reserved identifiers (#765) ─────────────────────
+//
+// Locals, parameters and instance fields keep their Amalgame name in
+// the generated C, so one named like a C keyword (`long`, `auto`), a
+// macro of the C prelude (`errno`, `stdout`, gcc's `unix`), a runtime
+// typedef (`i64`) or the receiver the cgen declares (`self`) broke the
+// C. ApplyAll renames those declarations and their uses to
+// `<name>_amc` in the parsed programs, before any pass reads them; any
+// other name is left as is, so the generated C of programs without such
+// names does not change. Method, class and enum names are not renamed:
+// their C symbols are prefixed (`Ns_Class_long`). Static fields lower to
+// prefixed globals too.
+public class CNames {
+    private static string Reserved() {
+        return ",auto,break,case,char,const,continue,default,do,double,else,enum,extern,float,for,goto,if,inline,int,long,register,restrict,return,short,signed,sizeof,static,struct,switch,typedef,union,unsigned,void,volatile,while,alignas,alignof,bool,constexpr,false,nullptr,static_assert,thread_local,true,typeof,typeof_unqual,asm,unix,linux,errno,stdin,stdout,stderr,NULL,EOF,i64,i32,f64,f32,u8,code_string,code_bool,self,"
+    }
+
+    public static bool IsReserved(string n) {
+        if (String_Length(n) == 0) { return false }
+        return String_Contains(CNames.Reserved(), "," + n + ",")
+    }
+
+    public static string Mangle(string n) { return n + "_amc" }
+
+    private static bool Has(List<string> xs, string n) {
+        let c: int = xs.Count()
+        for i in 0..c {
+            if (xs.Get(i) == n) { return true }
+        }
+        return false
+    }
+
+    private static void AddOnce(List<string> xs, string n) {
+        if (!CNames.Has(xs, n)) { xs.Add(n) }
+    }
+
+    // Rename across every program of one compile (inputs and attached
+    // package / stdlib facades), so `b.long` in one file and the field
+    // `long` declared in another agree.
+    public static void ApplyAll(List<AstNode> progs, List<AstNode> externals) {
+        let fields: List<string> = new List<string>()
+        let pc: int = progs.Count()
+        for i in 0..pc { CNames.CollectFields(progs.Get(i), fields) }
+        let ec: int = externals.Count()
+        for j in 0..ec { CNames.CollectFields(externals.Get(j), fields) }
+        for i2 in 0..pc { CNames.Apply(progs.Get(i2), fields) }
+        for j2 in 0..ec { CNames.Apply(externals.Get(j2), fields) }
+    }
+
+    // Reserved names of instance fields (static fields are globals with
+    // a prefixed name).
+    private static void CollectFields(AstNode prog, List<string> out) {
+        let n: int = prog.Children.Count()
+        for i in 0..n {
+            let decl: AstNode = prog.Children.Get(i)
+            if (decl.Kind != NodeKind.CLASS_DECL) { continue }
+            let mc: int = decl.Children.Count()
+            for j in 0..mc {
+                let m: AstNode = decl.Children.Get(j)
+                if (m.Kind == NodeKind.VAR_DECL && !m.Flag3 && CNames.IsReserved(m.Name)) {
+                    CNames.AddOnce(out, m.Name)
+                }
+            }
+        }
+    }
+
+    private static void Apply(AstNode prog, List<string> fields) {
+        let n: int = prog.Children.Count()
+        for i in 0..n {
+            let decl: AstNode = prog.Children.Get(i)
+            if (decl.Kind != NodeKind.CLASS_DECL) { continue }
+            // Reserved fields of this class: reachable as bare names in
+            // its methods (`long` for `this.long`).
+            let own: List<string> = new List<string>()
+            let mc: int = decl.Children.Count()
+            for j in 0..mc {
+                let m: AstNode = decl.Children.Get(j)
+                if (m.Kind == NodeKind.VAR_DECL && !m.Flag3 && CNames.IsReserved(m.Name)) {
+                    CNames.AddOnce(own, m.Name)
+                    m.Name = CNames.Mangle(m.Name)
+                }
+            }
+            for k in 0..mc {
+                let m2: AstNode = decl.Children.Get(k)
+                if (m2.Kind == NodeKind.METHOD_DECL) {
+                    let locals: List<string> = new List<string>()
+                    CNames.CollectLocals(m2, locals)
+                    if (locals.Count() == 0 && own.Count() == 0 && fields.Count() == 0) { continue }
+                    CNames.Walk(m2, locals, own, fields, false)
+                }
+            }
+        }
+    }
+
+    // Reserved names a method declares: parameters (its own and its
+    // lambdas'), `let`/`var` locals, tuple-destructured names, for-in
+    // and catch variables, match binders.
+    private static void CollectLocals(AstNode node, List<string> out) {
+        if (node == null) { return }
+        let k = node.Kind
+        if (k == NodeKind.PARAM || k == NodeKind.FOR_IN_STMT || k == NodeKind.TRY_STMT) {
+            if (CNames.IsReserved(node.Name)) { CNames.AddOnce(out, node.Name) }
+        }
+        if (k == NodeKind.VAR_DECL) {
+            if (CNames.IsReserved(node.Name)) { CNames.AddOnce(out, node.Name) }
+            if (node.Str == "__tuple_destructure__") {
+                let tc: int = node.Children.Count()
+                for t in 0..tc {
+                    let tv: AstNode = node.Children.Get(t)
+                    if (CNames.IsReserved(tv.Name)) { CNames.AddOnce(out, tv.Name) }
+                }
+            }
+        }
+        if (k == NodeKind.IF_STMT && node.Name == "__match__") {
+            let ac: int = node.Children.Count()
+            for a in 0..ac {
+                let arm: AstNode = node.Children.Get(a)
+                let pat: AstNode = arm.Left
+                if (pat == null) { continue }
+                if (pat.Kind == NodeKind.IDENTIFIER && CNames.IsReserved(pat.Name)) { CNames.AddOnce(out, pat.Name) }
+                if (pat.Kind == NodeKind.CALL) {
+                    let cc: int = pat.Args.Count()
+                    for c in 0..cc {
+                        let cap: AstNode = pat.Args.Get(c)
+                        if (cap.Kind == NodeKind.IDENTIFIER && CNames.IsReserved(cap.Name)) { CNames.AddOnce(out, cap.Name) }
+                    }
+                }
+            }
+        }
+        if (node.Left  != null) { CNames.CollectLocals(node.Left, out) }
+        if (node.Right != null) { CNames.CollectLocals(node.Right, out) }
+        if (node.Cond  != null) { CNames.CollectLocals(node.Cond, out) }
+        if (node.Body  != null) { CNames.CollectLocals(node.Body, out) }
+        if (node.Else  != null) { CNames.CollectLocals(node.Else, out) }
+        let cn: int = node.Children.Count()
+        for i in 0..cn { CNames.CollectLocals(node.Children.Get(i), out) }
+        let pn: int = node.Params.Count()
+        for j in 0..pn { CNames.CollectLocals(node.Params.Get(j), out) }
+        let an: int = node.Args.Count()
+        for l in 0..an { CNames.CollectLocals(node.Args.Get(l), out) }
+    }
+
+    // `isCallee`: node is the callee of a CALL (`x.long()` names a
+    // method, not a field).
+    private static void Walk(AstNode node, List<string> locals, List<string> own, List<string> fields, bool isCallee) {
+        if (node == null) { return }
+        let k = node.Kind
+        if (k == NodeKind.PARAM || k == NodeKind.VAR_DECL || k == NodeKind.FOR_IN_STMT || k == NodeKind.TRY_STMT) {
+            if (CNames.Has(locals, node.Name)) { node.Name = CNames.Mangle(node.Name) }
+        }
+        if (k == NodeKind.IDENTIFIER) {
+            if (CNames.Has(locals, node.Name) || CNames.Has(own, node.Name)) { node.Name = CNames.Mangle(node.Name) }
+        }
+        if (k == NodeKind.MEMBER && !isCallee && CNames.Has(fields, node.Name)) {
+            // `Cls.long` is a static member or an enum variant: left as is.
+            var isStatic: bool = false
+            if (node.Left != null && node.Left.Kind == NodeKind.IDENTIFIER) {
+                let first: string = String_Substring(node.Left.Name, 0, 1)
+                isStatic = first != String_ToLower(first)
+            }
+            if (!isStatic) { node.Name = CNames.Mangle(node.Name) }
+        }
+        if (k == NodeKind.LITERAL_STRING && String_Contains(node.Str, "{")) {
+            node.Str = CNames.RewriteInterp(node.Str, locals, own, fields)
+        }
+        if (node.Left  != null) { CNames.Walk(node.Left, locals, own, fields, k == NodeKind.CALL) }
+        if (node.Right != null) { CNames.Walk(node.Right, locals, own, fields, false) }
+        if (node.Cond  != null) { CNames.Walk(node.Cond, locals, own, fields, false) }
+        if (node.Body  != null) { CNames.Walk(node.Body, locals, own, fields, false) }
+        if (node.Else  != null) { CNames.Walk(node.Else, locals, own, fields, false) }
+        let cn: int = node.Children.Count()
+        for i in 0..cn { CNames.Walk(node.Children.Get(i), locals, own, fields, false) }
+        let pn: int = node.Params.Count()
+        for j in 0..pn { CNames.Walk(node.Params.Get(j), locals, own, fields, false) }
+        let an: int = node.Args.Count()
+        for l in 0..an { CNames.Walk(node.Args.Get(l), locals, own, fields, false) }
+    }
+
+    // Same shape test as CGen.IsValidInterpExpr: only `{…}` segments the
+    // cgen lowers as interpolations are rewritten.
+    private static bool IsInterp(string s) {
+        let n = String_Length(s)
+        if (n == 0) { return false }
+        let identStart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+        if (!String_Contains(identStart, String_Substring(s, 0, 1))) { return false }
+        let identCont = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_."
+        var i = 1
+        while (i < n) {
+            let ch = String_Substring(s, i, 1)
+            if (ch == "(") { return String_Substring(s, n - 1, 1) == ")" }
+            if (!String_Contains(identCont, ch)) { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    // Rename the reserved names inside the `{…}` interpolations of a
+    // string literal: a name after `.` is a field (unless called), any
+    // other a local, a parameter or a field of the current class.
+    private static string RewriteInterp(string raw, List<string> locals, List<string> own, List<string> fields) {
+        let len: int = String_Length(raw)
+        var out: string = ""
+        var seg: int = 0
+        var i: int = 0
+        while (i < len) {
+            if (String_Substring(raw, i, 1) != "{") {
+                i = i + 1
+                continue
+            }
+            let rest: string = String_Substring(raw, i + 1, len - i - 1)
+            let close: int = String_IndexOf(rest, "}")
+            if (close <= 0) {
+                i = i + 1
+                continue
+            }
+            let inner: string = String_Substring(raw, i + 1, close)
+            if (!CNames.IsInterp(inner)) {
+                i = i + 1
+                continue
+            }
+            out = out + String_Substring(raw, seg, i + 1 - seg) + CNames.RewriteNames(inner, locals, own, fields) + "}"
+            seg = i + 1 + close + 1
+            i = seg
+        }
+        if (seg == 0) { return raw }
+        return out + String_Substring(raw, seg, len - seg)
+    }
+
+    private static string RewriteNames(string s, List<string> locals, List<string> own, List<string> fields) {
+        let n: int = String_Length(s)
+        let identStart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+        let identCont = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+        var out: string = ""
+        var i: int = 0
+        while (i < n) {
+            let ch: string = String_Substring(s, i, 1)
+            if (!String_Contains(identStart, ch)) {
+                out = out + ch
+                i = i + 1
+                continue
+            }
+            var j: int = i + 1
+            while (j < n && String_Contains(identCont, String_Substring(s, j, 1))) { j = j + 1 }
+            let word: string = String_Substring(s, i, j - i)
+            let afterDot: bool = i > 0 && String_Substring(s, i - 1, 1) == "."
+            let called: bool = j < n && String_Substring(s, j, 1) == "("
+            var rename: bool = false
+            if (afterDot) {
+                rename = !called && CNames.Has(fields, word)
+            } else {
+                rename = CNames.Has(locals, word) || CNames.Has(own, word)
+            }
+            if (rename) { out = out + CNames.Mangle(word) } else { out = out + word }
+            i = j
+        }
+        return out
+    }
+}
