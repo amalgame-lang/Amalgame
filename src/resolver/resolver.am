@@ -1203,6 +1203,11 @@ public class FullResolver {
                 if (String_Length(declType) == 0 && stmt.Left != null) {
                     declType = this.InferExprType(stmt.Left)
                 }
+                // `let (a, b) = expr`: each binder is a local of the
+                // enclosing scope.
+                if (stmt.Str == "__tuple_destructure__") {
+                    this.DeclareTupleBinders(stmt, isLet)
+                }
                 if (this.DeclareCurrent(stmt.Name, declType, isLet)) {
                     if (String_Length(declType) == 0 || declType == "?") {
                         let hint: string = this.InferCaptureHint(stmt.Left)
@@ -1356,13 +1361,54 @@ public class FullResolver {
     private void ResolveMatchArm(AstNode arm) {
         if (arm == null) { return }
         this.PushScope("match-arm")
-        // arm.Left = pattern, arm.Right = body
-        if (arm.Left  != null) { this.ResolveExpr(arm.Left) }
+        // arm.Left = pattern, arm.Cond = optional guard, arm.Right = body.
+        // A pattern may introduce binders (`Circle(r)`, bare `x`); they
+        // are declared in the arm scope before the guard and the body
+        // are resolved.
+        if (arm.Left  != null) { this.ResolveMatchPattern(arm.Left) }
+        if (arm.Cond  != null) { this.ResolveExpr(arm.Cond) }
         let armBody = arm.Right
         if (armBody != null) {
             this.ResolveArmBody(armBody)
         }
         this.PopScope()
+    }
+
+    // Pattern of a match arm (shapes built by Parser.ParseMatchPattern):
+    //   `_`               wildcard, binds nothing
+    //   `x`               bare identifier: binds the subject (always matches)
+    //   `Circle(r, h)`    CALL whose Args are the payload binders
+    //   `Direction.North` MEMBER, `1..9` range, literals: plain values
+    private void ResolveMatchPattern(AstNode pat) {
+        let pk = pat.Kind
+        if (pk == NodeKind.IDENTIFIER) {
+            if (pat.Name != "_" && pat.Name != "_unknown_") {
+                this.DeclareCurrent(pat.Name, "?", false)
+            }
+            return
+        }
+        if (pk == NodeKind.CALL && pat.Left == null) {
+            let capCount = pat.Args.Count()
+            for ci in 0..capCount {
+                let cap: AstNode = pat.Args.Get(ci)
+                if (cap.Kind == NodeKind.IDENTIFIER && cap.Name != "_") {
+                    this.DeclareCurrent(cap.Name, "?", false)
+                }
+            }
+            return
+        }
+        this.ResolveExpr(pat)
+    }
+
+    // Binders of `let (a, b) = expr`: the Children of the "__tuple__"
+    // VarDecl. Their types stay unknown here; the codegen types each
+    // binder from the callee's tuple return type.
+    private void DeclareTupleBinders(AstNode stmt, bool isLet) {
+        let nc = stmt.Children.Count()
+        for i in 0..nc {
+            let vnode: AstNode = stmt.Children.Get(i)
+            this.DeclareCurrent(vnode.Name, "?", isLet)
+        }
     }
 
     private void ResolveArmBody(AstNode body) {

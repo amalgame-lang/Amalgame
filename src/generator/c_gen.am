@@ -296,6 +296,9 @@ public class CGen {
     private CurAnchor:     int
     private LocalEnumLine: Map<string, string>
     private VtMembersMemo: Map<string, string>
+    // C type of each algebraic-enum payload field, keyed
+    // "Enum.Variant.<index>" (match-expression binders).
+    private AlgPayloadCType: Map<string, string>
 
     // Classes declared in the current compilation unit, accumulated by
     // EmitForwardDecl during AddFilePass1. Lets EmitCalleeStr / TypeToC
@@ -392,6 +395,7 @@ public class CGen {
         this.CurAnchor         = 0
         this.LocalEnumLine     = new Map<string, string>()
         this.VtMembersMemo     = new Map<string, string>()
+        this.AlgPayloadCType   = new Map<string, string>()
         this.ParamIfaceKeys    = new List<string>()
         this.ParamIfaceVals    = new List<string>()
         this.CurrentSource     = ""
@@ -4110,6 +4114,7 @@ public class CGen {
                         if (pci < plen) { pch = String_Substring(payloads, pci, 1) }
                         if (pch == "," || pci == plen) {
                             if (String_Length(pcur) > 0) {
+                                this.AlgPayloadCType.Set(name + "." + member.Name + "." + String_FromInt(pi), this.TypeToC(pcur))
                                 this.Out.EmitLine(this.TypeToC(pcur) + " _" + String_FromInt(pi) + ";")
                                 pi = pi + 1
                                 pcur = ""
@@ -6847,16 +6852,35 @@ public class CGen {
     private string EmitMatchExpr(AstNode n) {
         let subject = n.Left
         if (subject == null) { return "/* match-expr: missing subject */" }
-        let subjectStr = this.EmitExprStr(subject)
+        var subjectStr = this.EmitExprStr(subject)
         let armCount = n.Children.Count()
         if (armCount == 0) { return "/* match-expr: no arms */" }
+        // Arms that bind names (`x if x > 0`, `Circle(r)`) or carry a
+        // guard take the binding path (EmitMatchExprBindingArm).
+        let algType: string = this.MatchExprAlgType(subject)
+        let subjType: string = this.MatchExprSubjectCType(subject)
+        var anyBinds = false
+        for bi in 0..armCount {
+            if (this.MatchArmBinds(n.Children.Get(bi), algType)) { anyBinds = true }
+        }
         // Infer the result type from the first arm body — drives the
         // declared type of __mr in the generated compound expression.
+        // Its binders are typed first so the body sees them.
         let firstArm = n.Children.Get(0)
         let firstBody = firstArm.Right
+        let bindsFirst: bool = this.MatchArmBinds(firstArm, algType)
+        var savedFirst: List<string> = new List<string>()
+        if (bindsFirst) { savedFirst = this.MatchArmTypeBinders(firstArm, subjType, algType) }
         var resultType = this.InferTypeFromExpr(firstBody)
+        if (bindsFirst) { this.MatchArmRestoreBinders(firstArm, savedFirst) }
         if (String_Length(resultType) == 0) { resultType = "i64" }
         var s = "({ " + resultType + " __mr; "
+        // A binding arm reads the subject more than once (tag, payload,
+        // binder): evaluate a non-trivial subject a single time.
+        if (anyBinds && subject.Kind != NodeKind.IDENTIFIER) {
+            s = s + "__auto_type __ms = " + subjectStr + "; "
+            subjectStr = "__ms"
+        }
         var firstArmFlag = true
         for i in 0..armCount {
             let arm = n.Children.Get(i)
@@ -6864,6 +6888,12 @@ public class CGen {
             let body = arm.Right
             if (pat == null || body == null) { continue }
             let pk = pat.Kind
+            if (this.MatchArmBinds(arm, algType)) {
+                let prefixB = if (firstArmFlag) { "" } else { " else " }
+                s = s + prefixB + this.EmitMatchExprBindingArm(arm, subjectStr, subjType, algType)
+                firstArmFlag = false
+                continue
+            }
             let bodyStr = this.EmitExprStr(body)
             // Wildcard arm: `_ => expr` — emit as terminal else.
             if (pk == NodeKind.IDENTIFIER && pat.Name == "_") {
@@ -6891,6 +6921,130 @@ public class CGen {
         }
         s = s + " __mr; })"
         return s
+    }
+
+    // C name of the algebraic enum a match subject holds, "" otherwise.
+    private string MatchExprAlgType(AstNode subject) {
+        var t: string = ""
+        if (subject.Kind == NodeKind.IDENTIFIER) { t = this.LocalTypeGet(subject.Name) }
+        if (String_Length(t) == 0) { t = this.InferTypeFromExpr(subject) }
+        if (String_Length(t) == 0) { return "" }
+        let algKey: string = "__alg__" + t
+        let enCount: int = this.EnumNames.Count()
+        for ei in 0..enCount {
+            if (this.EnumNames.Get(ei) == algKey) { return t }
+        }
+        return ""
+    }
+
+    // C type a bare-identifier binder takes: the subject's own type.
+    private string MatchExprSubjectCType(AstNode subject) {
+        var t: string = ""
+        if (subject.Kind == NodeKind.IDENTIFIER) { t = this.LocalTypeGet(subject.Name) }
+        if (String_Length(t) == 0) { t = this.InferTypeFromExpr(subject) }
+        if (String_Length(t) == 0) { t = "i64" }
+        return t
+    }
+
+    // True when the arm needs the binding path of a match expression:
+    // a guard, a bare-identifier binder, or a variant pattern with
+    // payload binders on an algebraic-enum subject.
+    private bool MatchArmBinds(AstNode arm, string algType) {
+        if (arm == null || arm.Left == null || arm.Right == null) { return false }
+        if (arm.Cond != null) { return true }
+        let pat = arm.Left
+        if (pat.Kind == NodeKind.IDENTIFIER && pat.Name != "_") { return true }
+        if (pat.Kind == NodeKind.CALL && String_Length(algType) > 0) { return true }
+        return false
+    }
+
+    // Binder names of an arm pattern, in binding order.
+    private List<string> MatchArmBinderNames(AstNode arm) {
+        let names = new List<string>()
+        let pat = arm.Left
+        if (pat == null) { return names }
+        if (pat.Kind == NodeKind.IDENTIFIER && pat.Name != "_") { names.Add(pat.Name) }
+        if (pat.Kind == NodeKind.CALL) {
+            let capCount: int = pat.Args.Count()
+            for ci in 0..capCount {
+                let cap: AstNode = pat.Args.Get(ci)
+                if (cap.Kind == NodeKind.IDENTIFIER) { names.Add(cap.Name) }
+            }
+        }
+        return names
+    }
+
+    // Records the C type of each binder of the arm for the guard and
+    // body; returns the previous types for MatchArmRestoreBinders.
+    private List<string> MatchArmTypeBinders(AstNode arm, string subjType, string algType) {
+        let saved = new List<string>()
+        let pat = arm.Left
+        if (pat.Kind == NodeKind.IDENTIFIER && pat.Name != "_") {
+            saved.Add(this.LocalTypeGet(pat.Name))
+            this.LocalTypeSet(pat.Name, subjType)
+            return saved
+        }
+        if (pat.Kind == NodeKind.CALL) {
+            let capCount: int = pat.Args.Count()
+            for ci in 0..capCount {
+                let cap: AstNode = pat.Args.Get(ci)
+                if (cap.Kind != NodeKind.IDENTIFIER) { continue }
+                saved.Add(this.LocalTypeGet(cap.Name))
+                let key: string = algType + "." + pat.Name + "." + String_FromInt(ci)
+                var ct: string = "i64"
+                if (this.AlgPayloadCType.Has(key)) { ct = this.AlgPayloadCType.Get(key) }
+                this.LocalTypeSet(cap.Name, ct)
+            }
+        }
+        return saved
+    }
+
+    private void MatchArmRestoreBinders(AstNode arm, List<string> saved) {
+        let names = this.MatchArmBinderNames(arm)
+        let nc: int = names.Count()
+        for i in 0..nc {
+            if (i < saved.Count()) { this.LocalTypeSet(names.Get(i), saved.Get(i)) }
+        }
+    }
+
+    // One arm of a match expression that binds names or has a guard:
+    //   if (<pattern test> && ({ <binders> <guard>; })) { <binders> __mr = (<body>); }
+    private string EmitMatchExprBindingArm(AstNode arm, string subjectStr, string subjType, string algType) {
+        let pat = arm.Left
+        let pk = pat.Kind
+        var cond = "1"
+        var binds = ""
+        if (pk == NodeKind.IDENTIFIER && pat.Name != "_") {
+            binds = "__auto_type " + pat.Name + " = " + subjectStr + "; "
+        } else if (pk == NodeKind.CALL && String_Length(algType) > 0) {
+            cond = subjectStr + ".tag == " + algType + "_TAG_" + pat.Name
+            let capCount: int = pat.Args.Count()
+            for ci in 0..capCount {
+                let cap: AstNode = pat.Args.Get(ci)
+                if (cap.Kind != NodeKind.IDENTIFIER || cap.Name == "_") { continue }
+                binds = binds + "__auto_type " + cap.Name + " = " + subjectStr + "." + pat.Name + "._" + String_FromInt(ci) + "; "
+            }
+        } else if (pk == NodeKind.BINARY && pat.Str == "..") {
+            let lo = this.EmitExprStr(pat.Left)
+            let hi = this.EmitExprStr(pat.Right)
+            cond = subjectStr + " >= " + lo + " && " + subjectStr + " <= " + hi
+        } else if (pk == NodeKind.LITERAL_STRING) {
+            cond = "strcmp(" + subjectStr + ", " + this.EmitExprStr(pat) + ") == 0"
+        } else if (!(pk == NodeKind.IDENTIFIER && pat.Name == "_")) {
+            cond = subjectStr + " == " + this.EmitExprStr(pat)
+        }
+        let saved = this.MatchArmTypeBinders(arm, subjType, algType)
+        if (arm.Cond != null) {
+            let guardStr = this.EmitExprStr(arm.Cond)
+            if (String_Length(binds) > 0) {
+                cond = "(" + cond + ") && (({ " + binds + guardStr + "; }))"
+            } else {
+                cond = "(" + cond + ") && (" + guardStr + ")"
+            }
+        }
+        let bodyStr = this.EmitExprStr(arm.Right)
+        this.MatchArmRestoreBinders(arm, saved)
+        return "if (" + cond + ") { " + binds + "__mr = (" + bodyStr + "); }"
     }
 
     // ── List comprehension ────────────────────────────
