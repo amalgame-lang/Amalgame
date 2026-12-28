@@ -2178,11 +2178,16 @@ public class Parser {
                     patIdent = Ast.Member(patIdent, memberTok.Value, nameTok.Line, nameTok.Column)
                 }
             }
-            // Algebraic variant with capture: Circle(r)
+            // Algebraic variant with capture: Circle(r), Shape.Circle(r).
+            // Name is the variant; a qualifier (`Shape`) is kept in Str2.
             if (this.CheckValue("(")) {
                 this.Advance()
                 let captures = new AstNode(NodeKind.CALL, nameTok.Line, nameTok.Column)
                 captures.Name = nameTok.Value
+                if (patIdent.Kind == NodeKind.MEMBER) {
+                    captures.Name = patIdent.Name
+                    captures.Str2 = nameTok.Value
+                }
                 while (!this.IsEnd() && !this.CheckValue(")")) {
                     if (this.CheckValue(",")) { this.Advance() continue }
                     if (this.CheckType(TokenType.IDENTIFIER)) {

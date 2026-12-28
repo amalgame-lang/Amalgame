@@ -902,6 +902,18 @@ class Program {
         g_binders.Add(new CoreCase("binders: match expression on a call subject", "[PASS] match expression on a call subject"))
         Program.RunGroup("./tests/samples/binders.am", "binders", g_binders)
 
+        // ── match_patterns (7 cases): qualified and payload-less variant
+        // patterns, tuple literal destructuring, match statement binders ──
+        let g_match_patterns: List<CoreCase> = new List<CoreCase>()
+        g_match_patterns.Add(new CoreCase("match patterns: qualified variants in a match expression", "[PASS] qualified variant patterns in a match expression"))
+        g_match_patterns.Add(new CoreCase("match patterns: qualified variants in a match statement", "[PASS] qualified variant patterns in a match statement"))
+        g_match_patterns.Add(new CoreCase("match patterns: tuple literal destructuring", "[PASS] tuple literal destructuring"))
+        g_match_patterns.Add(new CoreCase("match patterns: payload-less variant value", "[PASS] payload-less variant value"))
+        g_match_patterns.Add(new CoreCase("match patterns: payload-less variant patterns", "[PASS] payload-less variant patterns"))
+        g_match_patterns.Add(new CoreCase("match patterns: payload-less variant in a match statement", "[PASS] payload-less variant in a match statement"))
+        g_match_patterns.Add(new CoreCase("match patterns: match statement binders", "[PASS] match statement binders"))
+        Program.RunGroup("./tests/samples/match_patterns.am", "match_patterns", g_match_patterns)
+
         // ── static_fields (7 cases): static fields (#746) ──
         let g_static_fields: List<CoreCase> = new List<CoreCase>()
         g_static_fields.Add(new CoreCase("static fields: read and write", "[PASS] read and write"))
@@ -1409,6 +1421,14 @@ class Program {
         Program.RunCheckFail("redefined method through an intermediate class rejected",
             "./tests/samples/subclass_dispatch_bad.am",
             "Polygon.Area() is called through a 'Polygon' reference, but Square redefines Area")
+        // #780: match statement arms are resolved.
+        Program.RunCheckFail("unknown symbol in a match statement arm rejected",
+            "./tests/samples/match_stmt_unknown_bad.am",
+            "Unknown symbol 'undefinedThing'")
+        // #779: tuple literal destructured into the wrong number of names.
+        Program.RunCheckFail("tuple literal arity mismatch rejected",
+            "./tests/samples/tuple_literal_arity_bad.am",
+            "Tuple destructuring binds 2 names but the tuple literal has 3 elements")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",
