@@ -1,0 +1,10 @@
+# amalgame.lock — fixture for the cross-unit exception e2e test
+# (#776, stdlib_test.am::RunPmExceptionsE2E). Points at a synthetic
+# fake-guard package (no real git remote) whose facade catches and
+# throws exceptions across the package boundary.
+
+[[package]]
+name = "fake-guard"
+git  = "example.com/fake/fake-guard"
+tag  = "v0.1.0"
+rev  = "deadbeefcafebabe0000000000000000000000ab"

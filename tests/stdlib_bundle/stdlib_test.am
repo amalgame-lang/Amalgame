@@ -476,6 +476,70 @@ class Program {
         Program.ShellExit("rm -rf '" + tmp + "'")
     }
 
+    // #776: try/catch across the boundary between the program and a
+    // package. The fake-guard facade is precompiled into its own object,
+    // like `amc package add` does, so the package and the program are
+    // separate C units, each with its own static `_am_ex`.
+    public static void RunPmExceptionsE2E() {
+        let tmp = Program.ShellRead("mktemp -d '" + Program.TempDir() + "/pm-exceptions-e2e-XXXXXX'")
+        if (String_Length(tmp) == 0) {
+            Console.WriteLine("[FAIL] exceptions e2e: mktemp failed")
+            return
+        }
+        Program.ShellExit("cp -r tests/fixtures/pm-exceptions/cache '" + tmp + "/cache'")
+        Program.ShellExit("cp tests/fixtures/pm-exceptions/amalgame.lock tests/fixtures/pm-exceptions/user.am '" + tmp + "/'")
+        let pkgDir = tmp + "/cache/example.com/fake/fake-guard/v0.1.0_deadbeef"
+        let buildDir = pkgDir + "/build/" + Program.PlatformTag()
+        Program.ShellExit("mkdir -p '" + buildDir + "'")
+        let amcAbs = Program.ShellRead(Program.RealpathCmd("./amc"))
+        let runtimeAbs = Program.ShellRead(Program.RealpathCmd("runtime"))
+        let cacheAbs = tmp + "/cache"
+        let base = buildDir + "/Guard-facade"
+        let archive = buildDir + "/libamalgame-pkg-Guard.a"
+
+        let pc = Program.ShellExit("(cd '" + tmp + "' && AMALGAME_PACKAGES_DIR='" + cacheAbs + "' '" + amcAbs + "' --lib --quiet '" + pkgDir + "/facade.am' -o '" + base + "') > '" + tmp + "/precompile.log' 2>&1")
+        let gc = Program.ShellExit("gcc -O2 -I'" + runtimeAbs + "' -w -c '" + base + ".c' -o '" + base + ".o'")
+        let ar = Program.ShellExit("ar rcs '" + archive + "' '" + base + ".o'")
+        if (pc == 0 && gc == 0 && ar == 0) {
+            Console.WriteLine("[PASS] exceptions e2e: package precompiled")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: package precompiled")
+            Program.ShellExit("rm -rf '" + tmp + "'")
+            return
+        }
+
+        let uc = Program.ShellExit("(cd '" + tmp + "' && AMALGAME_PACKAGES_DIR='" + cacheAbs + "' '" + amcAbs + "' -o out user.am --quiet) > '" + tmp + "/usercompile.log' 2>&1")
+        Program.ShellExit("gcc -O2 -I'" + runtimeAbs + "' '" + tmp + "/out.c' '" + archive + "' -lgc -lm -lz -ldl -lpthread -o '" + tmp + "/out' 2> '" + tmp + "/link.log'")
+        let runOut = Program.ShellRead("'" + tmp + "/out' 2>&1; echo \"exit=$?\"")
+        if (uc == 0 && String_Contains(runOut, "package caught: 1")) {
+            Console.WriteLine("[PASS] exceptions e2e: package catches a throw from the program")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: package catches a throw from the program (exit=" + String_FromInt(uc) + ", got: " + runOut + ")")
+        }
+        if (String_Contains(runOut, "program caught: 1")) {
+            Console.WriteLine("[PASS] exceptions e2e: program catches a throw from the package")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: program catches a throw from the package (got: " + runOut + ")")
+        }
+        if (String_Contains(runOut, "package finally\ncaught through: 1")) {
+            Console.WriteLine("[PASS] exceptions e2e: throw through a package finally")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: throw through a package finally (got: " + runOut + ")")
+        }
+        if (String_Contains(runOut, "after: 01")) {
+            Console.WriteLine("[PASS] exceptions e2e: handler restored after a package try")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: handler restored after a package try (got: " + runOut + ")")
+        }
+        if (String_Contains(runOut, "Unhandled exception: Error") && String_Contains(runOut, "exit=1") && !String_Contains(runOut, "not reached")) {
+            Console.WriteLine("[PASS] exceptions e2e: uncaught package throw reaches the program's handler")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: uncaught package throw reaches the program's handler (got: " + runOut + ")")
+        }
+
+        Program.ShellExit("rm -rf '" + tmp + "'")
+    }
+
     public static void Main() {
         Program.InitPlatform()
         // ── io (14 cases) ──
@@ -748,6 +812,9 @@ class Program {
 
         // ── Package classes extended by user code (#748) ──
         Program.RunPmVirtualE2E()
+
+        // ── try/catch across the program / package boundary (#776) ──
+        Program.RunPmExceptionsE2E()
 
         // ── UDP (v0.8.52: ReceiveFrom + ephemeral BoundPort fix) ──
         let g_udp: List<StdlibCase> = new List<StdlibCase>()

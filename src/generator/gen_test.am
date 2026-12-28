@@ -352,6 +352,8 @@ public class Program {
         // Emit the C entry point that boots Amalgame's Program.Main.
         // Mirrors the wrapper main.am writes for user programs (compiler.Run).
         File.StreamLine("")
+        // #776: definition of the shared exception-handler pointer (extern in _runtime.h).
+        File.StreamLine("__thread AmalgameException* _am_ex_top;")
         File.StreamLine("int main(int argc, char** argv) {")
         File.StreamLine("    GC_INIT();")
         File.StreamLine("    code_runtime_init_args(argc, argv);")

@@ -5259,6 +5259,13 @@ public class CGen {
     // A return/break/continue walks the frames from the innermost one
     // down to its target (function or loop), restoring the handler and
     // inlining each pending finally block.
+    // Leaving a try (#776): restore the catch target of the handler that
+    // was current on entry, possibly in another compiled unit, and make
+    // that handler current again.
+    private string TryLeaveStr(string suffix) {
+        return "_am_ex_leave(_am_pctx_" + suffix + ", _am_ptop_" + suffix + ", &_am_prev_env_" + suffix + ");"
+    }
+
     private void TryPush(string suffix, int restore, AstNode fin) {
         this.TrySuffixes.Add(suffix)
         this.TryRestores.Add(restore)
@@ -5306,7 +5313,7 @@ public class CGen {
         while (k >= 0) {
             this.TryPop()
             if (rests.Get(k) == 1) {
-                this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + sufs.Get(k) + ", sizeof(jmp_buf));")
+                this.Out.EmitLine(this.TryLeaveStr(sufs.Get(k)))
             }
             let fin: AstNode = fins.Get(k)
             if (fin != null) {
@@ -5375,13 +5382,16 @@ public class CGen {
         this.Out.EmitLine("{")
         this.Out.Indent_()
         this.Out.EmitLine("jmp_buf _am_prev_env_" + suffix + ";")
-        this.Out.EmitLine("memcpy(&_am_prev_env_" + suffix + ", &_am_ex.env, sizeof(jmp_buf));")
+        this.Out.EmitLine("AmalgameException* _am_pctx_" + suffix + " = _am_ex_cur();")
+        this.Out.EmitLine("AmalgameException* _am_ptop_" + suffix + " = _am_ex_top;")
+        this.Out.EmitLine("memcpy(&_am_prev_env_" + suffix + ", &_am_pctx_" + suffix + "->env, sizeof(jmp_buf));")
         if (!hasCatch) {
             this.Out.EmitLine("volatile int _am_pend_" + suffix + " = 0;")
             this.Out.EmitLine("void* volatile _am_pv_" + suffix + " = NULL;")
             this.Out.EmitLine("code_string volatile _am_pt_" + suffix + " = NULL;")
             this.Out.EmitLine("code_string volatile _am_pm_" + suffix + " = NULL;")
         }
+        this.Out.EmitLine("_am_ex_top = &_am_ex;")
         this.Out.EmitLine("int _am_caught_" + suffix + " = setjmp(_am_ex.env);")
         this.Out.EmitLine("if (_am_caught_" + suffix + " == 0) {")
         this.Out.Indent_()
@@ -5389,11 +5399,11 @@ public class CGen {
         if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
         this.TryPop()
         this.Out.EmitLine("_am_ex.active = 0;")
-        this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
+        this.Out.EmitLine(this.TryLeaveStr(suffix))
         this.Out.Dedent()
         this.Out.EmitLine("} else {")
         this.Out.Indent_()
-        this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
+        this.Out.EmitLine(this.TryLeaveStr(suffix))
         if (hasCatch) {
             if (String_Length(stmt.Name) > 0) {
                 this.Out.EmitLine("void* " + stmt.Name + " = _am_ex.value;")
@@ -5420,7 +5430,7 @@ public class CGen {
             this.Out.EmitLine("}")
         }
         if (!hasCatch) {
-            this.Out.EmitLine("if (_am_pend_" + suffix + ") { _am_throw(_am_pv_" + suffix + ", _am_pt_" + suffix + ", _am_pm_" + suffix + "); }")
+            this.Out.EmitLine("if (_am_pend_" + suffix + ") { _am_throw_cur(_am_pv_" + suffix + ", _am_pt_" + suffix + ", _am_pm_" + suffix + "); }")
         }
         this.Out.Dedent()
         this.Out.EmitLine("}")
@@ -5476,11 +5486,13 @@ public class CGen {
             // (matches the Vala bootstrap's c_generator).
             //   {
             //     jmp_buf _am_prev_env_NN;
-            //     memcpy(&_am_prev_env_NN, &_am_ex.env, sizeof(jmp_buf));
+            //     AmalgameException* _am_pctx_NN = _am_ex_cur();   // handler on entry
+            //     AmalgameException* _am_ptop_NN = _am_ex_top;
+            //     memcpy(&_am_prev_env_NN, &_am_pctx_NN->env, sizeof(jmp_buf));
+            //     _am_ex_top = &_am_ex;                            // #776: shared by all units
             //     int _am_caught_NN = setjmp(_am_ex.env);
-            //     if (_am_caught_NN == 0) { try…; _am_ex.active = 0; }
-            //     else { void* e = _am_ex.value; _am_ex.active = 0; catch…; }
-            //     memcpy(&_am_ex.env, &_am_prev_env_NN, sizeof(jmp_buf));
+            //     if (_am_caught_NN == 0) { try…; _am_ex.active = 0; _am_ex_leave(…); }
+            //     else { _am_ex_leave(…); void* e = _am_ex.value; _am_ex.active = 0; catch…; }
             //     finally…;
             //   }
             // Suffix uses the source line of the `try` token so nested try/catch
@@ -5524,7 +5536,7 @@ public class CGen {
             //   "SomeError", first_string_arg_or_empty)`.
             // Falls back to a generic throw for other shapes.
             if (stmt.Left == null) {
-                this.Out.EmitLine("_am_throw(NULL, \"Error\", \"\");")
+                this.Out.EmitLine("_am_throw_cur(NULL, \"Error\", \"\");")
                 return
             }
             let v = stmt.Left
@@ -5544,11 +5556,11 @@ public class CGen {
                     }
                 }
                 let symName = this.SymName(typeName)
-                this.Out.EmitLine("_am_throw((void*)(" + symName + "_new(" + argsStr + ")), \"" + typeName + "\", " + msgStr + ");")
+                this.Out.EmitLine("_am_throw_cur((void*)(" + symName + "_new(" + argsStr + ")), \"" + typeName + "\", " + msgStr + ");")
                 return
             }
             let valStr = this.EmitExprStr(v)
-            this.Out.EmitLine("_am_throw((void*)" + valStr + ", \"Error\", \"\");")
+            this.Out.EmitLine("_am_throw_cur((void*)" + valStr + ", \"Error\", \"\");")
             return
         }
         NodeKind.VAR_DECL => {

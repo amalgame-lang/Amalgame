@@ -1,0 +1,15 @@
+# Manifest for the fake-guard fixture (#776): a pure-Amalgame facade
+# whose try/catch must see throws from the program, and whose throws
+# must reach the program's try/catch.
+
+[package]
+name           = "fake-guard"
+version        = "0.1.0"
+license        = "Apache-2.0"
+schema-version = 1
+
+[stdlib]
+classes   = ["Guard"]
+header    = "guard-stub.h"
+namespace = "Amalgame.Fake.Guard"
+facade    = "facade.am"
