@@ -739,11 +739,11 @@ public class AmalgameCompiler {
             } else if (String_Contains(genSrc, mainFunc + "(code_string*")) {
                 argsExpr = "(code_string*)argv"
             }
-            // #776: the per-thread pointer to the current exception
-            // handler, shared by the program and every package object
-            // (declared extern in _runtime.h). The program's own handler
-            // below is current until a try is entered.
-            File.AppendAll(outC, "\n__thread AmalgameException* _am_ex_top;\n")
+            // #776: defines the per-thread pointer to the current exception
+            // handler where _runtime.h does not (Windows: no weak symbols).
+            // The program's own handler below is current until a try is
+            // entered.
+            File.AppendAll(outC, "\nAM_EX_TOP_DEFINE\n")
             File.AppendAll(outC, "\nint main(int argc, char** argv) {\n")
             File.AppendAll(outC, "    GC_INIT();\n")
             File.AppendAll(outC, "    code_runtime_init_args(argc, argv);\n")

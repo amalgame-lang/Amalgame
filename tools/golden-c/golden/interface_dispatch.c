@@ -88,7 +88,7 @@ void Tests_Program_Main(code_string* args) {
 }
 
 
-__thread AmalgameException* _am_ex_top;
+AM_EX_TOP_DEFINE
 
 int main(int argc, char** argv) {
     GC_INIT();

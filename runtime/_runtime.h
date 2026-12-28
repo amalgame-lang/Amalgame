@@ -510,7 +510,7 @@ static inline void _am_throw(void* val, code_string type,
  * `_am_ex` above is static: the program and each precompiled package
  * object have their own copy. A `try` stores its catch target in the
  * `_am_ex` of its own unit, then points `_am_ex_top` (one per thread,
- * defined once, next to the generated main()) at it. A throw jumps to
+ * shared by all units) at it. A throw jumps to
  * `*_am_ex_top`, whichever unit the throw is in; leaving the `try`
  * restores both. With `_am_ex_top` unset (no `try` entered on this
  * thread yet), a throw uses the unit's own `_am_ex`, as before.
@@ -520,14 +520,17 @@ static inline void _am_throw(void* val, code_string type,
  * Hand-written C that saves / restores the catch target (amalgame-async
  * around a fiber switch) tests AM_EX_SHARED and uses _am_ex_cur(). */
 #define AM_EX_SHARED 1
-/* Defined next to the generated main(). Outside Windows, every unit
- * also carries a weak definition (one instance after linking), so a
- * program with a hand-written C main() that includes a header using
- * the shared handler (amalgame-async) still links. */
+/* One definition per program. Outside Windows, every unit carries a
+ * weak one (merged at link time), so a program with a hand-written C
+ * main() that includes a header using the shared handler
+ * (amalgame-async) links too. On Windows, the generated main() unit
+ * defines it through AM_EX_TOP_DEFINE. */
 #if defined(_WIN32)
 extern __thread AmalgameException* _am_ex_top;
+#define AM_EX_TOP_DEFINE __thread AmalgameException* _am_ex_top;
 #else
 __attribute__((weak)) __thread AmalgameException* _am_ex_top;
+#define AM_EX_TOP_DEFINE
 #endif
 
 /* The context a throw on this thread lands in. */
