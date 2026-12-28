@@ -2143,6 +2143,12 @@ public class CGen {
         }
         NodeKind.UNARY => {
             if (expr.Str == "!") { return "code_bool" }
+            // #781: `-3`, `-x`, `~mask` have the operand's numeric type.
+            // Without this `let k = -3` was declared `void* k`.
+            if ((expr.Str == "-" || expr.Str == "~") && expr.Left != null) {
+                let ut: string = this.InferTypeFromExpr(expr.Left)
+                if (ut == "i64" || ut == "double") { return ut }
+            }
             // `await <future>` yields R, the async fn's declared return
             // type (recovered from the __async_ret__/__async_future__
             // tables). Lets `let a = await f` type `a` as R, not void*.

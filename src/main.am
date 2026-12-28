@@ -1766,7 +1766,8 @@ public class Program {
     //      reboots, shared across all `amc test` invocations.
     //      Used only when its `amc-version` stamp matches this amc
     //      (#748, PackageRegistry.PrecompileCacheCurrent).
-    //   2. `<TempDir>/amc-pkg-<version>-<class>-<basename>.o` (Program.TempDir)
+    //   2. `<TempDir>/amc-pkg-<version>-<class>-<key>[-<basename>].o`
+    //      (Program.TempDir; <key>: VolatilePkgKey, #785)
     //      — volatile, written here on the lazy path when (1) misses.
     //      Wiped on reboot but cheap to rebuild.
     //   3. Compile fresh.
@@ -1808,6 +1809,70 @@ public class Program {
     // never picked up.
     public static string VolatilePkgPrefix() {
         return Program.TempDir() + "/amc-pkg-" + PackageRegistry.AmcVersion() + "-"
+    }
+
+    // #785: what a volatile package object depends on besides the amc
+    // version: the package directory (two projects can use two copies
+    // or versions of a package with the same class name) and the
+    // project (the generated C includes the headers of the project's
+    // own packages). Both go into the object's name as a short hash, so
+    // two projects never pick up each other's object.
+    public static string VolatilePkgKey(LoadedPackage p) {
+        return Program.HashHex(p.PkgDir + "\n" + Program.CwdPath())
+    }
+
+    // FNV-1a 64 of `s`, as 16 hex digits.
+    public static string HashHex(string s) {
+        @c {
+            uint64_t h = 1469598103934665603ULL;
+            for (const unsigned char* q = (const unsigned char*) s; q && *q; q++) {
+                h ^= (uint64_t) *q;
+                h *= 1099511628211ULL;
+            }
+            char* out = (char*) GC_MALLOC_ATOMIC(17);
+            snprintf(out, 17, "%016llx", (unsigned long long) h);
+            return (code_string) out;
+        }
+    }
+
+    // The current directory, "" on failure.
+    public static string CwdPath() {
+        @c {
+            char buf[4096];
+        #ifdef _WIN32
+            DWORD n = GetCurrentDirectoryA(sizeof(buf), buf);
+            if (n == 0 || n >= sizeof(buf)) { return (code_string) ""; }
+        #else
+            if (getcwd(buf, sizeof(buf)) == NULL) { return (code_string) ""; }
+        #endif
+            size_t len = strlen(buf);
+            char* out = (char*) GC_MALLOC_ATOMIC(len + 1);
+            memcpy(out, buf, len + 1);
+            return (code_string) out;
+        }
+    }
+
+    public static int SelfPid() {
+        @c {
+        #ifdef _WIN32
+            return (i64) GetCurrentProcessId();
+        #else
+            return (i64) getpid();
+        #endif
+        }
+    }
+
+    // Move `from` over `to` in one step, so a build running at the same
+    // time sees either the old object or the new one, never a partly
+    // written one (#785). False on failure.
+    public static bool ReplaceFile(string from, string to) {
+        @c {
+        #ifdef _WIN32
+            return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) ? 1 : 0;
+        #else
+            return rename(from, to) == 0 ? 1 : 0;
+        #endif
+        }
     }
 
     public static List<string> PreCompilePackageSources(PackageRegistry reg, string amcRuntime) {
@@ -1856,7 +1921,8 @@ public class Program {
 
             // ── AM path: single combined .o per package ───
             if (amSources.Count() > 0) {
-                let amObj: string = Program.VolatilePkgPrefix() + p.ClassName + ".o"
+                let volKey: string = Program.VolatilePkgKey(p)
+                let amObj: string = Program.VolatilePkgPrefix() + p.ClassName + "-" + volKey + ".o"
                 let amCacheObj: string = persistentDir + "/" + p.ClassName + ".o"
                 var skipAm: bool = false
                 if (persistentOk && File.Exists(amCacheObj)) {
@@ -1865,9 +1931,12 @@ public class Program {
                     out.Add(amObj); skipAm = true
                 }
                 if (!skipAm) {
-                    let amCsrc: string = amObj + ".c"
+                    // #785: build under a name of this process, then move it
+                    // in place: a concurrent build never links a partial object.
+                    let amTmp: string = amObj + "." + String_FromInt(Program.SelfPid())
+                    let amCsrc: string = amTmp + ".c"
                     let amcSelf: string = Program.ResolveSelfPath()
-                    var amcCmd: string = "\"" + amcSelf + "\" --lib --quiet -o \"" + amObj + "\""
+                    var amcCmd: string = "\"" + amcSelf + "\" --lib --quiet -o \"" + amTmp + "\""
                     let amCount: int = amSources.Count()
                     for ai in 0..amCount {
                         amcCmd = amcCmd + " \"" + amSources.Get(ai) + "\""
@@ -1905,14 +1974,19 @@ public class Program {
                         if (String_Length(p.CFlags) > 0) {
                             cmd = cmd + " " + p.CFlags
                         }
-                        cmd = cmd + " -w -c \"" + amCsrc + "\" -o \"" + amObj + "\""
+                        cmd = cmd + " -w -c \"" + amCsrc + "\" -o \"" + amTmp + "\""
                         let gccRes = Process.RunCapture(cmd)
                         if (gccRes.Exit != 0) {
                             Console.WriteError("amc precompile: gcc failed for " + p.ClassName)
                             Console.WriteError(gccRes.Stdout)
                         } else {
                             Console.WriteLine("Pre-compiled " + p.ClassName + " (" + String_FromInt(amCount) + " AM sources)")
-                            out.Add(amObj)
+                            File.Delete(amCsrc)
+                            if (Program.ReplaceFile(amTmp, amObj)) {
+                                out.Add(amObj)
+                            } else {
+                                out.Add(amTmp)
+                            }
                         }
                     }
                 }
@@ -1932,8 +2006,12 @@ public class Program {
                     out.Add(persistentObj)
                     continue
                 }
-                let objPath: string = Program.VolatilePkgPrefix() + p.ClassName + "-" + srcLeaf + ".o"
-                if (File.Exists(objPath) && Program.BuiltAfterSelf(File.Mtime(objPath))) {
+                // #785: keyed like the AM object, and rebuilt when the
+                // source changed.
+                let objPath: string = Program.VolatilePkgPrefix() + p.ClassName + "-" + Program.VolatilePkgKey(p) + "-" + srcLeaf + ".o"
+                let srcOnly: List<string> = new List<string>()
+                srcOnly.Add(srcPath)
+                if (File.Exists(objPath) && Program.VolatileObjFresh(objPath, srcOnly)) {
                     out.Add(objPath)
                     continue
                 }
@@ -1960,7 +2038,8 @@ public class Program {
                 if (!isCxx && String_Length(p.CFlags) > 0) {
                     cmd = cmd + " " + p.CFlags
                 }
-                cmd = cmd + " -w -c \"" + srcPath + "\" -o \"" + objPath + "\""
+                let objTmp: string = objPath + "." + String_FromInt(Program.SelfPid())
+                cmd = cmd + " -w -c \"" + srcPath + "\" -o \"" + objTmp + "\""
                 let res = Process.RunCapture(cmd)
                 if (res.Exit != 0) {
                     Console.WriteError("amc test: failed to pre-compile " + srcPath)
@@ -1968,7 +2047,11 @@ public class Program {
                     continue
                 }
                 Console.WriteLine("Pre-compiled " + p.ClassName + " source: " + srcLeaf)
-                out.Add(objPath)
+                if (Program.ReplaceFile(objTmp, objPath)) {
+                    out.Add(objPath)
+                } else {
+                    out.Add(objTmp)
+                }
             }
         }
         return out
