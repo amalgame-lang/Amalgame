@@ -1,0 +1,14 @@
+namespace Demo
+
+// #780: the arms of a match statement are resolved, so an unknown
+// symbol in an arm body is a resolver error (not a C compiler error).
+public class Program {
+    public static void Main(string[] args) {
+        let n = 2
+        match n {
+            1 => Console.WriteLine(undefinedThing)
+            k if k > 5 => Console.WriteLine("{k}")
+            _ => Console.WriteLine("other")
+        }
+    }
+}

@@ -299,6 +299,9 @@ public class CGen {
     // C type of each algebraic-enum payload field, keyed
     // "Enum.Variant.<index>" (match-expression binders).
     private AlgPayloadCType: Map<string, string>
+    // Variants of each algebraic enum, keyed "Enum.Variant" (C enum
+    // name), value "1" when the variant carries a payload, "0" if not.
+    private AlgVariants: Map<string, string>
 
     // Classes declared in the current compilation unit, accumulated by
     // EmitForwardDecl during AddFilePass1. Lets EmitCalleeStr / TypeToC
@@ -396,6 +399,7 @@ public class CGen {
         this.LocalEnumLine     = new Map<string, string>()
         this.VtMembersMemo     = new Map<string, string>()
         this.AlgPayloadCType   = new Map<string, string>()
+        this.AlgVariants       = new Map<string, string>()
         this.ParamIfaceKeys    = new List<string>()
         this.ParamIfaceVals    = new List<string>()
         this.CurrentSource     = ""
@@ -2178,6 +2182,7 @@ public class CGen {
                     let symT = this.SymName(lname)
                     if (this.IsEnum(symT)) { return symT }
                     if (this.IsEnum(lname)) { return this.SymName(lname) }
+                    if (this.IsUnitAlgVariant(symT, expr.Name)) { return symT }
                 }
                 // CALL.Field — e.g. this.Current().Value → infer type from call return
                 if (lk == NodeKind.CALL) {
@@ -3984,6 +3989,11 @@ public class CGen {
             if (isAlg) {
                 // Register as algebraic enum (value type, not pointer)
                 this.EnumNames.Add("__alg__" + name)
+                for vj in 0..vc {
+                    let vv = decl.Children.Get(vj)
+                    let hasPayload = if (String_Length(vv.Str) > 0) { "1" } else { "0" }
+                    this.AlgVariants.Set(name + "." + vv.Name, hasPayload)
+                }
                 // Emit forward declaration as opaque struct
                 this.Out.EmitLine("typedef struct _" + name + " " + name + "; /* alg-enum fwd */")
             } else {
@@ -4196,6 +4206,11 @@ public class CGen {
 
             // Register as algebraic enum for type lookups
             this.EnumNames.Add("__alg__" + name)
+            for vj in 0..count {
+                let vv = en.Children.Get(vj)
+                let hasPayload = if (String_Length(vv.Str) > 0) { "1" } else { "0" }
+                this.AlgVariants.Set(name + "." + vv.Name, hasPayload)
+            }
         } else {
             // Simple enum — original C enum
             this.Out.EmitLine("enum _" + name + " {")
@@ -5095,21 +5110,40 @@ public class CGen {
                 }
                 firstArm = false
             } else {
-                if (isAlg && pk == NodeKind.CALL) {
-                    // Algebraic variant: Circle(r)
-                    let variantName = pat.Name
+                let unitVariant: string = if (isAlg) { this.MatchPatVariant(pat, subjectType) } else { "" }
+                if (isAlg && (pk == NodeKind.CALL || String_Length(unitVariant) > 0)) {
+                    // Algebraic variant: Circle(r), Shape.Circle(r), Empty, Shape.Empty
+                    var variantName = pat.Name
+                    if (String_Length(unitVariant) > 0) { variantName = unitVariant }
                     let tagConst = subjectType + "_TAG_" + variantName
                     this.Out.EmitLine("case " + tagConst + ": {")
                     this.Out.Indent_()
                     // Bind capture variables
-                    let capCount = pat.Args.Count()
+                    var capCount = 0
+                    if (pk == NodeKind.CALL) { capCount = pat.Args.Count() }
                     for ci in 0..capCount {
                         let capNode = pat.Args.Get(ci)
                         let capName = capNode.Name
+                        if (capNode.Kind != NodeKind.IDENTIFIER || capName == "_") { continue }
                         let fidx = String_FromInt(ci)
                         this.Out.EmitLine("__auto_type " + capName + " = " + subjectStr + "." + variantName + "._" + fidx + ";")
-                        this.LocalTypeSet(capName, "i64") // assume numeric for now
+                        let capKey: string = subjectType + "." + variantName + "." + fidx
+                        var capType: string = "i64"
+                        if (this.AlgPayloadCType.Has(capKey)) { capType = this.AlgPayloadCType.Get(capKey) }
+                        this.LocalTypeSet(capName, capType)
                     }
+                    this.EmitMatchBody(body)
+                    this.Out.EmitLine("break;")
+                    this.Out.Dedent()
+                    this.Out.EmitLine("}")
+                    needsClose = false
+                } else if (isAlg && pk == NodeKind.IDENTIFIER && arm.Cond == null) {
+                    // Bare binder on an algebraic subject: catch-all
+                    // arm that names the subject.
+                    this.Out.EmitLine("default: {")
+                    this.Out.Indent_()
+                    this.Out.EmitLine("__auto_type " + pat.Name + " = " + subjectStr + ";")
+                    this.LocalTypeSet(pat.Name, subjectType)
                     this.EmitMatchBody(body)
                     this.Out.EmitLine("break;")
                     this.Out.Dedent()
@@ -5554,6 +5588,34 @@ public class CGen {
         NodeKind.VAR_DECL => {
             // Tuple destructuring: let (a, b) = expr
             if (stmt.Str == "__tuple_destructure__") {
+                // `let (a, b) = (x, y)`: a tuple literal has no struct
+                // type to declare a temporary with, so each element is
+                // evaluated into its own temporary (all before any
+                // binder, so `(b, a)` swaps), then bound.
+                if (stmt.Left != null && stmt.Left.Kind == NodeKind.CALL && stmt.Left.Name == "__tuple_literal__") {
+                    let lit = stmt.Left
+                    let tmpBase = "__tup_" + String_FromInt(stmt.Line) + "_"
+                    let ec: int = lit.Args.Count()
+                    let elemTypes = new List<string>()
+                    for ti in 0..ec {
+                        let elem: AstNode = lit.Args.Get(ti)
+                        let et: string = this.InferTypeFromExpr(elem)
+                        elemTypes.Add(et)
+                        let declT = if (String_Length(et) > 0) { et } else { "__auto_type" }
+                        this.Out.EmitLine(declT + " " + tmpBase + String_FromInt(ti) + " = " + this.EmitExprStr(elem) + ";")
+                    }
+                    let bc: int = stmt.Children.Count()
+                    for bi in 0..bc {
+                        let bnode: AstNode = stmt.Children.Get(bi)
+                        // Arity mismatches are rejected by the resolver.
+                        if (bi >= ec) { break }
+                        this.Out.EmitLine("__auto_type " + bnode.Name + " = " + tmpBase + String_FromInt(bi) + ";")
+                        var bt: string = elemTypes.Get(bi)
+                        if (String_Length(bt) == 0) { bt = "void*" }
+                        this.LocalTypeSet(bnode.Name, bt)
+                    }
+                    return
+                }
                 let rhs = this.EmitExprStr(stmt.Left)
                 let tmpName = "__tup_" + String_FromInt(stmt.Line)
                 this.Out.EmitLine("__auto_type " + tmpName + " = " + rhs + ";")
@@ -6137,6 +6199,11 @@ public class CGen {
                         let externalEnumMangled: string = this.ExternalEnumMangled(tname)
                         if (String_Length(externalEnumMangled) > 0) {
                             return externalEnumMangled + "_" + expr.Name
+                        }
+                        // Payload-less variant of an algebraic enum:
+                        // `Shape.Empty` is a value built by its constructor.
+                        if (this.IsUnitAlgVariant(this.SymName(tname), expr.Name)) {
+                            return this.SymName(tname) + "_" + expr.Name + "()"
                         }
                         // Enum or static class access: TokenType.NEWLINE → Ns_TokenType_NEWLINE
                         return this.SymName(tname) + "_" + expr.Name
@@ -6937,6 +7004,24 @@ public class CGen {
         return ""
     }
 
+    // True when `variant` is a payload-less variant of the algebraic
+    // enum whose C name is `algC` (`Shape.Empty`).
+    private bool IsUnitAlgVariant(string algC, string variant) {
+        let key: string = algC + "." + variant
+        return this.AlgVariants.Has(key) && this.AlgVariants.Get(key) == "0"
+    }
+
+    // Variant a value pattern names on an algebraic-enum subject of C
+    // type `algType`: `Empty` or `Shape.Empty`. "" when the pattern is
+    // not such a variant (a bare identifier then stays a binder).
+    private string MatchPatVariant(AstNode pat, string algType) {
+        if (pat == null || String_Length(algType) == 0) { return "" }
+        if (pat.Kind != NodeKind.IDENTIFIER && pat.Kind != NodeKind.MEMBER) { return "" }
+        if (pat.Kind == NodeKind.MEMBER && (pat.Left == null || pat.Left.Kind != NodeKind.IDENTIFIER)) { return "" }
+        if (this.AlgVariants.Has(algType + "." + pat.Name)) { return pat.Name }
+        return ""
+    }
+
     // C type a bare-identifier binder takes: the subject's own type.
     private string MatchExprSubjectCType(AstNode subject) {
         var t: string = ""
@@ -6947,12 +7032,13 @@ public class CGen {
     }
 
     // True when the arm needs the binding path of a match expression:
-    // a guard, a bare-identifier binder, or a variant pattern with
-    // payload binders on an algebraic-enum subject.
+    // a guard, a bare-identifier binder, or a variant pattern (with or
+    // without payload binders) on an algebraic-enum subject.
     private bool MatchArmBinds(AstNode arm, string algType) {
         if (arm == null || arm.Left == null || arm.Right == null) { return false }
         if (arm.Cond != null) { return true }
         let pat = arm.Left
+        if (String_Length(this.MatchPatVariant(pat, algType)) > 0) { return true }
         if (pat.Kind == NodeKind.IDENTIFIER && pat.Name != "_") { return true }
         if (pat.Kind == NodeKind.CALL && String_Length(algType) > 0) { return true }
         return false
@@ -6979,6 +7065,7 @@ public class CGen {
     private List<string> MatchArmTypeBinders(AstNode arm, string subjType, string algType) {
         let saved = new List<string>()
         let pat = arm.Left
+        if (String_Length(this.MatchPatVariant(pat, algType)) > 0) { return saved }
         if (pat.Kind == NodeKind.IDENTIFIER && pat.Name != "_") {
             saved.Add(this.LocalTypeGet(pat.Name))
             this.LocalTypeSet(pat.Name, subjType)
@@ -7014,7 +7101,11 @@ public class CGen {
         let pk = pat.Kind
         var cond = "1"
         var binds = ""
-        if (pk == NodeKind.IDENTIFIER && pat.Name != "_") {
+        let unitVariant: string = this.MatchPatVariant(pat, algType)
+        if (String_Length(unitVariant) > 0) {
+            // `Empty` / `Shape.Empty`: a tag test, binds nothing.
+            cond = subjectStr + ".tag == " + algType + "_TAG_" + unitVariant
+        } else if (pk == NodeKind.IDENTIFIER && pat.Name != "_") {
             binds = "__auto_type " + pat.Name + " = " + subjectStr + "; "
         } else if (pk == NodeKind.CALL && String_Length(algType) > 0) {
             cond = subjectStr + ".tag == " + algType + "_TAG_" + pat.Name
