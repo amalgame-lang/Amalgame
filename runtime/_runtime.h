@@ -520,7 +520,15 @@ static inline void _am_throw(void* val, code_string type,
  * Hand-written C that saves / restores the catch target (amalgame-async
  * around a fiber switch) tests AM_EX_SHARED and uses _am_ex_cur(). */
 #define AM_EX_SHARED 1
+/* Defined next to the generated main(). Outside Windows, every unit
+ * also carries a weak definition (one instance after linking), so a
+ * program with a hand-written C main() that includes a header using
+ * the shared handler (amalgame-async) still links. */
+#if defined(_WIN32)
 extern __thread AmalgameException* _am_ex_top;
+#else
+__attribute__((weak)) __thread AmalgameException* _am_ex_top;
+#endif
 
 /* The context a throw on this thread lands in. */
 static inline AmalgameException* _am_ex_cur(void) {
