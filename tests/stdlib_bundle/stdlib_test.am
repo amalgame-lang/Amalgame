@@ -521,7 +521,8 @@ class Program {
         } else {
             Console.WriteLine("[FAIL] exceptions e2e: program catches a throw from the package (got: " + runOut + ")")
         }
-        if (String_Contains(runOut, "package finally\ncaught through: 1")) {
+        // Two checks, not one "a\nb": Windows output has CRLF line ends.
+        if (String_Contains(runOut, "package finally") && String_Contains(runOut, "caught through: 1")) {
             Console.WriteLine("[PASS] exceptions e2e: throw through a package finally")
         } else {
             Console.WriteLine("[FAIL] exceptions e2e: throw through a package finally (got: " + runOut + ")")
