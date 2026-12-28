@@ -7,6 +7,59 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.6] — 2026-12-27
+
+A method redefined by a subclass now runs the subclass version through a base-class reference (virtual dispatch), three-level hierarchies with fields compile, and nine code-generation and resolver bugs are fixed (tuple and match bindings, C keywords as names, classes declared later, `String.CharAt`, JSON control characters).
+
+### Changed
+- Appel virtuel : une méthode qu'une sous-classe redéfinit avec la
+  même signature exécute maintenant la version de la classe réelle de
+  l'objet, aussi via une référence de la classe de base et via `this`
+  dans la classe de base (`let s: Shape = new Square(3); s.Area()`
+  appelle `Square.Area`). Seules les hiérarchies qui contiennent une
+  telle redéfinition reçoivent une table virtuelle ; le C de toutes
+  les autres classes est inchangé (#748, #762).
+- **ABI** : la disposition C des classes de ces hiérarchies change
+  (pointeur de table virtuelle en tête de la classe racine, champs du
+  parent dans l'ordre du parent). Les objets précompilés des paquets
+  sont donc maintenant rangés par version d'amc
+  (`build/<os-arch>/amc-version`) : un cache écrit par une autre
+  version n'est plus lié, il est recompilé (#748, #761).
+- Une classe de paquet qui a une redéfinition dans son propre paquet
+  peut être étendue par le programme, et les appels du paquet
+  atteignent la redéfinition du programme (#762).
+
+### Fixed
+- Une hiérarchie à trois niveaux où chaque niveau déclare des champs
+  (`Cube extends Square extends Shape`) se convertit correctement vers
+  chaque classe parente (#748, #762).
+- `let (a, b) = f()` : les noms liés étaient inconnus hors d'une
+  interpolation (#772, #774).
+- `match` utilisé comme expression : les noms liés par un motif
+  (`Circle(r)`, `x if x < 0`) étaient inconnus, les gardes étaient
+  ignorées et les variantes d'enum à contenu n'étaient pas gérées
+  (#773, #774).
+- Une variable, un paramètre ou un champ nommé comme un mot-clé C
+  (`long`, `default`, `errno`…) générait du C invalide ; il est
+  renommé dans le C (`long_amc`) (#765, #770).
+- Une méthode qui lit un champ d'une classe déclarée plus loin dans le
+  fichier ne compilait pas (« incomplete type ») (#768, #771).
+- `String.CharAt` renvoyait un `char` C et le C généré ne compilait
+  pas ; il renvoie une chaîne d'un caractère (`""` hors bornes) via la
+  nouvelle fonction runtime `String_CharAtString` (#763, #769).
+- `Json.EscapeString` ne laisse plus passer aucun caractère de contrôle : tout
+  caractère sous 0x20 devient `\u00XX` (#764, #769).
+- Une lambda qui capture `let b = new X().M()` typait `b` en entier
+  (#766, #769).
+- Un fichier du programme ou d'un paquet nommé `json.am` empêchait
+  d'attacher le `json.am` de la bibliothèque standard (#767, #769).
+
+### Tests
+- `virtual_dispatch.am` (13 cas), `binders.am` (8 cas),
+  `c_reserved_names.am`, `decl_order.am`, `decl_order_multi/`,
+  `bug14_charat_capture.am`, `json_named_input/`, nouveau cas à trois
+  niveaux dans `subclass_upcast.am`, paquet de test `pm-virtual`.
+
 ## [v0.9.5] — 2026-12-24
 
 amc now builds and runs on FreeBSD without gcc, a lambda can be assigned to an existing variable or field, and the result of a call returning a closure can be called directly.
@@ -6095,3 +6148,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.9.3]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.3
 [v0.9.4]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.4
 [v0.9.5]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.5
+[v0.9.6]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.6

@@ -1,0 +1,119 @@
+namespace Demo
+
+// Names bound by `let (a, b) = ...` and by the patterns of a `match`
+// used as an expression are ordinary locals: they can be used in any
+// expression, not only in string interpolations.
+
+public enum Shape {
+    Circle(int)
+    Rect(int, int)
+    Label(string)
+    Empty
+}
+
+public class Program {
+    public static (int, string) Pair() { return (41, "ab") }
+
+    public static (int, int, bool) DivMod(int a, int b) {
+        if (b == 0) { return (0, 0, false) }
+        return (a / b, a % b, true)
+    }
+
+    public static int Area(Shape s) {
+        return match s {
+            Circle(r) => r * r * 3
+            Rect(w, h) => w * h
+            _ => 0
+        }
+    }
+
+    public static string Describe(Shape s) {
+        return match s {
+            Circle(r) if r > 10 => "big circle"
+            Circle(r) => "circle {r}"
+            Label(text) => "label " + text
+            _ => "other"
+        }
+    }
+
+    public static Shape Make(int n) { return Shape.Rect(n, n + 1) }
+
+    public static void Main(string[] args) {
+        let (n, s) = Program.Pair()
+        let total: int = n + 1
+        let shout: string = s + "!"
+        if (total == 42 && shout == "ab!" && String.Length(s) == 2) {
+            Console.WriteLine("[PASS] tuple binders in expressions")
+        } else {
+            Console.WriteLine("[FAIL] tuple binders in expressions")
+        }
+
+        var (q, r, ok) = Program.DivMod(17, 5)
+        q = q * 10
+        if (ok && q + r == 32) {
+            Console.WriteLine("[PASS] var tuple binders")
+        } else {
+            Console.WriteLine("[FAIL] var tuple binders")
+        }
+
+        let add = (x: int) => { return x + n }
+        if (add(1) == 42) {
+            Console.WriteLine("[PASS] tuple binder captured by a lambda")
+        } else {
+            Console.WriteLine("[FAIL] tuple binder captured by a lambda")
+        }
+
+        let k: int = -3
+        let bucket = match k {
+            0 => "zero"
+            x if x < 0 => "negative {x}"
+            1..9 => "small"
+            _ => "large"
+        }
+        if (bucket == "negative -3") {
+            Console.WriteLine("[PASS] match expression guard binder")
+        } else {
+            Console.WriteLine("[FAIL] match expression guard binder got=" + bucket)
+        }
+
+        let m = 7
+        let twice: int = match m {
+            v => v * 2
+        }
+        let big = match m {
+            1..9 if m > 5 => "upper"
+            1..9 => "lower"
+            _ => "out"
+        }
+        if (twice == 14 && big == "upper") {
+            Console.WriteLine("[PASS] match expression bare binder and guard")
+        } else {
+            Console.WriteLine("[FAIL] match expression bare binder and guard")
+        }
+
+        if (Program.Area(Shape.Circle(2)) == 12 && Program.Area(Shape.Rect(3, 4)) == 12 && Program.Area(Shape.Label("x")) == 0) {
+            Console.WriteLine("[PASS] match expression variant binders")
+        } else {
+            Console.WriteLine("[FAIL] match expression variant binders")
+        }
+
+        let d1 = Program.Describe(Shape.Circle(20))
+        let d2 = Program.Describe(Shape.Circle(2))
+        let d3 = Program.Describe(Shape.Label("hi"))
+        if (d1 == "big circle" && d2 == "circle 2" && d3 == "label hi") {
+            Console.WriteLine("[PASS] match expression variant guard and string payload")
+        } else {
+            Console.WriteLine("[FAIL] match expression variant guard and string payload got=" + d1 + "|" + d2 + "|" + d3)
+        }
+
+        let side: int = match Program.Make(2) {
+            Rect(w, h) => w + h
+            _ => 0
+        }
+        if (side == 5) {
+            Console.WriteLine("[PASS] match expression on a call subject")
+        } else {
+            Console.WriteLine("[FAIL] match expression on a call subject")
+        }
+    }
+}

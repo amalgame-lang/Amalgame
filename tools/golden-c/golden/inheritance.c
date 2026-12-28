@@ -24,14 +24,37 @@ code_string Tests_Circle_Describe(Tests_Circle* self);
 double Tests_Rectangle_Area(Tests_Rectangle* self);
 code_string Tests_Rectangle_Describe(Tests_Rectangle* self);
 void Tests_Program_Main(code_string* args);
+struct Tests_Shape__vt {
+    code_string (*Describe)(void* self);
+};
+code_string Tests_Shape_Describe__vthunk(void* self);
+static inline code_string Tests_Shape_Describe__vcall(Tests_Shape* self) { return ((const struct Tests_Shape__vt*)(*(const void* const*)self))->Describe(self); }
+
+struct Tests_Circle__vt {
+    code_string (*Describe)(void* self);
+};
+code_string Tests_Circle_Describe__vthunk(void* self);
+static inline code_string Tests_Circle_Describe__vcall(Tests_Circle* self) { return ((const struct Tests_Circle__vt*)(*(const void* const*)self))->Describe(self); }
+
+struct Tests_Rectangle__vt {
+    code_string (*Describe)(void* self);
+};
+code_string Tests_Rectangle_Describe__vthunk(void* self);
+static inline code_string Tests_Rectangle_Describe__vcall(Tests_Rectangle* self) { return ((const struct Tests_Rectangle__vt*)(*(const void* const*)self))->Describe(self); }
+
 struct _Tests_Shape {
+    const void* __amc_vt;
     code_string Name;
 };
 
 code_string Tests_Shape_Describe(Tests_Shape* self);
 
+code_string Tests_Shape_Describe__vthunk(void* self) { return Tests_Shape_Describe((Tests_Shape*)self); }
+static const struct Tests_Shape__vt Tests_Shape__vtbl = { Tests_Shape_Describe__vthunk };
+
 Tests_Shape* Tests_Shape_new(code_string name) {
     Tests_Shape* self = (Tests_Shape*) GC_MALLOC(sizeof(Tests_Shape));
+    self->__amc_vt = &Tests_Shape__vtbl;
     #line 7 "tests/samples/inheritance.am"
     self->Name = name;
     return self;
@@ -43,6 +66,7 @@ code_string Tests_Shape_Describe(Tests_Shape* self) {
 }
 
 struct _Tests_Circle {
+    const void* __amc_vt;
     code_string Name;
     double Radius;
 };
@@ -50,8 +74,12 @@ struct _Tests_Circle {
 double Tests_Circle_Area(Tests_Circle* self);
 code_string Tests_Circle_Describe(Tests_Circle* self);
 
+code_string Tests_Circle_Describe__vthunk(void* self) { return Tests_Circle_Describe((Tests_Circle*)self); }
+static const struct Tests_Circle__vt Tests_Circle__vtbl = { Tests_Circle_Describe__vthunk };
+
 Tests_Circle* Tests_Circle_new(code_string name, double radius) {
     Tests_Circle* self = (Tests_Circle*) GC_MALLOC(sizeof(Tests_Circle));
+    self->__amc_vt = &Tests_Circle__vtbl;
     #line 19 "tests/samples/inheritance.am"
     self->Name = name;
     #line 20 "tests/samples/inheritance.am"
@@ -70,6 +98,7 @@ code_string Tests_Circle_Describe(Tests_Circle* self) {
 }
 
 struct _Tests_Rectangle {
+    const void* __amc_vt;
     code_string Name;
     double Width;
     double Height;
@@ -78,8 +107,12 @@ struct _Tests_Rectangle {
 double Tests_Rectangle_Area(Tests_Rectangle* self);
 code_string Tests_Rectangle_Describe(Tests_Rectangle* self);
 
+code_string Tests_Rectangle_Describe__vthunk(void* self) { return Tests_Rectangle_Describe((Tests_Rectangle*)self); }
+static const struct Tests_Rectangle__vt Tests_Rectangle__vtbl = { Tests_Rectangle_Describe__vthunk };
+
 Tests_Rectangle* Tests_Rectangle_new(code_string name, double width, double height) {
     Tests_Rectangle* self = (Tests_Rectangle*) GC_MALLOC(sizeof(Tests_Rectangle));
+    self->__amc_vt = &Tests_Rectangle__vtbl;
     #line 37 "tests/samples/inheritance.am"
     self->Name = name;
     #line 38 "tests/samples/inheritance.am"
@@ -115,9 +148,9 @@ void Tests_Program_Main(code_string* args) {
     #line 54 "tests/samples/inheritance.am"
     Tests_Rectangle* r = Tests_Rectangle_new("Wall", 4.0, 6.0);
     #line 56 "tests/samples/inheritance.am"
-    Console_WriteLine(Tests_Circle_Describe(c));
+    Console_WriteLine(Tests_Circle_Describe__vcall(c));
     #line 57 "tests/samples/inheritance.am"
-    Console_WriteLine(Tests_Rectangle_Describe(r));
+    Console_WriteLine(Tests_Rectangle_Describe__vcall(r));
     #line 59 "tests/samples/inheritance.am"
     double ca = Tests_Circle_Area(c);
     #line 60 "tests/samples/inheritance.am"

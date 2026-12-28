@@ -271,6 +271,36 @@ public class Program {
             Console.WriteLine("[FAIL] precompile cache path got '" + cacheDir + "'")
         }
 
+        // ── #748: precompile cache keyed by amc version ───
+
+        let stampPkg: string = "tests/fixtures/pm/stamp-tmp-pkg"
+        let stampDir: string = PackageRegistry.PrecompileCacheDir(stampPkg)
+        // build/ is git-ignored; File.Mkdir works on every host (no shell).
+        File.Mkdir(stampDir)
+        File.Delete(PackageRegistry.PrecompileStampPath(stampPkg))
+        if (String_StartsWith(PackageRegistry.PrecompileStampPath(stampPkg), stampDir)) {
+            Console.WriteLine("[PASS] cache stamp path")
+        } else {
+            Console.WriteLine("[FAIL] cache stamp path got '" + PackageRegistry.PrecompileStampPath(stampPkg) + "'")
+        }
+        if (!PackageRegistry.PrecompileCacheCurrent(stampPkg)) {
+            Console.WriteLine("[PASS] unstamped cache is stale")
+        } else {
+            Console.WriteLine("[FAIL] unstamped cache is stale")
+        }
+        File.WriteAll(PackageRegistry.PrecompileStampPath(stampPkg), "0.0.1\n")
+        if (!PackageRegistry.PrecompileCacheCurrent(stampPkg)) {
+            Console.WriteLine("[PASS] other-version cache is stale")
+        } else {
+            Console.WriteLine("[FAIL] other-version cache is stale")
+        }
+        if (PackageRegistry.StampPrecompileCache(stampPkg) && PackageRegistry.PrecompileCacheCurrent(stampPkg)) {
+            Console.WriteLine("[PASS] stamped cache is current")
+        } else {
+            Console.WriteLine("[FAIL] stamped cache is current")
+        }
+        File.Delete(PackageRegistry.PrecompileStampPath(stampPkg))
+
         // ── v0.5.4: Calibration in-memory round-trip ──────
 
         let cal = new Calibration()

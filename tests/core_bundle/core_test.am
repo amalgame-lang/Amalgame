@@ -848,6 +848,16 @@ class Program {
         g_closure_ac.Add(new CoreCase("closure call: local unchanged", "[PASS] closure local unchanged"))
         Program.RunGroup("./tests/samples/closure_assign_call.am", "closure_assign_call", g_closure_ac)
 
+        // ── bug14_charat_capture (5 cases): String.CharAt is a string (#763),
+        //    captures of `new X().M()` and call chains (#766) ──
+        let g_bug14: List<CoreCase> = new List<CoreCase>()
+        g_bug14.Add(new CoreCase("bug14: CharAt returns a string", "[PASS] CharAt returns a string"))
+        g_bug14.Add(new CoreCase("bug14: CharAt out of range", "[PASS] CharAt out of range is empty"))
+        g_bug14.Add(new CoreCase("bug14: CharAt in expressions", "[PASS] CharAt in expressions"))
+        g_bug14.Add(new CoreCase("bug14: capture of new X().M()", "[PASS] capture of new X().M()"))
+        g_bug14.Add(new CoreCase("bug14: capture of a call chain", "[PASS] capture of a call chain"))
+        Program.RunGroup("./tests/samples/bug14_charat_capture.am", "bug14_charat_capture", g_bug14)
+
         // ── generic_classes (5 cases) ──
         let g_generic_classes: List<CoreCase> = new List<CoreCase>()
         g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))
@@ -867,6 +877,31 @@ class Program {
         g_let_block_scope.Add(new CoreCase("let_block_scope: post-nested", "[PASS] post-nested outer=7"))
         Program.RunGroup("./tests/samples/let_block_scope.am", "let_block_scope", g_let_block_scope)
 
+        // ── decl_order (6 cases): methods using a class declared later (#768) ──
+        let g_decl_order: List<CoreCase> = new List<CoreCase>()
+        g_decl_order.Add(new CoreCase("decl order: via local", "[PASS] later class via local"))
+        g_decl_order.Add(new CoreCase("decl order: via call chain", "[PASS] later class via call chain"))
+        g_decl_order.Add(new CoreCase("decl order: field of a parameter", "[PASS] later class field of a parameter"))
+        g_decl_order.Add(new CoreCase("decl order: interpolation", "[PASS] later class field in interpolation"))
+        g_decl_order.Add(new CoreCase("decl order: string method compared", "[PASS] later class string method compared"))
+        g_decl_order.Add(new CoreCase("decl order: enum field", "[PASS] later class with an enum field"))
+        Program.RunGroup("./tests/samples/decl_order.am", "decl_order", g_decl_order)
+        // #768: the first file reads a field of a class of the second.
+        Program.RunMultiFile("multifile: field of a class in a later file", "Late: cross-file 10",
+            "'./tests/samples/decl_order_multi/main.am' './tests/samples/decl_order_multi/late.am'")
+
+        // ── binders (8 cases): tuple and match-expression binders ──
+        let g_binders: List<CoreCase> = new List<CoreCase>()
+        g_binders.Add(new CoreCase("binders: tuple binders in expressions", "[PASS] tuple binders in expressions"))
+        g_binders.Add(new CoreCase("binders: var tuple binders", "[PASS] var tuple binders"))
+        g_binders.Add(new CoreCase("binders: tuple binder captured by a lambda", "[PASS] tuple binder captured by a lambda"))
+        g_binders.Add(new CoreCase("binders: match expression guard binder", "[PASS] match expression guard binder"))
+        g_binders.Add(new CoreCase("binders: match expression bare binder and guard", "[PASS] match expression bare binder and guard"))
+        g_binders.Add(new CoreCase("binders: match expression variant binders", "[PASS] match expression variant binders"))
+        g_binders.Add(new CoreCase("binders: variant guard and string payload", "[PASS] match expression variant guard and string payload"))
+        g_binders.Add(new CoreCase("binders: match expression on a call subject", "[PASS] match expression on a call subject"))
+        Program.RunGroup("./tests/samples/binders.am", "binders", g_binders)
+
         // ── static_fields (7 cases): static fields (#746) ──
         let g_static_fields: List<CoreCase> = new List<CoreCase>()
         g_static_fields.Add(new CoreCase("static fields: read and write", "[PASS] read and write"))
@@ -877,6 +912,17 @@ class Program {
         g_static_fields.Add(new CoreCase("static fields: lazy initializers", "[PASS] lazy initializers"))
         g_static_fields.Add(new CoreCase("static fields: assign a new value", "[PASS] assign a new value"))
         Program.RunGroup("./tests/samples/static_fields.am", "static_fields", g_static_fields)
+
+        // ── c_reserved_names (6 cases): names that are C keywords or
+        //    prelude names get a C-safe name (#765) ──
+        let g_c_reserved: List<CoreCase> = new List<CoreCase>()
+        g_c_reserved.Add(new CoreCase("c reserved: locals", "[PASS] reserved locals"))
+        g_c_reserved.Add(new CoreCase("c reserved: for-in and params", "[PASS] reserved for-in variable and parameters"))
+        g_c_reserved.Add(new CoreCase("c reserved: lambdas", "[PASS] reserved lambda parameters and captures"))
+        g_c_reserved.Add(new CoreCase("c reserved: fields", "[PASS] reserved fields"))
+        g_c_reserved.Add(new CoreCase("c reserved: interpolations", "[PASS] reserved names in interpolations"))
+        g_c_reserved.Add(new CoreCase("c reserved: catch and match", "[PASS] reserved catch and match binders"))
+        Program.RunGroup("./tests/samples/c_reserved_names.am", "c_reserved_names", g_c_reserved)
 
         // ── lambda_v25_nonint (4 cases) ──
         let g_lambda_v25_nonint: List<CoreCase> = new List<CoreCase>()
@@ -1192,7 +1238,7 @@ class Program {
         g_foreach.Add(new CoreCase("for-in list", "list total: 3"))
         Program.RunGroup("./tests/samples/foreach.am", "foreach", g_foreach)
 
-        // ── subclass_upcast (6 cases): subclass where the base is expected (#748) ──
+        // ── subclass_upcast (7 cases): subclass where the base is expected (#748) ──
         let g_upcast: List<CoreCase> = new List<CoreCase>()
         g_upcast.Add(new CoreCase("upcast: subclass argument", "[PASS] subclass argument"))
         g_upcast.Add(new CoreCase("upcast: annotated local and assignment", "[PASS] annotated local and assignment"))
@@ -1200,7 +1246,25 @@ class Program {
         g_upcast.Add(new CoreCase("upcast: list of base class", "[PASS] list of base class"))
         g_upcast.Add(new CoreCase("upcast: non-redefined method through a base reference", "[PASS] non-redefined method through a base reference"))
         g_upcast.Add(new CoreCase("upcast: inherited methods", "[PASS] inherited methods"))
+        g_upcast.Add(new CoreCase("upcast: three levels with fields", "[PASS] three levels with fields"))
         Program.RunGroup("./tests/samples/subclass_upcast.am", "subclass_upcast", g_upcast)
+
+        // ── virtual_dispatch (13 cases): overrides dispatch on the runtime type (#748) ──
+        let g_vdisp: List<CoreCase> = new List<CoreCase>()
+        g_vdisp.Add(new CoreCase("vdispatch: through a base reference", "[PASS] dispatch through a base reference"))
+        g_vdisp.Add(new CoreCase("vdispatch: through this in the base class", "[PASS] dispatch through this in the base class"))
+        g_vdisp.Add(new CoreCase("vdispatch: four levels with fields", "[PASS] four-level hierarchy with fields at every level"))
+        g_vdisp.Add(new CoreCase("vdispatch: slot introduced by a middle class", "[PASS] slot introduced by a middle class"))
+        g_vdisp.Add(new CoreCase("vdispatch: inherited implementation", "[PASS] inherited implementation"))
+        g_vdisp.Add(new CoreCase("vdispatch: void method with arguments", "[PASS] void method with arguments"))
+        g_vdisp.Add(new CoreCase("vdispatch: in a constructor", "[PASS] dispatch in a constructor"))
+        g_vdisp.Add(new CoreCase("vdispatch: list of base class", "[PASS] list of base class"))
+        g_vdisp.Add(new CoreCase("vdispatch: override and interface", "[PASS] override and interface"))
+        g_vdisp.Add(new CoreCase("vdispatch: other signature shadows", "[PASS] other signature shadows"))
+        g_vdisp.Add(new CoreCase("vdispatch: closure field and static factory", "[PASS] closure field and static factory"))
+        g_vdisp.Add(new CoreCase("vdispatch: generic subclass override", "[PASS] generic subclass override"))
+        g_vdisp.Add(new CoreCase("vdispatch: class without overrides unchanged", "[PASS] class without overrides unchanged"))
+        Program.RunGroup("./tests/samples/virtual_dispatch.am", "virtual_dispatch", g_vdisp)
 
         // ── map_int_keys (14 cases, issue #662) ──
         let g_map_int_keys: List<CoreCase> = new List<CoreCase>()
@@ -1337,14 +1401,11 @@ class Program {
         Program.RunCheckFail("untyped lambda param rejected",
             "./tests/samples/bug13_lambda_param_bad.am",
             "cannot infer the type of lambda parameter `c` (used as `c.Name`); annotate it as `(c: T) =>`")
-        // #748: a grandchild whose struct does not start with the base's.
-        Program.RunCheckFail("upcast with incompatible layout rejected",
-            "./tests/samples/subclass_upcast_bad.am",
-            "Cannot assign 'Cube' to 's' of type 'Shape'")
-        // #748: a redefined method called through a base-class reference.
+        // #748: a method redefined with another return type (not an
+        // override) called through a base-class reference.
         Program.RunCheckFail("redefined method through a base reference rejected",
             "./tests/samples/subclass_dispatch_bad.am",
-            "Shape.Area() is called through a 'Shape' reference, but Square redefines Area; amc does not dispatch on the runtime type yet (#748). Call it on a 'Square', or use an interface.")
+            "Shape.Area() is called through a 'Shape' reference, but Square redefines Area in a way that cannot dispatch on the runtime type")
         Program.RunCheckFail("redefined method through an intermediate class rejected",
             "./tests/samples/subclass_dispatch_bad.am",
             "Polygon.Area() is called through a 'Polygon' reference, but Square redefines Area")
@@ -1369,6 +1430,11 @@ class Program {
         Program.RunMultiFile("multifile: logger",          "[LOG] Game started",   mfFiles)
         Program.RunMultiFile("multifile: cross-file clamp", "Clamped: 100",        mfFiles)
         Program.RunMultiFile("multifile: enemy",           "Enemy: Dragon",        mfFiles)
+        // #767: an input named json.am (another namespace) keeps the
+        // bundled json.am attached, so `Json` resolves.
+        Program.RunCmdGrep("multifile: input named json.am",
+            "./amc --check './tests/samples/json_named_input/main.am' './tests/samples/json_named_input/json.am'",
+            "Check OK")
 
         // ── Phase 3: LSP cases (38) ────────────────────
         // Fixtures pre-built at tests/core_bundle/fixtures/lsp_*.bin

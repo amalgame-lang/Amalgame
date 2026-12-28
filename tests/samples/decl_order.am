@@ -1,0 +1,68 @@
+namespace Demo
+
+// Methods that use a class declared later in the file: its method
+// return types and field types are known, and reading its fields
+// compiles (#768).
+
+public enum Tone {
+    Low
+    High
+}
+
+public class Early {
+    public Early() {}
+
+    public static string ViaLocal() {
+        let x = Late.Of("hi")
+        return x.Name
+    }
+
+    public string ViaChain() {
+        return Late.Of("yo").Name
+    }
+
+    public static int ViaField(Late l) {
+        return l.Count + Late.Of("abc").Count
+    }
+
+    public static string ViaInterp() {
+        let x = Late.Of("in")
+        return "<{x.Name}>"
+    }
+
+    public static bool HighTone() {
+        return Late.Of("t").Level == Tone.High
+    }
+
+    public static bool Compare() {
+        let x = Late.Of("eq")
+        return x.Label() == "late:eq"
+    }
+}
+
+public class Late {
+    public Name: string
+    public Count: int
+    public Level: Tone
+
+    public Late(string n) {
+        this.Name = n
+        this.Count = String_Length(n)
+        this.Level = Tone.High
+    }
+
+    public static Late Of(string n) { return new Late(n) }
+
+    public string Label() { return "late:" + this.Name }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        if (Early.ViaLocal() == "hi") { Console.WriteLine("[PASS] later class via local") } else { Console.WriteLine("[FAIL] later class via local") }
+        if (new Early().ViaChain() == "yo") { Console.WriteLine("[PASS] later class via call chain") } else { Console.WriteLine("[FAIL] later class via call chain") }
+        if (Early.ViaField(Late.Of("ab")) == 5) { Console.WriteLine("[PASS] later class field of a parameter") } else { Console.WriteLine("[FAIL] later class field of a parameter") }
+        if (Early.ViaInterp() == "<in>") { Console.WriteLine("[PASS] later class field in interpolation") } else { Console.WriteLine("[FAIL] later class field in interpolation") }
+        if (Early.HighTone()) { Console.WriteLine("[PASS] later class with an enum field") } else { Console.WriteLine("[FAIL] later class with an enum field") }
+        if (Early.Compare()) { Console.WriteLine("[PASS] later class string method compared") } else { Console.WriteLine("[FAIL] later class string method compared") }
+    }
+}

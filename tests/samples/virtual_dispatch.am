@@ -1,0 +1,315 @@
+namespace Demo
+
+import Amalgame.Collections
+
+// Virtual dispatch (#748): a method that a subclass redefines with the
+// same signature is called on the runtime type of the receiver, also
+// through a base-class reference and through `this` in the base class.
+// Only hierarchies with such a redefinition carry a vtable; every other
+// class is laid out and called as before.
+
+public interface Measured {
+    Area() -> int
+}
+
+public class Shape implements Measured {
+    public Name: string
+
+    public Shape(string name) {
+        this.Name = name
+        // Dispatches already in the constructor: the object is complete.
+        this.Created = this.Kind()
+    }
+
+    public Created: string
+
+    public int Area() {
+        return 0
+    }
+
+    public string Kind() {
+        return "shape"
+    }
+
+    // `this` is a Shape reference: still the runtime type.
+    public string Report() {
+        return this.Name + ":" + this.Kind() + "=" + String_FromInt(this.Area())
+    }
+
+    // Not redefined anywhere: a direct call.
+    public string Hello() {
+        return "hello " + this.Name
+    }
+
+    public void Rename(string n) {
+        this.Name = n
+    }
+
+    public static string Label(Shape s) {
+        return "[" + s.Report() + "]"
+    }
+}
+
+// Middle level with a field of its own, no redefinition of Area.
+public class Polygon extends Shape {
+    public Sides: int
+
+    public Polygon(string name, int sides) {
+        this.Name = name
+        this.Sides = sides
+        this.Created = this.Kind()
+    }
+
+    public string Kind() {
+        return "polygon"
+    }
+
+    // Introduced here, redefined below.
+    public string Describe(string prefix) {
+        return prefix + " polygon with " + String_FromInt(this.Sides) + " sides"
+    }
+}
+
+// Third level with a field of its own: starts with Polygon's struct,
+// which starts with Shape's.
+public class Square extends Polygon {
+    public Side: int
+
+    public Square(int side) {
+        this.Name = "square"
+        this.Sides = 4
+        this.Side = side
+        this.Created = this.Kind()
+    }
+
+    public int Area() {
+        return this.Side * this.Side
+    }
+
+    public string Kind() {
+        return "square"
+    }
+
+    public string Describe(string prefix) {
+        return prefix + " square of side " + String_FromInt(this.Side)
+    }
+
+    public void Rename(string n) {
+        this.Name = "sq-" + n
+    }
+}
+
+// Fourth level, no field, overrides one method only.
+public class Tile extends Square {
+    public Tile() {
+        this.Name = "tile"
+        this.Sides = 4
+        this.Side = 1
+        this.Created = this.Kind()
+    }
+
+    public string Kind() {
+        return "tile"
+    }
+}
+
+// A redefinition with another signature only shadows (static call).
+public class Circle extends Shape {
+    public Radius: int
+
+    public Circle(int r) {
+        this.Name = "circle"
+        this.Radius = r
+        this.Created = this.Kind()
+    }
+
+    public int Area() {
+        return 3 * this.Radius * this.Radius
+    }
+
+    public string Hello(string who) {
+        return "hi " + who
+    }
+}
+
+// A generic subclass can override (it does not introduce slots).
+public class Tagged<T> extends Shape {
+    public Tag: T
+
+    public Tagged(T tag) {
+        this.Name = "tagged"
+        this.Tag = tag
+        this.Created = this.Kind()
+    }
+
+    public int Area() {
+        return 42
+    }
+}
+
+// A class outside any redefinition: no vtable, unchanged lowering.
+public class Counter {
+    public N: int
+    public OnTick: Closure<int, int>
+
+    public Counter() {
+        this.N = 0
+        this.OnTick = (x: int) => x + 1
+    }
+
+    public void Tick() {
+        this.N = this.OnTick(this.N)
+    }
+}
+
+// A closure field and a static method on a class with a vtable.
+public class Animal {
+    public Sound: Closure<string, string>
+
+    public Animal() {
+        this.Sound = (s: string) => s
+    }
+
+    public string Speak() {
+        return this.Sound("...")
+    }
+
+    public static Animal Make(bool dog) {
+        if (dog) { return new Dog() }
+        return new Animal()
+    }
+}
+
+public class Dog extends Animal {
+    public Dog() {
+        this.Sound = (s: string) => "woof" + s
+    }
+
+    public string Speak() {
+        return "woof!"
+    }
+}
+
+public class Program {
+    public static int SumAreas(List<Shape> xs) {
+        var total: int = 0
+        let n: int = xs.Count()
+        for i in 0..n {
+            let s: Shape = xs.Get(i)
+            total = total + s.Area()
+        }
+        return total
+    }
+
+    public static int ViaInterface(m: Measured) {
+        return m.Area()
+    }
+
+    public static void Main(string[] args) {
+        let sq = new Square(3)
+        let s: Shape = sq
+        if (s.Area() == 9 && s.Kind() == "square") {
+            Console.WriteLine("[PASS] dispatch through a base reference")
+        } else {
+            Console.WriteLine("[FAIL] dispatch through a base reference")
+        }
+
+        if (s.Report() == "square:square=9" && Shape.Label(new Tile()) == "[tile:tile=1]") {
+            Console.WriteLine("[PASS] dispatch through this in the base class")
+        } else {
+            Console.WriteLine("[FAIL] dispatch through this in the base class: " + s.Report())
+        }
+
+        // Three and four levels with fields at every level: each upcast
+        // reads the right fields and dispatches to the runtime type.
+        let t = new Tile()
+        let asSquare: Square = t
+        let asPolygon: Polygon = t
+        let asShape: Shape = t
+        if (asSquare.Side == 1 && asPolygon.Sides == 4 && asShape.Name == "tile" && asPolygon.Kind() == "tile" && asShape.Area() == 1) {
+            Console.WriteLine("[PASS] four-level hierarchy with fields at every level")
+        } else {
+            Console.WriteLine("[FAIL] four-level hierarchy with fields at every level")
+        }
+        let p: Polygon = new Square(5)
+        if (p.Describe("a") == "a square of side 5" && p.Sides == 4 && p.Area() == 25) {
+            Console.WriteLine("[PASS] slot introduced by a middle class")
+        } else {
+            Console.WriteLine("[FAIL] slot introduced by a middle class: " + p.Describe("a"))
+        }
+        let plainPoly: Shape = new Polygon("tri", 3)
+        if (plainPoly.Area() == 0 && plainPoly.Kind() == "polygon") {
+            Console.WriteLine("[PASS] inherited implementation")
+        } else {
+            Console.WriteLine("[FAIL] inherited implementation")
+        }
+
+        // Void method with an argument.
+        s.Rename("x")
+        let plain = new Shape("plain")
+        let ps: Shape = plain
+        ps.Rename("y")
+        if (sq.Name == "sq-x" && plain.Name == "y") {
+            Console.WriteLine("[PASS] void method with arguments")
+        } else {
+            Console.WriteLine("[FAIL] void method with arguments: " + sq.Name + " " + plain.Name)
+        }
+
+        if (sq.Created == "square" && t.Created == "tile" && plain.Created == "shape") {
+            Console.WriteLine("[PASS] dispatch in a constructor")
+        } else {
+            Console.WriteLine("[FAIL] dispatch in a constructor")
+        }
+
+        let xs = new List<Shape>()
+        xs.Add(new Square(2))
+        xs.Add(new Circle(1))
+        xs.Add(new Shape("zero"))
+        xs.Add(new Tile())
+        if (Program.SumAreas(xs) == 8) {
+            Console.WriteLine("[PASS] list of base class")
+        } else {
+            Console.WriteLine("[FAIL] list of base class: " + String_FromInt(Program.SumAreas(xs)))
+        }
+
+        let c = new Circle(2)
+        let cs: Shape = c
+        let ms: Shape = new Square(4)
+        if (Program.ViaInterface(ms) == 16 && Program.ViaInterface(cs) == 12 && Program.ViaInterface(new Shape("z")) == 0) {
+            Console.WriteLine("[PASS] override and interface")
+        } else {
+            Console.WriteLine("[FAIL] override and interface")
+        }
+
+        if (c.Hello("bob") == "hi bob" && cs.Hello() == "hello circle" && sq.Hello() == "hello sq-x") {
+            Console.WriteLine("[PASS] other signature shadows")
+        } else {
+            Console.WriteLine("[FAIL] other signature shadows")
+        }
+
+        let a: Animal = Animal.Make(true)
+        let b: Animal = Animal.Make(false)
+        if (a.Speak() == "woof!" && b.Speak() == "...") {
+            Console.WriteLine("[PASS] closure field and static factory")
+        } else {
+            Console.WriteLine("[FAIL] closure field and static factory")
+        }
+
+        let tg = new Tagged<int>(7)
+        let tgs: Shape = tg
+        if (tgs.Area() == 42 && tg.Tag == 7 && tgs.Name == "tagged") {
+            Console.WriteLine("[PASS] generic subclass override")
+        } else {
+            Console.WriteLine("[FAIL] generic subclass override")
+        }
+
+        let k = new Counter()
+        k.Tick()
+        k.Tick()
+        if (k.N == 2) {
+            Console.WriteLine("[PASS] class without overrides unchanged")
+        } else {
+            Console.WriteLine("[FAIL] class without overrides unchanged")
+        }
+    }
+}

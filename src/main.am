@@ -335,6 +335,7 @@ public class AmalgameCompiler {
             // can consume it for #include filtering.
             let inputNs:    List<string> = new List<string>()
             let inputLeafs: List<string> = new List<string>()
+            let inputLeafNs: List<string> = new List<string>()
 
             // Build the list of files whose imports we want to scan:
             // the user's CLI inputs PLUS each registered package's
@@ -373,6 +374,7 @@ public class AmalgameCompiler {
                     } else {
                         inputLeafs.Add(ipath)
                     }
+                    inputLeafNs.Add(AmalgameCompiler.DeclaredNamespace(ipath))
                 }
                 let isrc: string = File.ReadAll(ipath)
                 let ilines: List<string> = String_Split(isrc, "\n")
@@ -451,11 +453,15 @@ public class AmalgameCompiler {
                 // De-duplicate against inputs (by leaf basename — the
                 // path strings may differ between relative and absolute
                 // forms) and against explicit externals (full path
-                // expected to match).
+                // expected to match). #767: a same-named file is the
+                // bundled one only if it declares the same namespace —
+                // a package source or input that happens to be called
+                // json.am must not hide the bundled json.am.
                 var dup: bool = false
+                let candNs: string = AmalgameCompiler.DeclaredNamespace(candidate)
                 let ilc: int = inputLeafs.Count()
                 for ilf in 0..ilc {
-                    if (inputLeafs.Get(ilf) == leaf) { dup = true }
+                    if (inputLeafs.Get(ilf) == leaf && inputLeafNs.Get(ilf) == candNs) { dup = true }
                 }
                 let ecc: int = this.ExternalFiles.Count()
                 for ec in 0..ecc {
@@ -464,7 +470,7 @@ public class AmalgameCompiler {
                     let extSlash: int = String_LastIndexOf(extPath, "/")
                     if (extSlash >= 0) {
                         let extLeaf: string = String_Substring(extPath, extSlash + 1, String_Length(extPath) - extSlash - 1)
-                        if (extLeaf == leaf) { dup = true }
+                        if (extLeaf == leaf && AmalgameCompiler.DeclaredNamespace(extPath) == candNs) { dup = true }
                     }
                 }
                 if (!dup) {
@@ -531,7 +537,13 @@ public class AmalgameCompiler {
                 this.ExitCode = 1
                 parseOk = false
             }
-            gen.AddFilePass1(prog)
+        }
+        // #765: locals, parameters and fields named like a C keyword or
+        // prelude name get a C-safe name, in every program (inputs and
+        // externals) before any pass reads them.
+        CNames.ApplyAll(progs, externalProgs)
+        for p1 in 0..inputCount {
+            gen.AddFilePass1(progs.Get(p1))
         }
         // External facades were parsed up-front (before BeginMulti) into
         // externalProgs; their decls are registered with the cgen below.
@@ -612,9 +624,11 @@ public class AmalgameCompiler {
         // External programs are type-checked too so referenced
         // signatures stay consistent; cgen will still skip their
         // emission in pass 2.
+        tc.CheckingExternal = true
         for ti2 in 0..extCount {
             tc.Check(externalProgs.Get(ti2))
         }
+        tc.CheckingExternal = false
         if (tc.HasErrors()) {
             Console.WriteError(tc.FormatErrors())
             this.ExitCode = 1
@@ -748,6 +762,27 @@ public class AmalgameCompiler {
             Console.WriteError("  cgen:      " + phaseSw.Reset())
         }
         this.Diag.PrintCompileOk("Build")
+    }
+
+    // The namespace a .am file declares (its first `namespace X.Y`
+    // line outside `//` comments), "" if none or unreadable. #767: the
+    // bundled-stdlib auto-attach uses it to tell the bundled json.am
+    // from another file that only shares its base name.
+    public static string DeclaredNamespace(string path) {
+        if (!File.Exists(path)) { return "" }
+        let lines: List<string> = String_Split(File.ReadAll(path), "\n")
+        let ln: int = lines.Count()
+        for i in 0..ln {
+            let trimmed: string = String_TrimStart(lines.Get(i))
+            if (String_StartsWith(trimmed, "//")) { continue }
+            if (String_StartsWith(trimmed, "namespace ")) {
+                var body: string = String_From(trimmed, 10)
+                let cmt: int = String_IndexOf(body, "//")
+                if (cmt >= 0) { body = String_Substring(body, 0, cmt) }
+                return String_Trim(body)
+            }
+        }
+        return ""
     }
 
     // v0.8.51: walk a list of .am file paths, append every `import X.Y`
@@ -1729,7 +1764,9 @@ public class Program {
     //      — persistent, written by `amc package add` when the
     //      manifest declares `[stdlib].precompile = true`. Survives
     //      reboots, shared across all `amc test` invocations.
-    //   2. `<TempDir>/amc-pkg-<class>-<basename>.o` (Program.TempDir)
+    //      Used only when its `amc-version` stamp matches this amc
+    //      (#748, PackageRegistry.PrecompileCacheCurrent).
+    //   2. `<TempDir>/amc-pkg-<version>-<class>-<basename>.o` (Program.TempDir)
     //      — volatile, written here on the lazy path when (1) misses.
     //      Wiped on reboot but cheap to rebuild.
     //   3. Compile fresh.
@@ -1746,12 +1783,31 @@ public class Program {
     public static bool VolatileObjFresh(string obj, List<string> sources) {
         let t: int = File.Mtime(obj)
         if (t <= 0) { return false }
+        if (!Program.BuiltAfterSelf(t)) { return false }
         if (File.Exists("amalgame.lock") && File.Mtime("amalgame.lock") > t) { return false }
         let n: int = sources.Count()
         for i in 0..n {
             if (File.Mtime(sources.Get(i)) > t) { return false }
         }
         return true
+    }
+
+    // #748: false when the running amc binary is newer than an object
+    // stamped `t` (a rebuilt amc with the same version string, e.g. a
+    // development build, may lay out classes differently).
+    public static bool BuiltAfterSelf(int t) {
+        let selfPath: string = Program.ResolveSelfPath()
+        if (String_Length(selfPath) == 0) { return true }
+        let st: int = File.Mtime(selfPath)
+        if (st <= 0) { return true }
+        return st <= t
+    }
+
+    // #748: prefix of the volatile package objects under TempDir. It
+    // carries the amc version so an object compiled by another amc is
+    // never picked up.
+    public static string VolatilePkgPrefix() {
+        return Program.TempDir() + "/amc-pkg-" + PackageRegistry.AmcVersion() + "-"
     }
 
     public static List<string> PreCompilePackageSources(PackageRegistry reg, string amcRuntime) {
@@ -1778,6 +1834,8 @@ public class Program {
             // package (only used if .o is present there; not
             // created here).
             let persistentDir: string = PackageRegistry.PrecompileCacheDir(p.PkgDir)
+            // #748: objects there count only if this amc wrote them.
+            let persistentOk: bool = PackageRegistry.PrecompileCacheCurrent(p.PkgDir)
 
             // Split sources into AM vs C/C++.  AM sources all compile
             // together via a single `amc --lib` invocation (cross-file
@@ -1798,10 +1856,10 @@ public class Program {
 
             // ── AM path: single combined .o per package ───
             if (amSources.Count() > 0) {
-                let amObj: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + ".o"
+                let amObj: string = Program.VolatilePkgPrefix() + p.ClassName + ".o"
                 let amCacheObj: string = persistentDir + "/" + p.ClassName + ".o"
                 var skipAm: bool = false
-                if (File.Exists(amCacheObj)) {
+                if (persistentOk && File.Exists(amCacheObj)) {
                     out.Add(amCacheObj); skipAm = true
                 } else if (File.Exists(amObj) && Program.VolatileObjFresh(amObj, amSources)) {
                     out.Add(amObj); skipAm = true
@@ -1870,12 +1928,12 @@ public class Program {
                     srcLeaf = String_Substring(srcPath, lastSlash + 1, String_Length(srcPath) - lastSlash - 1)
                 }
                 let persistentObj: string = persistentDir + "/" + p.ClassName + "-" + srcLeaf + ".o"
-                if (File.Exists(persistentObj)) {
+                if (persistentOk && File.Exists(persistentObj)) {
                     out.Add(persistentObj)
                     continue
                 }
-                let objPath: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + "-" + srcLeaf + ".o"
-                if (File.Exists(objPath)) {
+                let objPath: string = Program.VolatilePkgPrefix() + p.ClassName + "-" + srcLeaf + ".o"
+                if (File.Exists(objPath) && Program.BuiltAfterSelf(File.Mtime(objPath))) {
                     out.Add(objPath)
                     continue
                 }

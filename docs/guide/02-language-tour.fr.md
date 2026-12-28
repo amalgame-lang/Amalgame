@@ -168,7 +168,23 @@ public class Cat extends Animal {
     }
     public string Speak() { return "meow" }
 }
+
+let a: Animal = new Cat("Tom")   // une sous-classe là où la base est attendue
+Console.WriteLine(a.Speak())     // "meow" : la méthode du type réel
 ```
+
+Une méthode qu'une sous-classe redéfinit avec la même signature (même
+type de retour, mêmes types de paramètres) est une redéfinition : un
+appel par une référence de la classe de base, `this` compris dans la
+classe de base, exécute la méthode de la classe réelle de l'objet.
+Seules les hiérarchies qui contiennent une telle redéfinition ont une
+vtable ; les appels sur les autres classes restent des appels directs.
+amc refuse à la compilation un appel par une référence de base à une
+méthode qu'une sous-classe redéfinit sans la remplacer (autre type de
+retour, redéfinition introduite par une classe générique, ou classe
+utilisateur qui redéfinit la méthode d'une classe de paquet sans
+redéfinition dans son propre paquet) : appelez-la sur la sous-classe ou
+passez par une interface.
 
 ### Classes de données / enregistrements
 
