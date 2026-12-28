@@ -854,6 +854,11 @@ public class FullResolver {
         let idx = this.IndexOfLocal(name)
         if (idx == -1) { return }
         if (idx >= this.LambdaBoundary) { return }
+        // #777: names of the class scope (methods, fields, the
+        // constructor, which is named like the class) are not locals of
+        // the method: `Box.Twice(x)` in a lambda of class Box must not
+        // capture `Box`.
+        if (idx < this.MethodScopeStart) { return }
         var typeName = this.LocalTypes.Get(idx)
         if (String_Length(typeName) == 0 || typeName == "?") {
             typeName = this.LocalCapHints.Get(idx)

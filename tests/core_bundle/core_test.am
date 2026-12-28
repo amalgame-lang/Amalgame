@@ -936,6 +936,15 @@ class Program {
         g_c_reserved.Add(new CoreCase("c reserved: catch and match", "[PASS] reserved catch and match binders"))
         Program.RunGroup("./tests/samples/c_reserved_names.am", "c_reserved_names", g_c_reserved)
 
+        // ── unary_lambda_static (5 cases): #777, #781 ──
+        let g_unary_ls: List<CoreCase> = new List<CoreCase>()
+        g_unary_ls.Add(new CoreCase("lambda static: own class", "[PASS] lambda calls a static method of its class"))
+        g_unary_ls.Add(new CoreCase("lambda static: with a capture", "[PASS] lambda static call next to a capture"))
+        g_unary_ls.Add(new CoreCase("unary: negative int literal", "[PASS] let with a negative int literal"))
+        g_unary_ls.Add(new CoreCase("unary: negative float literal", "[PASS] let with a negative float literal"))
+        g_unary_ls.Add(new CoreCase("unary: minus and complement", "[PASS] let with unary minus and complement"))
+        Program.RunGroup("./tests/samples/unary_lambda_static.am", "unary_lambda_static", g_unary_ls)
+
         // ── lambda_v25_nonint (4 cases) ──
         let g_lambda_v25_nonint: List<CoreCase> = new List<CoreCase>()
         g_lambda_v25_nonint.Add(new CoreCase("lambda_v25: Map<User,int>", "[PASS] Map<User,int> ageSum=95"))

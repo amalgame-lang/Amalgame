@@ -411,6 +411,51 @@ class Program {
         Program.ShellExit("rm -rf '" + tmp + "'")
     }
 
+    // #785: two projects that use two copies of a package with the same
+    // class name must not share the temporary precompiled object. Both
+    // copies' sources are older than the object the first build writes,
+    // as in a package cache.
+    public static void RunPmVolatileE2E() {
+        let tmp = Program.ShellRead("mktemp -d '" + Program.TempDir() + "/pm-volatile-e2e-XXXXXX'")
+        if (String_Length(tmp) == 0) {
+            Console.WriteLine("[FAIL] volatile e2e: mktemp failed")
+            return
+        }
+        let amcAbs = Program.ShellRead(Program.RealpathCmd("./amc"))
+        Program.ShellExit("mkdir -p '" + tmp + "/t'")
+        let projects: List<string> = new List<string>()
+        projects.Add("alpha")
+        projects.Add("beta")
+        let np: int = projects.Count()
+        for i in 0..np {
+            let label: string = projects.Get(i)
+            let proj: string = tmp + "/" + label
+            let pkg: string = proj + "/cache/example.com/fake/fake-tag/v0.1.0_deadbeef"
+            Program.ShellExit("mkdir -p '" + pkg + "'")
+            File.WriteAll(pkg + "/amalgame.toml", "[package]\nname = \"fake-tag\"\nversion = \"0.1.0\"\nlicense = \"Apache-2.0\"\nschema-version = 1\n\n[stdlib]\nclasses = [\"Tag\"]\nheader = \"tag-stub.h\"\nnamespace = \"Amalgame.Fake.Tag\"\nsources = [\"tag.am\"]\n")
+            File.WriteAll(pkg + "/tag-stub.h", "/* empty */\n")
+            File.WriteAll(pkg + "/tag.am", "namespace Amalgame.Fake.Tag\n\npublic class Tag {\n    public Tag() {}\n    public static string Name() { return \"" + label + "\" }\n}\n")
+            File.WriteAll(proj + "/amalgame.toml", "[package]\nname = \"user\"\nversion = \"0.0.1\"\n\n[dependencies]\nfake-tag = { git = \"example.com/fake/fake-tag\", tag = \"v0.1.0\" }\n")
+            File.WriteAll(proj + "/amalgame.lock", "[[package]]\nname = \"fake-tag\"\ngit  = \"example.com/fake/fake-tag\"\ntag  = \"v0.1.0\"\nrev  = \"deadbeefcafebabe0000000000000000000000ab\"\n")
+            File.WriteAll(proj + "/user.am", "namespace UserApp\n\nimport Amalgame.Fake.Tag\n\npublic class Program {\n    public static void Main() {\n        Console.WriteLine(\"tag=\" + Tag.Name())\n    }\n}\n")
+            Program.ShellExit("touch -t 202601010000 '" + pkg + "/tag.am' '" + proj + "/amalgame.lock'")
+        }
+        var got: string = ""
+        for j in 0..np {
+            let label2: string = projects.Get(j)
+            let proj2: string = tmp + "/" + label2
+            let env: string = "TMPDIR='" + tmp + "/t' TEMP='" + tmp + "/t' AMALGAME_PACKAGES_DIR='" + proj2 + "/cache'"
+            Program.ShellExit("(cd '" + proj2 + "' && " + env + " '" + amcAbs + "' build -o out user.am) > '" + proj2 + "/build.log' 2>&1")
+            got = got + Program.ShellRead("cd '" + proj2 + "' && ./out 2>&1") + ";"
+        }
+        if (got == "tag=alpha;tag=beta;") {
+            Console.WriteLine("[PASS] volatile e2e: two projects keep their own package object")
+        } else {
+            Console.WriteLine("[FAIL] volatile e2e: two projects keep their own package object (got: " + got + ")")
+        }
+        Program.ShellExit("rm -rf '" + tmp + "'")
+    }
+
     // #748: user classes extending package classes. The fake-virtual
     // facade is precompiled into an archive like `amc package add` does;
     // a consumer class extends the package's Greeter (which has a vtable
@@ -810,6 +855,9 @@ class Program {
 
         // ── PackageManager facade e2e (project F follow-up) ──
         Program.RunPmFacadeE2E()
+
+        // ── temporary package objects of two projects (#785) ──
+        Program.RunPmVolatileE2E()
 
         // ── Package classes extended by user code (#748) ──
         Program.RunPmVirtualE2E()
