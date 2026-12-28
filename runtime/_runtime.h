@@ -505,6 +505,57 @@ static inline void _am_throw(void* val, code_string type,
 /* Get message from thrown object — tries .Message field */
 #define _AM_EX_MSG() (_am_ex.message)
 
+/* Exception handler shared by every compiled unit (#776).
+ *
+ * `_am_ex` above is static: the program and each precompiled package
+ * object have their own copy. A `try` stores its catch target in the
+ * `_am_ex` of its own unit, then points `_am_ex_top` (one per thread,
+ * shared by all units) at it. A throw jumps to
+ * `*_am_ex_top`, whichever unit the throw is in; leaving the `try`
+ * restores both. With `_am_ex_top` unset (no `try` entered on this
+ * thread yet), a throw uses the unit's own `_am_ex`, as before.
+ *
+ * Additive: `_am_ex`, `_am_throw` and the layout of AmalgameException
+ * are unchanged, so C compiled by an older amc keeps its behavior.
+ * Hand-written C that saves / restores the catch target (amalgame-async
+ * around a fiber switch) tests AM_EX_SHARED and uses _am_ex_cur(). */
+#define AM_EX_SHARED 1
+/* One definition per program. Outside Windows, every unit carries a
+ * weak one (merged at link time), so a program with a hand-written C
+ * main() that includes a header using the shared handler
+ * (amalgame-async) links too. On Windows, the generated main() unit
+ * defines it through AM_EX_TOP_DEFINE. */
+#if defined(_WIN32)
+extern __thread AmalgameException* _am_ex_top;
+#define AM_EX_TOP_DEFINE __thread AmalgameException* _am_ex_top;
+#else
+__attribute__((weak)) __thread AmalgameException* _am_ex_top;
+#define AM_EX_TOP_DEFINE
+#endif
+
+/* The context a throw on this thread lands in. */
+static inline AmalgameException* _am_ex_cur(void) {
+    return _am_ex_top ? _am_ex_top : &_am_ex;
+}
+
+static inline void _am_throw_cur(void* val, code_string type,
+                                 code_string msg) {
+    AmalgameException* t = _am_ex_cur();
+    t->value   = val;
+    t->type    = type  ? type  : "Error";
+    t->message = msg   ? msg   : "";
+    t->active  = 1;
+    longjmp(t->env, 1);
+}
+
+/* Leaving a try: give the handler that was current on entry back its
+ * catch target, and make it current again. */
+static inline void _am_ex_leave(AmalgameException* ctx, AmalgameException* top,
+                                jmp_buf* prev) {
+    memcpy(&ctx->env, prev, sizeof(jmp_buf));
+    _am_ex_top = top;
+}
+
 /* ================================================================
    Capturing closures
    ================================================================

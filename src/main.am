@@ -739,11 +739,17 @@ public class AmalgameCompiler {
             } else if (String_Contains(genSrc, mainFunc + "(code_string*")) {
                 argsExpr = "(code_string*)argv"
             }
+            // #776: defines the per-thread pointer to the current exception
+            // handler where _runtime.h does not (Windows: no weak symbols).
+            // The program's own handler below is current until a try is
+            // entered.
+            File.AppendAll(outC, "\nAM_EX_TOP_DEFINE\n")
             File.AppendAll(outC, "\nint main(int argc, char** argv) {\n")
             File.AppendAll(outC, "    GC_INIT();\n")
             File.AppendAll(outC, "    code_runtime_init_args(argc, argv);\n")
             // v0.8.99: an exception nobody catches lands here instead of
             // longjmp-ing into a zeroed jmp_buf (crash).
+            File.AppendAll(outC, "    _am_ex_top = &_am_ex;\n")
             File.AppendAll(outC, "    if (setjmp(_am_ex.env) != 0) {\n")
             File.AppendAll(outC, "        fflush(stdout);\n")
             File.AppendAll(outC, "        fprintf(stderr, \"Unhandled exception: %s: %s\\n\", _am_ex.type, _am_ex.message);\n")
