@@ -70,9 +70,12 @@ void Tests_Program_Main(code_string* args) {
 }
 
 
+__thread AmalgameException* _am_ex_top;
+
 int main(int argc, char** argv) {
     GC_INIT();
     code_runtime_init_args(argc, argv);
+    _am_ex_top = &_am_ex;
     if (setjmp(_am_ex.env) != 0) {
         fflush(stdout);
         fprintf(stderr, "Unhandled exception: %s: %s\n", _am_ex.type, _am_ex.message);
