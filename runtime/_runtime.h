@@ -505,7 +505,7 @@ static inline void _am_throw(void* val, code_string type,
 /* Get message from thrown object — tries .Message field */
 #define _AM_EX_MSG() (_am_ex.message)
 
-/* Exception handler shared by every compiled unit (amc >= 0.9.7, #776).
+/* Exception handler shared by every compiled unit (#776).
  *
  * `_am_ex` above is static: the program and each precompiled package
  * object have their own copy. A `try` stores its catch target in the
