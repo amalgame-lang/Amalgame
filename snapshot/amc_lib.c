@@ -8715,7 +8715,7 @@ code_string Amalgame_Compiler_PackageRegistry_AmalgameTypeFromC(code_string cTyp
 
 code_string Amalgame_Compiler_PackageRegistry_AmcVersion() {
     #line 716 "./src/package_registry.am"
-    return "0.9.8";
+    return "0.9.9";
 }
 
 i64 Amalgame_Compiler_PackageRegistry_SupportedManifestSchema() {
@@ -18528,27 +18528,23 @@ static code_string Amalgame_Compiler_CGen_EmitExprStr(Amalgame_Compiler_CGen* se
                             if (String_Length(retC) == 0LL) {
                                 retC = "i64";
                             }
-                            #line 6608 "./src/generator/c_gen.am"
-                            if (argc == 1LL) {
-                                #line 6609 "./src/generator/c_gen.am"
-                                code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
-                                #line 6610 "./src/generator/c_gen.am"
-                                code_string callC = code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call1(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 0LL), arg0))), ")");
+                            #line 6610 "./src/generator/c_gen.am"
+                            if (argc == 0LL) {
                                 #line 6611 "./src/generator/c_gen.am"
+                                code_string callC = code_string_concat((code_string_concat("({ AmalgameClosure* __cl0 = ", calleeName)), "; ((void* (*)(void*)) __cl0->fn)(__cl0->env); })");
+                                #line 6612 "./src/generator/c_gen.am"
                                 if (Amalgame_Compiler_CGen_IsCPointerType(self, retC)) {
                                     return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retC)), ")")), callC)), ")");
                                 }
-                                #line 6612 "./src/generator/c_gen.am"
+                                #line 6613 "./src/generator/c_gen.am"
                                 return Amalgame_Compiler_CGen_UnboxScalar(self, retC, callC);
                             }
-                            #line 6614 "./src/generator/c_gen.am"
-                            if (argc == 2LL) {
-                                #line 6615 "./src/generator/c_gen.am"
-                                code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
+                            #line 6615 "./src/generator/c_gen.am"
+                            if (argc == 1LL) {
                                 #line 6616 "./src/generator/c_gen.am"
-                                code_string arg1 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 1LL));
+                                code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
                                 #line 6617 "./src/generator/c_gen.am"
-                                code_string callC = code_string_concat((({ code_string __cat_40 = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call2(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 0LL), arg0))), ", ")); code_string_concat(__cat_40, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 1LL), arg1)); })), ")");
+                                code_string callC = code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call1(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 0LL), arg0))), ")");
                                 #line 6618 "./src/generator/c_gen.am"
                                 if (Amalgame_Compiler_CGen_IsCPointerType(self, retC)) {
                                     return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retC)), ")")), callC)), ")");
@@ -18557,906 +18553,932 @@ static code_string Amalgame_Compiler_CGen_EmitExprStr(Amalgame_Compiler_CGen* se
                                 return Amalgame_Compiler_CGen_UnboxScalar(self, retC, callC);
                             }
                             #line 6621 "./src/generator/c_gen.am"
-                            if (argc == 3LL) {
+                            if (argc == 2LL) {
                                 #line 6622 "./src/generator/c_gen.am"
                                 code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
                                 #line 6623 "./src/generator/c_gen.am"
                                 code_string arg1 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 1LL));
                                 #line 6624 "./src/generator/c_gen.am"
-                                code_string arg2 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 2LL));
+                                code_string callC = code_string_concat((({ code_string __cat_40 = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call2(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 0LL), arg0))), ", ")); code_string_concat(__cat_40, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 1LL), arg1)); })), ")");
                                 #line 6625 "./src/generator/c_gen.am"
-                                code_string callC = code_string_concat((({ code_string __cat_42 = (code_string_concat((({ code_string __cat_41 = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call3(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 0LL), arg0))), ", ")); code_string_concat(__cat_41, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 1LL), arg1)); })), ", ")); code_string_concat(__cat_42, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 2LL), arg2)); })), ")");
-                                #line 6626 "./src/generator/c_gen.am"
                                 if (Amalgame_Compiler_CGen_IsCPointerType(self, retC)) {
                                     return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retC)), ")")), callC)), ")");
                                 }
-                                #line 6627 "./src/generator/c_gen.am"
+                                #line 6626 "./src/generator/c_gen.am"
+                                return Amalgame_Compiler_CGen_UnboxScalar(self, retC, callC);
+                            }
+                            #line 6628 "./src/generator/c_gen.am"
+                            if (argc == 3LL) {
+                                #line 6629 "./src/generator/c_gen.am"
+                                code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
+                                #line 6630 "./src/generator/c_gen.am"
+                                code_string arg1 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 1LL));
+                                #line 6631 "./src/generator/c_gen.am"
+                                code_string arg2 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 2LL));
+                                #line 6632 "./src/generator/c_gen.am"
+                                code_string callC = code_string_concat((({ code_string __cat_42 = (code_string_concat((({ code_string __cat_41 = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call3(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 0LL), arg0))), ", ")); code_string_concat(__cat_41, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 1LL), arg1)); })), ", ")); code_string_concat(__cat_42, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, recvCls, mem->Name, 2LL), arg2)); })), ")");
+                                #line 6633 "./src/generator/c_gen.am"
+                                if (Amalgame_Compiler_CGen_IsCPointerType(self, retC)) {
+                                    return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retC)), ")")), callC)), ")");
+                                }
+                                #line 6634 "./src/generator/c_gen.am"
                                 return Amalgame_Compiler_CGen_UnboxScalar(self, retC, callC);
                             }
                         }
                     }
                 }
             }
-            #line 6639 "./src/generator/c_gen.am"
+            #line 6646 "./src/generator/c_gen.am"
             if ((expr->Left != NULL) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_CALL)) {
-                #line 6640 "./src/generator/c_gen.am"
+                #line 6647 "./src/generator/c_gen.am"
                 code_string innerRaw = Amalgame_Compiler_CGen_CallRetRaw(self, expr->Left);
-                #line 6641 "./src/generator/c_gen.am"
+                #line 6648 "./src/generator/c_gen.am"
                 i64 argcC = AmalgameList_count(expr->Args);
-                #line 6642 "./src/generator/c_gen.am"
+                #line 6649 "./src/generator/c_gen.am"
                 if (((String_StartsWith(innerRaw, "Closure<") && String_EndsWith(innerRaw, ">")) && (argcC >= 1LL)) && (argcC <= 3LL)) {
-                    #line 6643 "./src/generator/c_gen.am"
+                    #line 6650 "./src/generator/c_gen.am"
                     code_string cinnerC = String_Substring(innerRaw, 8LL, String_Length(innerRaw) - 9LL);
-                    #line 6644 "./src/generator/c_gen.am"
+                    #line 6651 "./src/generator/c_gen.am"
                     AmalgameList* cpartsC = Amalgame_Compiler_CGen_SplitTopLevelCommas(self, cinnerC);
-                    #line 6645 "./src/generator/c_gen.am"
+                    #line 6652 "./src/generator/c_gen.am"
                     if (AmalgameList_count(cpartsC) == (argcC + 1LL)) {
-                        #line 6646 "./src/generator/c_gen.am"
+                        #line 6653 "./src/generator/c_gen.am"
                         code_string retCC = Amalgame_Compiler_CGen_TypeToC(self, String_Trim((code_string)AmalgameList_get(cpartsC, argcC)));
-                        #line 6647 "./src/generator/c_gen.am"
+                        #line 6654 "./src/generator/c_gen.am"
                         if ((String_Length(retCC) == 0LL) || (code_string_equals(retCC, "void"))) {
                             retCC = "i64";
                         }
-                        #line 6648 "./src/generator/c_gen.am"
+                        #line 6655 "./src/generator/c_gen.am"
                         code_string innerC = Amalgame_Compiler_CGen_EmitExprStr(self, expr->Left);
-                        #line 6649 "./src/generator/c_gen.am"
+                        #line 6656 "./src/generator/c_gen.am"
                         code_string callCC = code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call", String_FromInt(argcC))), "(")), innerC);
-                        #line 6650 "./src/generator/c_gen.am"
+                        #line 6657 "./src/generator/c_gen.am"
                         for (i64 ci = 0LL; ci < argcC; ci++) {
-                            #line 6651 "./src/generator/c_gen.am"
+                            #line 6658 "./src/generator/c_gen.am"
                             code_string slotC = Amalgame_Compiler_CGen_TypeToC(self, String_Trim((code_string)AmalgameList_get(cpartsC, ci)));
-                            #line 6652 "./src/generator/c_gen.am"
+                            #line 6659 "./src/generator/c_gen.am"
                             callCC = (code_string_concat((code_string_concat(callCC, ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, slotC, Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, ci)))));
                         }
-                        #line 6654 "./src/generator/c_gen.am"
+                        #line 6661 "./src/generator/c_gen.am"
                         callCC = (code_string_concat(callCC, ")"));
-                        #line 6655 "./src/generator/c_gen.am"
+                        #line 6662 "./src/generator/c_gen.am"
                         if (Amalgame_Compiler_CGen_IsCPointerType(self, retCC)) {
                             return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retCC)), ")")), callCC)), ")");
                         }
-                        #line 6656 "./src/generator/c_gen.am"
+                        #line 6663 "./src/generator/c_gen.am"
                         return Amalgame_Compiler_CGen_UnboxScalar(self, retCC, callCC);
                     }
                 }
             }
-            #line 6665 "./src/generator/c_gen.am"
+            #line 6672 "./src/generator/c_gen.am"
             if ((expr->Left != NULL) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER)) {
-                #line 6666 "./src/generator/c_gen.am"
+                #line 6673 "./src/generator/c_gen.am"
                 code_string calleeName = expr->Left->Name;
-                #line 6667 "./src/generator/c_gen.am"
+                #line 6674 "./src/generator/c_gen.am"
                 code_string calleeType = Amalgame_Compiler_CGen_LocalTypeGet(self, calleeName);
-                #line 6668 "./src/generator/c_gen.am"
+                #line 6675 "./src/generator/c_gen.am"
                 if (code_string_equals(calleeType, "AmalgameClosure*")) {
-                    #line 6669 "./src/generator/c_gen.am"
+                    #line 6676 "./src/generator/c_gen.am"
                     i64 argc = AmalgameList_count(expr->Args);
-                    #line 6679 "./src/generator/c_gen.am"
+                    #line 6686 "./src/generator/c_gen.am"
                     code_string retC0 = Amalgame_Compiler_CGen_ListElemGet(self, "__closure_ret__", calleeName);
-                    #line 6680 "./src/generator/c_gen.am"
+                    #line 6687 "./src/generator/c_gen.am"
                     code_string retC = retC0;
-                    #line 6681 "./src/generator/c_gen.am"
+                    #line 6688 "./src/generator/c_gen.am"
                     if (String_Length(retC) == 0LL) {
                         retC = "i64";
                     }
-                    #line 6682 "./src/generator/c_gen.am"
-                    if (argc == 1LL) {
-                        #line 6683 "./src/generator/c_gen.am"
-                        code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
-                        #line 6684 "./src/generator/c_gen.am"
-                        code_string callC = code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call1(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 0LL), arg0))), ")");
-                        #line 6685 "./src/generator/c_gen.am"
-                        if (Amalgame_Compiler_CGen_IsCPointerType(self, retC)) {
-                            return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retC)), ")")), callC)), ")");
-                        }
-                        #line 6686 "./src/generator/c_gen.am"
-                        return Amalgame_Compiler_CGen_UnboxScalar(self, retC, callC);
-                    }
-                    #line 6688 "./src/generator/c_gen.am"
-                    if (argc == 2LL) {
-                        #line 6689 "./src/generator/c_gen.am"
-                        code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
-                        #line 6690 "./src/generator/c_gen.am"
-                        code_string arg1 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 1LL));
-                        #line 6691 "./src/generator/c_gen.am"
-                        code_string callC = code_string_concat((({ code_string __cat_43 = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call2(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 0LL), arg0))), ", ")); code_string_concat(__cat_43, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 1LL), arg1)); })), ")");
+                    #line 6691 "./src/generator/c_gen.am"
+                    if (argc == 0LL) {
                         #line 6692 "./src/generator/c_gen.am"
+                        code_string callC = code_string_concat((code_string_concat((code_string_concat((code_string_concat("((void* (*)(void*)) ", calleeName)), "->fn)(")), calleeName)), "->env)");
+                        #line 6693 "./src/generator/c_gen.am"
                         if (Amalgame_Compiler_CGen_IsCPointerType(self, retC)) {
                             return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retC)), ")")), callC)), ")");
                         }
-                        #line 6693 "./src/generator/c_gen.am"
+                        #line 6694 "./src/generator/c_gen.am"
                         return Amalgame_Compiler_CGen_UnboxScalar(self, retC, callC);
                     }
-                    #line 6695 "./src/generator/c_gen.am"
-                    if (argc == 3LL) {
-                        #line 6696 "./src/generator/c_gen.am"
-                        code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
+                    #line 6696 "./src/generator/c_gen.am"
+                    if (argc == 1LL) {
                         #line 6697 "./src/generator/c_gen.am"
-                        code_string arg1 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 1LL));
+                        code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
                         #line 6698 "./src/generator/c_gen.am"
-                        code_string arg2 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 2LL));
+                        code_string callC = code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call1(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 0LL), arg0))), ")");
                         #line 6699 "./src/generator/c_gen.am"
-                        code_string callC = code_string_concat((({ code_string __cat_45 = (code_string_concat((({ code_string __cat_44 = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call3(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 0LL), arg0))), ", ")); code_string_concat(__cat_44, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 1LL), arg1)); })), ", ")); code_string_concat(__cat_45, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 2LL), arg2)); })), ")");
-                        #line 6700 "./src/generator/c_gen.am"
                         if (Amalgame_Compiler_CGen_IsCPointerType(self, retC)) {
                             return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retC)), ")")), callC)), ")");
                         }
-                        #line 6701 "./src/generator/c_gen.am"
+                        #line 6700 "./src/generator/c_gen.am"
+                        return Amalgame_Compiler_CGen_UnboxScalar(self, retC, callC);
+                    }
+                    #line 6702 "./src/generator/c_gen.am"
+                    if (argc == 2LL) {
+                        #line 6703 "./src/generator/c_gen.am"
+                        code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
+                        #line 6704 "./src/generator/c_gen.am"
+                        code_string arg1 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 1LL));
+                        #line 6705 "./src/generator/c_gen.am"
+                        code_string callC = code_string_concat((({ code_string __cat_43 = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call2(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 0LL), arg0))), ", ")); code_string_concat(__cat_43, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 1LL), arg1)); })), ")");
+                        #line 6706 "./src/generator/c_gen.am"
+                        if (Amalgame_Compiler_CGen_IsCPointerType(self, retC)) {
+                            return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retC)), ")")), callC)), ")");
+                        }
+                        #line 6707 "./src/generator/c_gen.am"
+                        return Amalgame_Compiler_CGen_UnboxScalar(self, retC, callC);
+                    }
+                    #line 6709 "./src/generator/c_gen.am"
+                    if (argc == 3LL) {
+                        #line 6710 "./src/generator/c_gen.am"
+                        code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
+                        #line 6711 "./src/generator/c_gen.am"
+                        code_string arg1 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 1LL));
+                        #line 6712 "./src/generator/c_gen.am"
+                        code_string arg2 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 2LL));
+                        #line 6713 "./src/generator/c_gen.am"
+                        code_string callC = code_string_concat((({ code_string __cat_45 = (code_string_concat((({ code_string __cat_44 = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameClosure_call3(", calleeName)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 0LL), arg0))), ", ")); code_string_concat(__cat_44, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 1LL), arg1)); })), ", ")); code_string_concat(__cat_45, Amalgame_Compiler_CGen_BoxAsVoidFor(self, Amalgame_Compiler_CGen_ClosureArgC(self, "__local_closure__", calleeName, 2LL), arg2)); })), ")");
+                        #line 6714 "./src/generator/c_gen.am"
+                        if (Amalgame_Compiler_CGen_IsCPointerType(self, retC)) {
+                            return code_string_concat((code_string_concat((code_string_concat((code_string_concat("((", retC)), ")")), callC)), ")");
+                        }
+                        #line 6715 "./src/generator/c_gen.am"
                         return Amalgame_Compiler_CGen_UnboxScalar(self, retC, callC);
                     }
                 }
             }
-            #line 6706 "./src/generator/c_gen.am"
+            #line 6720 "./src/generator/c_gen.am"
             code_string listCall = Amalgame_Compiler_CGen_TryEmitListCall(self, expr);
-            #line 6707 "./src/generator/c_gen.am"
+            #line 6721 "./src/generator/c_gen.am"
             if (String_Length(listCall) > 0LL) {
                 return listCall;
             }
-            #line 6709 "./src/generator/c_gen.am"
+            #line 6723 "./src/generator/c_gen.am"
             code_bool isSelfCall = 0;
-            #line 6710 "./src/generator/c_gen.am"
+            #line 6724 "./src/generator/c_gen.am"
             code_string selfExpr = "self";
-            #line 6711 "./src/generator/c_gen.am"
+            #line 6725 "./src/generator/c_gen.am"
             if (expr->Left != NULL) {
-                #line 6712 "./src/generator/c_gen.am"
+                #line 6726 "./src/generator/c_gen.am"
                 if (expr->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER) {
-                    #line 6713 "./src/generator/c_gen.am"
+                    #line 6727 "./src/generator/c_gen.am"
                     if (expr->Left->Left != NULL) {
-                        #line 6714 "./src/generator/c_gen.am"
+                        #line 6728 "./src/generator/c_gen.am"
                         Amalgame_Compiler_AstNode* ll = expr->Left->Left;
-                        #line 6716 "./src/generator/c_gen.am"
+                        #line 6730 "./src/generator/c_gen.am"
                         if (ll->Kind == Amalgame_Compiler_NodeKind_THIS_EXPR) {
-                            #line 6717 "./src/generator/c_gen.am"
+                            #line 6731 "./src/generator/c_gen.am"
                             isSelfCall = 1;
-                            #line 6718 "./src/generator/c_gen.am"
+                            #line 6732 "./src/generator/c_gen.am"
                             selfExpr = "self";
                         }
-                        #line 6722 "./src/generator/c_gen.am"
+                        #line 6736 "./src/generator/c_gen.am"
                         if (ll->Kind == Amalgame_Compiler_NodeKind_MEMBER) {
-                            #line 6723 "./src/generator/c_gen.am"
+                            #line 6737 "./src/generator/c_gen.am"
                             if (ll->Left != NULL) {
-                                #line 6724 "./src/generator/c_gen.am"
+                                #line 6738 "./src/generator/c_gen.am"
                                 if (ll->Left->Kind == Amalgame_Compiler_NodeKind_THIS_EXPR) {
-                                    #line 6725 "./src/generator/c_gen.am"
+                                    #line 6739 "./src/generator/c_gen.am"
                                     isSelfCall = 1;
-                                    #line 6726 "./src/generator/c_gen.am"
+                                    #line 6740 "./src/generator/c_gen.am"
                                     selfExpr = (code_string_concat("self->", ll->Name));
                                 }
-                                #line 6731 "./src/generator/c_gen.am"
+                                #line 6745 "./src/generator/c_gen.am"
                                 if (ll->Left->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-                                    #line 6732 "./src/generator/c_gen.am"
+                                    #line 6746 "./src/generator/c_gen.am"
                                     code_string vt = Amalgame_Compiler_CGen_LocalTypeGet(self, ll->Left->Name);
-                                    #line 6733 "./src/generator/c_gen.am"
+                                    #line 6747 "./src/generator/c_gen.am"
                                     code_string vbare = String_Replace(vt, "*", "");
-                                    #line 6734 "./src/generator/c_gen.am"
+                                    #line 6748 "./src/generator/c_gen.am"
                                     if ((String_Length(vbare) > 0LL) && !Amalgame_Compiler_CGen_IsEnum(self, vbare)) {
-                                        #line 6735 "./src/generator/c_gen.am"
+                                        #line 6749 "./src/generator/c_gen.am"
                                         isSelfCall = 1;
-                                        #line 6736 "./src/generator/c_gen.am"
+                                        #line 6750 "./src/generator/c_gen.am"
                                         selfExpr = (code_string_concat((code_string_concat(ll->Left->Name, "->")), ll->Name));
                                     }
                                 }
-                                #line 6744 "./src/generator/c_gen.am"
+                                #line 6758 "./src/generator/c_gen.am"
                                 if (ll->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER) {
-                                    #line 6745 "./src/generator/c_gen.am"
+                                    #line 6759 "./src/generator/c_gen.am"
                                     code_string deepCls = Amalgame_Compiler_CGen_ResolveReceiverClass(self, ll);
-                                    #line 6746 "./src/generator/c_gen.am"
+                                    #line 6760 "./src/generator/c_gen.am"
                                     if ((String_Length(deepCls) > 0LL) && !Amalgame_Compiler_CGen_IsEnum(self, deepCls)) {
-                                        #line 6747 "./src/generator/c_gen.am"
+                                        #line 6761 "./src/generator/c_gen.am"
                                         isSelfCall = 1;
-                                        #line 6748 "./src/generator/c_gen.am"
+                                        #line 6762 "./src/generator/c_gen.am"
                                         selfExpr = Amalgame_Compiler_CGen_EmitExprStr(self, ll);
                                     }
                                 }
                             }
                         }
-                        #line 6754 "./src/generator/c_gen.am"
+                        #line 6768 "./src/generator/c_gen.am"
                         if (ll->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-                            #line 6755 "./src/generator/c_gen.am"
+                            #line 6769 "./src/generator/c_gen.am"
                             code_string vt = Amalgame_Compiler_CGen_LocalTypeGet(self, ll->Name);
-                            #line 6756 "./src/generator/c_gen.am"
+                            #line 6770 "./src/generator/c_gen.am"
                             code_string bare = String_Replace(vt, "*", "");
-                            #line 6757 "./src/generator/c_gen.am"
+                            #line 6771 "./src/generator/c_gen.am"
                             if ((String_Length(bare) > 0LL) && !Amalgame_Compiler_CGen_IsEnum(self, bare)) {
-                                #line 6758 "./src/generator/c_gen.am"
+                                #line 6772 "./src/generator/c_gen.am"
                                 isSelfCall = 1;
-                                #line 6759 "./src/generator/c_gen.am"
+                                #line 6773 "./src/generator/c_gen.am"
                                 selfExpr = ll->Name;
                             }
                         }
-                        #line 6767 "./src/generator/c_gen.am"
+                        #line 6781 "./src/generator/c_gen.am"
                         if (ll->Kind == Amalgame_Compiler_NodeKind_CALL) {
-                            #line 6768 "./src/generator/c_gen.am"
+                            #line 6782 "./src/generator/c_gen.am"
                             code_string rt = Amalgame_Compiler_CGen_InferTypeFromExpr(self, ll);
-                            #line 6769 "./src/generator/c_gen.am"
+                            #line 6783 "./src/generator/c_gen.am"
                             code_string rbare = String_Replace(rt, "*", "");
-                            #line 6770 "./src/generator/c_gen.am"
+                            #line 6784 "./src/generator/c_gen.am"
                             if ((String_Length(rbare) > 0LL) && !Amalgame_Compiler_CGen_IsEnum(self, rbare)) {
-                                #line 6771 "./src/generator/c_gen.am"
+                                #line 6785 "./src/generator/c_gen.am"
                                 isSelfCall = 1;
-                                #line 6772 "./src/generator/c_gen.am"
+                                #line 6786 "./src/generator/c_gen.am"
                                 selfExpr = Amalgame_Compiler_CGen_EmitExprStr(self, ll);
                             }
                         }
-                        #line 6780 "./src/generator/c_gen.am"
+                        #line 6794 "./src/generator/c_gen.am"
                         if (ll->Kind == Amalgame_Compiler_NodeKind_NEW_EXPR) {
-                            #line 6781 "./src/generator/c_gen.am"
+                            #line 6795 "./src/generator/c_gen.am"
                             isSelfCall = 1;
-                            #line 6782 "./src/generator/c_gen.am"
+                            #line 6796 "./src/generator/c_gen.am"
                             selfExpr = Amalgame_Compiler_CGen_EmitExprStr(self, ll);
                         }
-                        #line 6786 "./src/generator/c_gen.am"
+                        #line 6800 "./src/generator/c_gen.am"
                         if (ll->Kind == Amalgame_Compiler_NodeKind_LITERAL_STRING) {
-                            #line 6787 "./src/generator/c_gen.am"
+                            #line 6801 "./src/generator/c_gen.am"
                             isSelfCall = 1;
-                            #line 6788 "./src/generator/c_gen.am"
+                            #line 6802 "./src/generator/c_gen.am"
                             selfExpr = Amalgame_Compiler_CGen_EmitExprStr(self, ll);
                         }
                     }
                 }
             }
-            #line 6797 "./src/generator/c_gen.am"
+            #line 6811 "./src/generator/c_gen.am"
             if (((expr->Left != NULL) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER)) && (expr->Left->Left != NULL)) {
-                #line 6798 "./src/generator/c_gen.am"
+                #line 6812 "./src/generator/c_gen.am"
                 code_string recvT0 = Amalgame_Compiler_CGen_InferTypeFromExpr(self, expr->Left->Left);
-                #line 6799 "./src/generator/c_gen.am"
+                #line 6813 "./src/generator/c_gen.am"
                 if (Amalgame_Compiler_CGen_IsInterface(self, recvT0)) {
-                    #line 6800 "./src/generator/c_gen.am"
+                    #line 6814 "./src/generator/c_gen.am"
                     code_string recvC = Amalgame_Compiler_CGen_EmitExprStr(self, expr->Left->Left);
-                    #line 6801 "./src/generator/c_gen.am"
+                    #line 6815 "./src/generator/c_gen.am"
                     code_string mname = expr->Left->Name;
-                    #line 6802 "./src/generator/c_gen.am"
+                    #line 6816 "./src/generator/c_gen.am"
                     code_string icallee = code_string_concat((code_string_concat(recvC, ".itab->")), mname);
-                    #line 6803 "./src/generator/c_gen.am"
+                    #line 6817 "./src/generator/c_gen.am"
                     code_string ic = code_string_concat((code_string_concat((code_string_concat(icallee, "(")), recvC)), ".data");
-                    #line 6804 "./src/generator/c_gen.am"
+                    #line 6818 "./src/generator/c_gen.am"
                     i64 argcI = AmalgameList_count(expr->Args);
-                    #line 6805 "./src/generator/c_gen.am"
+                    #line 6819 "./src/generator/c_gen.am"
                     for (i64 ai = 0LL; ai < argcI; ai++) {
-                        #line 6806 "./src/generator/c_gen.am"
+                        #line 6820 "./src/generator/c_gen.am"
                         ic = (code_string_concat((code_string_concat(ic, ", ")), Amalgame_Compiler_CGen_CoerceArg(self, icallee, ai, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, ai))));
                     }
-                    #line 6808 "./src/generator/c_gen.am"
+                    #line 6822 "./src/generator/c_gen.am"
                     ic = (code_string_concat(ic, ")"));
-                    #line 6809 "./src/generator/c_gen.am"
+                    #line 6823 "./src/generator/c_gen.am"
                     return ic;
                 }
             }
-            #line 6812 "./src/generator/c_gen.am"
+            #line 6826 "./src/generator/c_gen.am"
             code_string callee = Amalgame_Compiler_CGen_EmitCalleeStr(self, expr->Left);
-            #line 6816 "./src/generator/c_gen.am"
+            #line 6830 "./src/generator/c_gen.am"
             if ((isSelfCall && (expr->Left != NULL)) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER)) {
-                #line 6817 "./src/generator/c_gen.am"
+                #line 6831 "./src/generator/c_gen.am"
                 code_string inhOwner = Amalgame_Compiler_CGen_InheritedOwner(self, callee, expr->Left->Name);
-                #line 6818 "./src/generator/c_gen.am"
+                #line 6832 "./src/generator/c_gen.am"
                 if (String_Length(inhOwner) > 0LL) {
-                    #line 6819 "./src/generator/c_gen.am"
+                    #line 6833 "./src/generator/c_gen.am"
                     callee = (code_string_concat((code_string_concat(inhOwner, "_")), expr->Left->Name));
-                    #line 6820 "./src/generator/c_gen.am"
+                    #line 6834 "./src/generator/c_gen.am"
                     selfExpr = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("(", inhOwner)), "*)(")), selfExpr)), ")"));
                 }
             }
-            #line 6825 "./src/generator/c_gen.am"
+            #line 6839 "./src/generator/c_gen.am"
             code_string calleeEmit = callee;
-            #line 6826 "./src/generator/c_gen.am"
+            #line 6840 "./src/generator/c_gen.am"
             if ((isSelfCall && (AmalgameMap_size(self->VCallFor) > 0LL)) && AmalgameMap_has(self->VCallFor, callee)) {
-                #line 6827 "./src/generator/c_gen.am"
+                #line 6841 "./src/generator/c_gen.am"
                 calleeEmit = (code_string)AmalgameMap_get(self->VCallFor, callee);
             }
-            #line 6832 "./src/generator/c_gen.am"
+            #line 6846 "./src/generator/c_gen.am"
             if (code_string_equals(calleeEmit, "String_CharAt")) {
                 calleeEmit = "String_CharAtString";
             }
-            #line 6833 "./src/generator/c_gen.am"
+            #line 6847 "./src/generator/c_gen.am"
             code_string callStr = code_string_concat(calleeEmit, "(");
-            #line 6834 "./src/generator/c_gen.am"
+            #line 6848 "./src/generator/c_gen.am"
             code_bool first = 1;
-            #line 6835 "./src/generator/c_gen.am"
+            #line 6849 "./src/generator/c_gen.am"
             if (isSelfCall) {
-                #line 6836 "./src/generator/c_gen.am"
+                #line 6850 "./src/generator/c_gen.am"
                 callStr = (code_string_concat(callStr, selfExpr));
-                #line 6837 "./src/generator/c_gen.am"
+                #line 6851 "./src/generator/c_gen.am"
                 first = 0;
             }
-            #line 6839 "./src/generator/c_gen.am"
+            #line 6853 "./src/generator/c_gen.am"
             i64 argc = AmalgameList_count(expr->Args);
-            #line 6844 "./src/generator/c_gen.am"
+            #line 6858 "./src/generator/c_gen.am"
             i64 fixedArity = Amalgame_Compiler_CGen_MethodVariadicGet(self, callee);
-            #line 6845 "./src/generator/c_gen.am"
+            #line 6859 "./src/generator/c_gen.am"
             if (fixedArity >= 0LL) {
-                #line 6846 "./src/generator/c_gen.am"
+                #line 6860 "./src/generator/c_gen.am"
                 for (i64 i = 0LL; i < argc; i++) {
-                    #line 6847 "./src/generator/c_gen.am"
+                    #line 6861 "./src/generator/c_gen.am"
                     if (i < fixedArity) {
-                        #line 6848 "./src/generator/c_gen.am"
+                        #line 6862 "./src/generator/c_gen.am"
                         Amalgame_Compiler_AstNode* arg = (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, i);
-                        #line 6849 "./src/generator/c_gen.am"
+                        #line 6863 "./src/generator/c_gen.am"
                         if (!first) {
                             callStr = (code_string_concat(callStr, ", "));
                         }
-                        #line 6850 "./src/generator/c_gen.am"
+                        #line 6864 "./src/generator/c_gen.am"
                         callStr = (code_string_concat(callStr, Amalgame_Compiler_CGen_EmitExprStr(self, arg)));
-                        #line 6851 "./src/generator/c_gen.am"
+                        #line 6865 "./src/generator/c_gen.am"
                         first = 0;
                     }
                 }
-                #line 6854 "./src/generator/c_gen.am"
+                #line 6868 "./src/generator/c_gen.am"
                 if (!first) {
                     callStr = (code_string_concat(callStr, ", "));
                 }
-                #line 6855 "./src/generator/c_gen.am"
+                #line 6869 "./src/generator/c_gen.am"
                 callStr = (code_string_concat(callStr, Amalgame_Compiler_CGen_EmitVariadicTail(self, expr, fixedArity)));
-                #line 6856 "./src/generator/c_gen.am"
+                #line 6870 "./src/generator/c_gen.am"
                 first = 0;
             } else {
-                #line 6858 "./src/generator/c_gen.am"
+                #line 6872 "./src/generator/c_gen.am"
                 for (i64 i = 0LL; i < argc; i++) {
-                    #line 6859 "./src/generator/c_gen.am"
+                    #line 6873 "./src/generator/c_gen.am"
                     Amalgame_Compiler_AstNode* arg = (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, i);
-                    #line 6860 "./src/generator/c_gen.am"
+                    #line 6874 "./src/generator/c_gen.am"
                     if (!first) {
                         callStr = (code_string_concat(callStr, ", "));
                     }
-                    #line 6861 "./src/generator/c_gen.am"
+                    #line 6875 "./src/generator/c_gen.am"
                     callStr = (code_string_concat(callStr, Amalgame_Compiler_CGen_CoerceArg(self, callee, i, arg)));
-                    #line 6862 "./src/generator/c_gen.am"
+                    #line 6876 "./src/generator/c_gen.am"
                     first = 0;
                 }
             }
-            #line 6865 "./src/generator/c_gen.am"
+            #line 6879 "./src/generator/c_gen.am"
             callStr = (code_string_concat(callStr, ")"));
-            #line 6868 "./src/generator/c_gen.am"
+            #line 6882 "./src/generator/c_gen.am"
             if (((expr->Left != NULL) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER)) && expr->Left->Flag) {
-                #line 6869 "./src/generator/c_gen.am"
+                #line 6883 "./src/generator/c_gen.am"
                 code_string recv = Amalgame_Compiler_CGen_EmitExprStr(self, expr->Left->Left);
-                #line 6870 "./src/generator/c_gen.am"
+                #line 6884 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat((code_string_concat((code_string_concat("(", recv)), " ? ")), callStr)), " : NULL)");
             }
-            #line 6872 "./src/generator/c_gen.am"
+            #line 6886 "./src/generator/c_gen.am"
             return callStr;
         } else if (k == Amalgame_Compiler_NodeKind_NEW_EXPR) {
-            #line 6875 "./src/generator/c_gen.am"
+            #line 6889 "./src/generator/c_gen.am"
             code_string tname = expr->Name;
-            #line 6876 "./src/generator/c_gen.am"
+            #line 6890 "./src/generator/c_gen.am"
             code_string newCall = "";
-            #line 6877 "./src/generator/c_gen.am"
+            #line 6891 "./src/generator/c_gen.am"
             if (String_StartsWith(tname, "List<") || (code_string_equals(tname, "List"))) {
-                #line 6878 "./src/generator/c_gen.am"
+                #line 6892 "./src/generator/c_gen.am"
                 newCall = "AmalgameList_new()";
             } else {
-                #line 6880 "./src/generator/c_gen.am"
+                #line 6894 "./src/generator/c_gen.am"
                 if (String_StartsWith(tname, "Map<") || (code_string_equals(tname, "Map"))) {
-                    #line 6881 "./src/generator/c_gen.am"
+                    #line 6895 "./src/generator/c_gen.am"
                     newCall = "AmalgameMap_new()";
                 } else {
-                    #line 6883 "./src/generator/c_gen.am"
+                    #line 6897 "./src/generator/c_gen.am"
                     if (String_StartsWith(tname, "Set<") || (code_string_equals(tname, "Set"))) {
-                        #line 6884 "./src/generator/c_gen.am"
+                        #line 6898 "./src/generator/c_gen.am"
                         newCall = "AmalgameSet_new()";
                     } else if (code_string_equals(tname, "WebSocket")) {
-                        #line 6893 "./src/generator/c_gen.am"
+                        #line 6907 "./src/generator/c_gen.am"
                         newCall = (code_string_concat(tname, "_new("));
-                        #line 6894 "./src/generator/c_gen.am"
+                        #line 6908 "./src/generator/c_gen.am"
                         i64 argc = AmalgameList_count(expr->Args);
-                        #line 6895 "./src/generator/c_gen.am"
+                        #line 6909 "./src/generator/c_gen.am"
                         for (i64 i = 0LL; i < argc; i++) {
-                            #line 6896 "./src/generator/c_gen.am"
+                            #line 6910 "./src/generator/c_gen.am"
                             Amalgame_Compiler_AstNode* arg = (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, i);
-                            #line 6897 "./src/generator/c_gen.am"
+                            #line 6911 "./src/generator/c_gen.am"
                             if (i > 0LL) {
                                 newCall = (code_string_concat(newCall, ", "));
                             }
-                            #line 6898 "./src/generator/c_gen.am"
+                            #line 6912 "./src/generator/c_gen.am"
                             newCall = (code_string_concat(newCall, Amalgame_Compiler_CGen_EmitExprStr(self, arg)));
                         }
-                        #line 6900 "./src/generator/c_gen.am"
+                        #line 6914 "./src/generator/c_gen.am"
                         newCall = (code_string_concat(newCall, ")"));
-                        #line 6901 "./src/generator/c_gen.am"
+                        #line 6915 "./src/generator/c_gen.am"
                         return newCall;
                     } else {
-                        #line 6909 "./src/generator/c_gen.am"
+                        #line 6923 "./src/generator/c_gen.am"
                         code_string externalMangled = Amalgame_Compiler_CGen_ExternalClassMangled(self, tname);
-                        #line 6910 "./src/generator/c_gen.am"
+                        #line 6924 "./src/generator/c_gen.am"
                         code_string ctorPrefix = "";
-                        #line 6911 "./src/generator/c_gen.am"
+                        #line 6925 "./src/generator/c_gen.am"
                         if (String_Length(externalMangled) > 0LL) {
-                            #line 6912 "./src/generator/c_gen.am"
+                            #line 6926 "./src/generator/c_gen.am"
                             ctorPrefix = externalMangled;
                         } else {
-                            #line 6914 "./src/generator/c_gen.am"
+                            #line 6928 "./src/generator/c_gen.am"
                             ctorPrefix = Amalgame_Compiler_CGen_ClassMangledFor(self, tname);
                         }
-                        #line 6916 "./src/generator/c_gen.am"
+                        #line 6930 "./src/generator/c_gen.am"
                         newCall = (code_string_concat(ctorPrefix, "_new("));
-                        #line 6923 "./src/generator/c_gen.am"
+                        #line 6937 "./src/generator/c_gen.am"
                         i64 ctorArity = Amalgame_Compiler_CGen_MethodVariadicGet(self, code_string_concat(ctorPrefix, "_new"));
-                        #line 6924 "./src/generator/c_gen.am"
+                        #line 6938 "./src/generator/c_gen.am"
                         i64 argc = AmalgameList_count(expr->Args);
-                        #line 6925 "./src/generator/c_gen.am"
+                        #line 6939 "./src/generator/c_gen.am"
                         if (ctorArity >= 0LL) {
-                            #line 6926 "./src/generator/c_gen.am"
+                            #line 6940 "./src/generator/c_gen.am"
                             code_bool cfirst = 1;
-                            #line 6927 "./src/generator/c_gen.am"
+                            #line 6941 "./src/generator/c_gen.am"
                             for (i64 i = 0LL; i < argc; i++) {
-                                #line 6928 "./src/generator/c_gen.am"
+                                #line 6942 "./src/generator/c_gen.am"
                                 if (i < ctorArity) {
-                                    #line 6929 "./src/generator/c_gen.am"
+                                    #line 6943 "./src/generator/c_gen.am"
                                     Amalgame_Compiler_AstNode* arg = (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, i);
-                                    #line 6930 "./src/generator/c_gen.am"
+                                    #line 6944 "./src/generator/c_gen.am"
                                     if (!cfirst) {
                                         newCall = (code_string_concat(newCall, ", "));
                                     }
-                                    #line 6931 "./src/generator/c_gen.am"
+                                    #line 6945 "./src/generator/c_gen.am"
                                     newCall = (code_string_concat(newCall, Amalgame_Compiler_CGen_EmitExprStr(self, arg)));
-                                    #line 6932 "./src/generator/c_gen.am"
+                                    #line 6946 "./src/generator/c_gen.am"
                                     cfirst = 0;
                                 }
                             }
-                            #line 6935 "./src/generator/c_gen.am"
+                            #line 6949 "./src/generator/c_gen.am"
                             if (!cfirst) {
                                 newCall = (code_string_concat(newCall, ", "));
                             }
-                            #line 6936 "./src/generator/c_gen.am"
+                            #line 6950 "./src/generator/c_gen.am"
                             newCall = (code_string_concat(newCall, Amalgame_Compiler_CGen_EmitVariadicTail(self, expr, ctorArity)));
                         } else {
-                            #line 6938 "./src/generator/c_gen.am"
+                            #line 6952 "./src/generator/c_gen.am"
                             for (i64 i = 0LL; i < argc; i++) {
-                                #line 6939 "./src/generator/c_gen.am"
+                                #line 6953 "./src/generator/c_gen.am"
                                 Amalgame_Compiler_AstNode* arg = (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, i);
-                                #line 6940 "./src/generator/c_gen.am"
+                                #line 6954 "./src/generator/c_gen.am"
                                 if (i > 0LL) {
                                     newCall = (code_string_concat(newCall, ", "));
                                 }
-                                #line 6941 "./src/generator/c_gen.am"
+                                #line 6955 "./src/generator/c_gen.am"
                                 newCall = (code_string_concat(newCall, Amalgame_Compiler_CGen_CoerceArg(self, code_string_concat(ctorPrefix, "_new"), i, arg)));
                             }
                         }
-                        #line 6944 "./src/generator/c_gen.am"
+                        #line 6958 "./src/generator/c_gen.am"
                         newCall = (code_string_concat(newCall, ")"));
                     }
                 }
             }
-            #line 6948 "./src/generator/c_gen.am"
+            #line 6962 "./src/generator/c_gen.am"
             return newCall;
         } else if (k == Amalgame_Compiler_NodeKind_INDEX_EXPR) {
-            #line 6951 "./src/generator/c_gen.am"
+            #line 6965 "./src/generator/c_gen.am"
             code_string base = Amalgame_Compiler_CGen_EmitExprStr(self, expr->Left);
-            #line 6952 "./src/generator/c_gen.am"
+            #line 6966 "./src/generator/c_gen.am"
             code_string idx = Amalgame_Compiler_CGen_EmitExprStr(self, expr->Right);
-            #line 6953 "./src/generator/c_gen.am"
+            #line 6967 "./src/generator/c_gen.am"
             return code_string_concat((code_string_concat((code_string_concat(base, "[")), idx)), "]");
         } else if (k == Amalgame_Compiler_NodeKind_LIST_COMP) {
-            #line 6956 "./src/generator/c_gen.am"
+            #line 6970 "./src/generator/c_gen.am"
             return Amalgame_Compiler_CGen_EmitListComp(self, expr);
         } else if (k == Amalgame_Compiler_NodeKind_LIST_LITERAL) {
-            #line 6959 "./src/generator/c_gen.am"
+            #line 6973 "./src/generator/c_gen.am"
             return Amalgame_Compiler_CGen_EmitListLiteral(self, expr);
         } else {
         }
     }
-    #line 6963 "./src/generator/c_gen.am"
+    #line 6977 "./src/generator/c_gen.am"
     return "/* unknown expr */";
 }
 
 static code_string Amalgame_Compiler_CGen_EmitListLiteral(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* n) {
-    #line 6973 "./src/generator/c_gen.am"
+    #line 6987 "./src/generator/c_gen.am"
     code_string s = "({ AmalgameList* __ll = AmalgameList_new(); ";
-    #line 6974 "./src/generator/c_gen.am"
+    #line 6988 "./src/generator/c_gen.am"
     i64 nc = AmalgameList_count(n->Children);
-    #line 6978 "./src/generator/c_gen.am"
+    #line 6992 "./src/generator/c_gen.am"
     code_bool litFloat = Amalgame_Compiler_CGen_IsFloatC(self, self->ListLitElemC);
-    #line 6979 "./src/generator/c_gen.am"
+    #line 6993 "./src/generator/c_gen.am"
     self->ListLitElemC = "";
-    #line 6980 "./src/generator/c_gen.am"
+    #line 6994 "./src/generator/c_gen.am"
     for (i64 fi = 0LL; fi < nc; fi++) {
-        #line 6981 "./src/generator/c_gen.am"
+        #line 6995 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* fc = (Amalgame_Compiler_AstNode*)AmalgameList_get(n->Children, fi);
-        #line 6982 "./src/generator/c_gen.am"
+        #line 6996 "./src/generator/c_gen.am"
         if (fc->Kind == Amalgame_Compiler_NodeKind_LITERAL_FLOAT) {
             litFloat = 1;
         }
     }
-    #line 6984 "./src/generator/c_gen.am"
+    #line 6998 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < nc; i++) {
-        #line 6985 "./src/generator/c_gen.am"
+        #line 6999 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* child = (Amalgame_Compiler_AstNode*)AmalgameList_get(n->Children, i);
-        #line 6991 "./src/generator/c_gen.am"
+        #line 7005 "./src/generator/c_gen.am"
         if ((child->Kind == Amalgame_Compiler_NodeKind_UNARY) && (code_string_equals(child->Str, "..."))) {
-            #line 6992 "./src/generator/c_gen.am"
+            #line 7006 "./src/generator/c_gen.am"
             code_string src = Amalgame_Compiler_CGen_EmitExprStr(self, child->Left);
-            #line 6993 "./src/generator/c_gen.am"
+            #line 7007 "./src/generator/c_gen.am"
             code_string idx = String_FromInt(i);
-            #line 6994 "./src/generator/c_gen.am"
+            #line 7008 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "{ AmalgameList* __sp_")), idx)), " = ")), src)), "; "));
-            #line 6995 "./src/generator/c_gen.am"
+            #line 7009 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "i64 __spn_")), idx)), " = AmalgameList_size(__sp_")), idx)), "); "));
-            #line 6996 "./src/generator/c_gen.am"
+            #line 7010 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "for (i64 __spi_")), idx)), " = 0; __spi_")), idx)), " < __spn_")), idx)), "; __spi_")), idx)), "++) { "));
-            #line 6997 "./src/generator/c_gen.am"
+            #line 7011 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "AmalgameList_add(__ll, __sp_")), idx)), "->data[__spi_")), idx)), "]); "));
-            #line 6998 "./src/generator/c_gen.am"
+            #line 7012 "./src/generator/c_gen.am"
             s = (code_string_concat(s, "} } "));
-            #line 6999 "./src/generator/c_gen.am"
+            #line 7013 "./src/generator/c_gen.am"
             continue;
         }
-        #line 7001 "./src/generator/c_gen.am"
+        #line 7015 "./src/generator/c_gen.am"
         code_string elem = Amalgame_Compiler_CGen_EmitExprStr(self, child);
-        #line 7002 "./src/generator/c_gen.am"
+        #line 7016 "./src/generator/c_gen.am"
         if (litFloat && ((child->Kind == Amalgame_Compiler_NodeKind_LITERAL_INT) || (code_string_equals(Amalgame_Compiler_CGen_InferTypeFromExpr(self, child), "i64")))) {
-            #line 7003 "./src/generator/c_gen.am"
+            #line 7017 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat(s, "AmalgameList_add(__ll, ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, "double", elem))), "); "));
         } else {
-            #line 7005 "./src/generator/c_gen.am"
+            #line 7019 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat(s, "AmalgameList_add(__ll, ")), Amalgame_Compiler_CGen_BoxAsVoid(self, elem))), "); "));
         }
     }
-    #line 7008 "./src/generator/c_gen.am"
+    #line 7022 "./src/generator/c_gen.am"
     s = (code_string_concat(s, "__ll; })"));
-    #line 7009 "./src/generator/c_gen.am"
+    #line 7023 "./src/generator/c_gen.am"
     return s;
 }
 
 static code_string Amalgame_Compiler_CGen_EmitVariadicTail(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* call, i64 fixedArity) {
-    #line 7020 "./src/generator/c_gen.am"
+    #line 7034 "./src/generator/c_gen.am"
     code_string s = "({ AmalgameList* __va = AmalgameList_new(); ";
-    #line 7021 "./src/generator/c_gen.am"
+    #line 7035 "./src/generator/c_gen.am"
     i64 argc = AmalgameList_count(call->Args);
-    #line 7022 "./src/generator/c_gen.am"
+    #line 7036 "./src/generator/c_gen.am"
     for (i64 i = fixedArity; i < argc; i++) {
-        #line 7023 "./src/generator/c_gen.am"
+        #line 7037 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* arg = (Amalgame_Compiler_AstNode*)AmalgameList_get(call->Args, i);
-        #line 7024 "./src/generator/c_gen.am"
+        #line 7038 "./src/generator/c_gen.am"
         if ((arg->Kind == Amalgame_Compiler_NodeKind_UNARY) && (code_string_equals(arg->Str, "..."))) {
-            #line 7025 "./src/generator/c_gen.am"
+            #line 7039 "./src/generator/c_gen.am"
             code_string src = Amalgame_Compiler_CGen_EmitExprStr(self, arg->Left);
-            #line 7026 "./src/generator/c_gen.am"
+            #line 7040 "./src/generator/c_gen.am"
             code_string idx = String_FromInt(i);
-            #line 7027 "./src/generator/c_gen.am"
+            #line 7041 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "{ AmalgameList* __va_sp_")), idx)), " = ")), src)), "; "));
-            #line 7028 "./src/generator/c_gen.am"
+            #line 7042 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "i64 __va_spn_")), idx)), " = AmalgameList_size(__va_sp_")), idx)), "); "));
-            #line 7029 "./src/generator/c_gen.am"
+            #line 7043 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "for (i64 __va_spi_")), idx)), " = 0; __va_spi_")), idx)), " < __va_spn_")), idx)), "; __va_spi_")), idx)), "++) { "));
-            #line 7030 "./src/generator/c_gen.am"
+            #line 7044 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "AmalgameList_add(__va, __va_sp_")), idx)), "->data[__va_spi_")), idx)), "]); "));
-            #line 7031 "./src/generator/c_gen.am"
+            #line 7045 "./src/generator/c_gen.am"
             s = (code_string_concat(s, "} } "));
-            #line 7032 "./src/generator/c_gen.am"
+            #line 7046 "./src/generator/c_gen.am"
             continue;
         }
-        #line 7034 "./src/generator/c_gen.am"
+        #line 7048 "./src/generator/c_gen.am"
         code_string elem = Amalgame_Compiler_CGen_EmitExprStr(self, arg);
-        #line 7035 "./src/generator/c_gen.am"
+        #line 7049 "./src/generator/c_gen.am"
         s = (code_string_concat((code_string_concat((code_string_concat(s, "AmalgameList_add(__va, ")), Amalgame_Compiler_CGen_BoxAsVoid(self, elem))), "); "));
     }
-    #line 7037 "./src/generator/c_gen.am"
+    #line 7051 "./src/generator/c_gen.am"
     s = (code_string_concat(s, "__va; })"));
-    #line 7038 "./src/generator/c_gen.am"
+    #line 7052 "./src/generator/c_gen.am"
     return s;
 }
 
 static code_string Amalgame_Compiler_CGen_EmitMatchExpr(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* n) {
-    #line 7053 "./src/generator/c_gen.am"
+    #line 7067 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* subject = n->Left;
-    #line 7054 "./src/generator/c_gen.am"
+    #line 7068 "./src/generator/c_gen.am"
     if (subject == NULL) {
         return "/* match-expr: missing subject */";
     }
-    #line 7055 "./src/generator/c_gen.am"
+    #line 7069 "./src/generator/c_gen.am"
     code_string subjectStr = Amalgame_Compiler_CGen_EmitExprStr(self, subject);
-    #line 7056 "./src/generator/c_gen.am"
+    #line 7070 "./src/generator/c_gen.am"
     i64 armCount = AmalgameList_count(n->Children);
-    #line 7057 "./src/generator/c_gen.am"
+    #line 7071 "./src/generator/c_gen.am"
     if (armCount == 0LL) {
         return "/* match-expr: no arms */";
     }
-    #line 7060 "./src/generator/c_gen.am"
+    #line 7074 "./src/generator/c_gen.am"
     code_string algType = Amalgame_Compiler_CGen_MatchExprAlgType(self, subject);
-    #line 7061 "./src/generator/c_gen.am"
+    #line 7075 "./src/generator/c_gen.am"
     code_string subjType = Amalgame_Compiler_CGen_MatchExprSubjectCType(self, subject);
-    #line 7062 "./src/generator/c_gen.am"
+    #line 7076 "./src/generator/c_gen.am"
     code_bool anyBinds = 0;
-    #line 7063 "./src/generator/c_gen.am"
+    #line 7077 "./src/generator/c_gen.am"
     for (i64 bi = 0LL; bi < armCount; bi++) {
-        #line 7064 "./src/generator/c_gen.am"
+        #line 7078 "./src/generator/c_gen.am"
         if (Amalgame_Compiler_CGen_MatchArmBinds(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(n->Children, bi), algType)) {
             anyBinds = 1;
         }
     }
-    #line 7069 "./src/generator/c_gen.am"
+    #line 7083 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* firstArm = (Amalgame_Compiler_AstNode*)AmalgameList_get(n->Children, 0LL);
-    #line 7070 "./src/generator/c_gen.am"
+    #line 7084 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* firstBody = firstArm->Right;
-    #line 7071 "./src/generator/c_gen.am"
+    #line 7085 "./src/generator/c_gen.am"
     code_bool bindsFirst = Amalgame_Compiler_CGen_MatchArmBinds(self, firstArm, algType);
-    #line 7072 "./src/generator/c_gen.am"
+    #line 7086 "./src/generator/c_gen.am"
     AmalgameList* savedFirst = AmalgameList_new();
-    #line 7073 "./src/generator/c_gen.am"
+    #line 7087 "./src/generator/c_gen.am"
     if (bindsFirst) {
         savedFirst = Amalgame_Compiler_CGen_MatchArmTypeBinders(self, firstArm, subjType, algType);
     }
-    #line 7074 "./src/generator/c_gen.am"
+    #line 7088 "./src/generator/c_gen.am"
     code_string resultType = Amalgame_Compiler_CGen_InferTypeFromExpr(self, firstBody);
-    #line 7075 "./src/generator/c_gen.am"
+    #line 7089 "./src/generator/c_gen.am"
     if (bindsFirst) {
         Amalgame_Compiler_CGen_MatchArmRestoreBinders(self, firstArm, savedFirst);
     }
-    #line 7076 "./src/generator/c_gen.am"
+    #line 7090 "./src/generator/c_gen.am"
     if (String_Length(resultType) == 0LL) {
         resultType = "i64";
     }
-    #line 7077 "./src/generator/c_gen.am"
+    #line 7091 "./src/generator/c_gen.am"
     code_string s = code_string_concat((code_string_concat("({ ", resultType)), " __mr; ");
-    #line 7080 "./src/generator/c_gen.am"
+    #line 7094 "./src/generator/c_gen.am"
     if (anyBinds && (subject->Kind != Amalgame_Compiler_NodeKind_IDENTIFIER)) {
-        #line 7081 "./src/generator/c_gen.am"
+        #line 7095 "./src/generator/c_gen.am"
         s = (code_string_concat((code_string_concat((code_string_concat(s, "__auto_type __ms = ")), subjectStr)), "; "));
-        #line 7082 "./src/generator/c_gen.am"
+        #line 7096 "./src/generator/c_gen.am"
         subjectStr = "__ms";
     }
-    #line 7084 "./src/generator/c_gen.am"
+    #line 7098 "./src/generator/c_gen.am"
     code_bool firstArmFlag = 1;
-    #line 7085 "./src/generator/c_gen.am"
+    #line 7099 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < armCount; i++) {
-        #line 7086 "./src/generator/c_gen.am"
+        #line 7100 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* arm = (Amalgame_Compiler_AstNode*)AmalgameList_get(n->Children, i);
-        #line 7087 "./src/generator/c_gen.am"
+        #line 7101 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* pat = arm->Left;
-        #line 7088 "./src/generator/c_gen.am"
+        #line 7102 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* body = arm->Right;
-        #line 7089 "./src/generator/c_gen.am"
+        #line 7103 "./src/generator/c_gen.am"
         if ((pat == NULL) || (body == NULL)) {
             continue;
         }
-        #line 7090 "./src/generator/c_gen.am"
+        #line 7104 "./src/generator/c_gen.am"
         Amalgame_Compiler_NodeKind pk = pat->Kind;
-        #line 7091 "./src/generator/c_gen.am"
+        #line 7105 "./src/generator/c_gen.am"
         if (Amalgame_Compiler_CGen_MatchArmBinds(self, arm, algType)) {
-            #line 7092 "./src/generator/c_gen.am"
+            #line 7106 "./src/generator/c_gen.am"
             code_string prefixB = (firstArmFlag ? "" : " else ");
-            #line 7093 "./src/generator/c_gen.am"
+            #line 7107 "./src/generator/c_gen.am"
             s = (code_string_concat((code_string_concat(s, prefixB)), Amalgame_Compiler_CGen_EmitMatchExprBindingArm(self, arm, subjectStr, subjType, algType)));
-            #line 7094 "./src/generator/c_gen.am"
-            firstArmFlag = 0;
-            #line 7095 "./src/generator/c_gen.am"
-            continue;
-        }
-        #line 7097 "./src/generator/c_gen.am"
-        code_string bodyStr = Amalgame_Compiler_CGen_EmitExprStr(self, body);
-        #line 7099 "./src/generator/c_gen.am"
-        if ((pk == Amalgame_Compiler_NodeKind_IDENTIFIER) && (code_string_equals(pat->Name, "_"))) {
-            #line 7100 "./src/generator/c_gen.am"
-            code_string prefix = (firstArmFlag ? "" : " else ");
-            #line 7101 "./src/generator/c_gen.am"
-            s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, prefix)), "{ __mr = (")), bodyStr)), "); }"));
-            #line 7102 "./src/generator/c_gen.am"
-            firstArmFlag = 0;
-            #line 7103 "./src/generator/c_gen.am"
-            continue;
-        }
-        #line 7106 "./src/generator/c_gen.am"
-        code_string cond = "";
-        #line 7107 "./src/generator/c_gen.am"
-        if ((pk == Amalgame_Compiler_NodeKind_BINARY) && (code_string_equals(pat->Str, ".."))) {
             #line 7108 "./src/generator/c_gen.am"
-            code_string lo = Amalgame_Compiler_CGen_EmitExprStr(self, pat->Left);
+            firstArmFlag = 0;
             #line 7109 "./src/generator/c_gen.am"
+            continue;
+        }
+        #line 7111 "./src/generator/c_gen.am"
+        code_string bodyStr = Amalgame_Compiler_CGen_EmitExprStr(self, body);
+        #line 7113 "./src/generator/c_gen.am"
+        if ((pk == Amalgame_Compiler_NodeKind_IDENTIFIER) && (code_string_equals(pat->Name, "_"))) {
+            #line 7114 "./src/generator/c_gen.am"
+            code_string prefix = (firstArmFlag ? "" : " else ");
+            #line 7115 "./src/generator/c_gen.am"
+            s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, prefix)), "{ __mr = (")), bodyStr)), "); }"));
+            #line 7116 "./src/generator/c_gen.am"
+            firstArmFlag = 0;
+            #line 7117 "./src/generator/c_gen.am"
+            continue;
+        }
+        #line 7120 "./src/generator/c_gen.am"
+        code_string cond = "";
+        #line 7121 "./src/generator/c_gen.am"
+        if ((pk == Amalgame_Compiler_NodeKind_BINARY) && (code_string_equals(pat->Str, ".."))) {
+            #line 7122 "./src/generator/c_gen.am"
+            code_string lo = Amalgame_Compiler_CGen_EmitExprStr(self, pat->Left);
+            #line 7123 "./src/generator/c_gen.am"
             code_string hi = Amalgame_Compiler_CGen_EmitExprStr(self, pat->Right);
-            #line 7110 "./src/generator/c_gen.am"
+            #line 7124 "./src/generator/c_gen.am"
             cond = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(subjectStr, " >= ")), lo)), " && ")), subjectStr)), " <= ")), hi));
         } else if (pk == Amalgame_Compiler_NodeKind_LITERAL_STRING) {
-            #line 7112 "./src/generator/c_gen.am"
+            #line 7126 "./src/generator/c_gen.am"
             code_string patStr = Amalgame_Compiler_CGen_EmitExprStr(self, pat);
-            #line 7113 "./src/generator/c_gen.am"
+            #line 7127 "./src/generator/c_gen.am"
             cond = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("strcmp(", subjectStr)), ", ")), patStr)), ") == 0"));
         } else {
-            #line 7115 "./src/generator/c_gen.am"
+            #line 7129 "./src/generator/c_gen.am"
             code_string patStr = Amalgame_Compiler_CGen_EmitExprStr(self, pat);
-            #line 7116 "./src/generator/c_gen.am"
+            #line 7130 "./src/generator/c_gen.am"
             cond = (code_string_concat((code_string_concat(subjectStr, " == ")), patStr));
         }
-        #line 7118 "./src/generator/c_gen.am"
+        #line 7132 "./src/generator/c_gen.am"
         code_string prefix = (firstArmFlag ? "" : " else ");
-        #line 7119 "./src/generator/c_gen.am"
+        #line 7133 "./src/generator/c_gen.am"
         s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, prefix)), "if (")), cond)), ") { __mr = (")), bodyStr)), "); }"));
-        #line 7120 "./src/generator/c_gen.am"
+        #line 7134 "./src/generator/c_gen.am"
         firstArmFlag = 0;
     }
-    #line 7122 "./src/generator/c_gen.am"
+    #line 7136 "./src/generator/c_gen.am"
     s = (code_string_concat(s, " __mr; })"));
-    #line 7123 "./src/generator/c_gen.am"
+    #line 7137 "./src/generator/c_gen.am"
     return s;
 }
 
 static code_string Amalgame_Compiler_CGen_MatchExprAlgType(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* subject) {
-    #line 7128 "./src/generator/c_gen.am"
+    #line 7142 "./src/generator/c_gen.am"
     code_string t = "";
-    #line 7129 "./src/generator/c_gen.am"
+    #line 7143 "./src/generator/c_gen.am"
     if (subject->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
         t = Amalgame_Compiler_CGen_LocalTypeGet(self, subject->Name);
     }
-    #line 7130 "./src/generator/c_gen.am"
+    #line 7144 "./src/generator/c_gen.am"
     if (String_Length(t) == 0LL) {
         t = Amalgame_Compiler_CGen_InferTypeFromExpr(self, subject);
     }
-    #line 7131 "./src/generator/c_gen.am"
+    #line 7145 "./src/generator/c_gen.am"
     if (String_Length(t) == 0LL) {
         return "";
     }
-    #line 7132 "./src/generator/c_gen.am"
+    #line 7146 "./src/generator/c_gen.am"
     code_string algKey = code_string_concat("__alg__", t);
-    #line 7133 "./src/generator/c_gen.am"
+    #line 7147 "./src/generator/c_gen.am"
     i64 enCount = AmalgameList_count(self->EnumNames);
-    #line 7134 "./src/generator/c_gen.am"
+    #line 7148 "./src/generator/c_gen.am"
     for (i64 ei = 0LL; ei < enCount; ei++) {
-        #line 7135 "./src/generator/c_gen.am"
+        #line 7149 "./src/generator/c_gen.am"
         if (code_string_equals((code_string)AmalgameList_get(self->EnumNames, ei), algKey)) {
             return t;
         }
     }
-    #line 7137 "./src/generator/c_gen.am"
+    #line 7151 "./src/generator/c_gen.am"
     return "";
 }
 
 static code_bool Amalgame_Compiler_CGen_IsUnitAlgVariant(Amalgame_Compiler_CGen* self, code_string algC, code_string variant) {
-    #line 7143 "./src/generator/c_gen.am"
+    #line 7157 "./src/generator/c_gen.am"
     code_string key = code_string_concat((code_string_concat(algC, ".")), variant);
-    #line 7144 "./src/generator/c_gen.am"
+    #line 7158 "./src/generator/c_gen.am"
     return AmalgameMap_has(self->AlgVariants, key) && (code_string_equals((code_string)AmalgameMap_get(self->AlgVariants, key), "0"));
 }
 
 static code_string Amalgame_Compiler_CGen_MatchPatVariant(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* pat, code_string algType) {
-    #line 7151 "./src/generator/c_gen.am"
+    #line 7165 "./src/generator/c_gen.am"
     if ((pat == NULL) || (String_Length(algType) == 0LL)) {
         return "";
     }
-    #line 7152 "./src/generator/c_gen.am"
+    #line 7166 "./src/generator/c_gen.am"
     if ((pat->Kind != Amalgame_Compiler_NodeKind_IDENTIFIER) && (pat->Kind != Amalgame_Compiler_NodeKind_MEMBER)) {
         return "";
     }
-    #line 7153 "./src/generator/c_gen.am"
+    #line 7167 "./src/generator/c_gen.am"
     if ((pat->Kind == Amalgame_Compiler_NodeKind_MEMBER) && ((pat->Left == NULL) || (pat->Left->Kind != Amalgame_Compiler_NodeKind_IDENTIFIER))) {
         return "";
     }
-    #line 7154 "./src/generator/c_gen.am"
+    #line 7168 "./src/generator/c_gen.am"
     if (AmalgameMap_has(self->AlgVariants, code_string_concat((code_string_concat(algType, ".")), pat->Name))) {
         return pat->Name;
     }
-    #line 7155 "./src/generator/c_gen.am"
+    #line 7169 "./src/generator/c_gen.am"
     return "";
 }
 
 static code_string Amalgame_Compiler_CGen_MatchExprSubjectCType(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* subject) {
-    #line 7160 "./src/generator/c_gen.am"
+    #line 7174 "./src/generator/c_gen.am"
     code_string t = "";
-    #line 7161 "./src/generator/c_gen.am"
+    #line 7175 "./src/generator/c_gen.am"
     if (subject->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
         t = Amalgame_Compiler_CGen_LocalTypeGet(self, subject->Name);
     }
-    #line 7162 "./src/generator/c_gen.am"
+    #line 7176 "./src/generator/c_gen.am"
     if (String_Length(t) == 0LL) {
         t = Amalgame_Compiler_CGen_InferTypeFromExpr(self, subject);
     }
-    #line 7163 "./src/generator/c_gen.am"
+    #line 7177 "./src/generator/c_gen.am"
     if (String_Length(t) == 0LL) {
         t = "i64";
     }
-    #line 7164 "./src/generator/c_gen.am"
+    #line 7178 "./src/generator/c_gen.am"
     return t;
 }
 
 static code_bool Amalgame_Compiler_CGen_MatchArmBinds(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* arm, code_string algType) {
-    #line 7171 "./src/generator/c_gen.am"
+    #line 7185 "./src/generator/c_gen.am"
     if (((arm == NULL) || (arm->Left == NULL)) || (arm->Right == NULL)) {
         return 0;
     }
-    #line 7172 "./src/generator/c_gen.am"
+    #line 7186 "./src/generator/c_gen.am"
     if (arm->Cond != NULL) {
         return 1;
     }
-    #line 7173 "./src/generator/c_gen.am"
+    #line 7187 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* pat = arm->Left;
-    #line 7174 "./src/generator/c_gen.am"
+    #line 7188 "./src/generator/c_gen.am"
     if (String_Length(Amalgame_Compiler_CGen_MatchPatVariant(self, pat, algType)) > 0LL) {
         return 1;
     }
-    #line 7175 "./src/generator/c_gen.am"
+    #line 7189 "./src/generator/c_gen.am"
     if ((pat->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) && (!code_string_equals(pat->Name, "_"))) {
         return 1;
     }
-    #line 7176 "./src/generator/c_gen.am"
+    #line 7190 "./src/generator/c_gen.am"
     if ((pat->Kind == Amalgame_Compiler_NodeKind_CALL) && (String_Length(algType) > 0LL)) {
         return 1;
     }
-    #line 7177 "./src/generator/c_gen.am"
+    #line 7191 "./src/generator/c_gen.am"
     return 0;
 }
 
 static AmalgameList* Amalgame_Compiler_CGen_MatchArmBinderNames(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* arm) {
-    #line 7182 "./src/generator/c_gen.am"
+    #line 7196 "./src/generator/c_gen.am"
     AmalgameList* names = AmalgameList_new();
-    #line 7183 "./src/generator/c_gen.am"
+    #line 7197 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* pat = arm->Left;
-    #line 7184 "./src/generator/c_gen.am"
+    #line 7198 "./src/generator/c_gen.am"
     if (pat == NULL) {
         return names;
     }
-    #line 7185 "./src/generator/c_gen.am"
+    #line 7199 "./src/generator/c_gen.am"
     if ((pat->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) && (!code_string_equals(pat->Name, "_"))) {
         AmalgameList_add(names, AMALGAME_BOX(pat->Name));
     }
-    #line 7186 "./src/generator/c_gen.am"
+    #line 7200 "./src/generator/c_gen.am"
     if (pat->Kind == Amalgame_Compiler_NodeKind_CALL) {
-        #line 7187 "./src/generator/c_gen.am"
+        #line 7201 "./src/generator/c_gen.am"
         i64 capCount = AmalgameList_count(pat->Args);
-        #line 7188 "./src/generator/c_gen.am"
+        #line 7202 "./src/generator/c_gen.am"
         for (i64 ci = 0LL; ci < capCount; ci++) {
-            #line 7189 "./src/generator/c_gen.am"
+            #line 7203 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* cap = (Amalgame_Compiler_AstNode*)AmalgameList_get(pat->Args, ci);
-            #line 7190 "./src/generator/c_gen.am"
+            #line 7204 "./src/generator/c_gen.am"
             if (cap->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
                 AmalgameList_add(names, AMALGAME_BOX(cap->Name));
             }
         }
     }
-    #line 7193 "./src/generator/c_gen.am"
+    #line 7207 "./src/generator/c_gen.am"
     return names;
 }
 
 static AmalgameList* Amalgame_Compiler_CGen_MatchArmTypeBinders(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* arm, code_string subjType, code_string algType) {
-    #line 7199 "./src/generator/c_gen.am"
+    #line 7213 "./src/generator/c_gen.am"
     AmalgameList* saved = AmalgameList_new();
-    #line 7200 "./src/generator/c_gen.am"
+    #line 7214 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* pat = arm->Left;
-    #line 7201 "./src/generator/c_gen.am"
+    #line 7215 "./src/generator/c_gen.am"
     if (String_Length(Amalgame_Compiler_CGen_MatchPatVariant(self, pat, algType)) > 0LL) {
         return saved;
     }
-    #line 7202 "./src/generator/c_gen.am"
+    #line 7216 "./src/generator/c_gen.am"
     if ((pat->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) && (!code_string_equals(pat->Name, "_"))) {
-        #line 7203 "./src/generator/c_gen.am"
+        #line 7217 "./src/generator/c_gen.am"
         AmalgameList_add(saved, AMALGAME_BOX(Amalgame_Compiler_CGen_LocalTypeGet(self, pat->Name)));
-        #line 7204 "./src/generator/c_gen.am"
+        #line 7218 "./src/generator/c_gen.am"
         Amalgame_Compiler_CGen_LocalTypeSet(self, pat->Name, subjType);
-        #line 7205 "./src/generator/c_gen.am"
+        #line 7219 "./src/generator/c_gen.am"
         return saved;
     }
-    #line 7207 "./src/generator/c_gen.am"
+    #line 7221 "./src/generator/c_gen.am"
     if (pat->Kind == Amalgame_Compiler_NodeKind_CALL) {
-        #line 7208 "./src/generator/c_gen.am"
+        #line 7222 "./src/generator/c_gen.am"
         i64 capCount = AmalgameList_count(pat->Args);
-        #line 7209 "./src/generator/c_gen.am"
+        #line 7223 "./src/generator/c_gen.am"
         for (i64 ci = 0LL; ci < capCount; ci++) {
-            #line 7210 "./src/generator/c_gen.am"
+            #line 7224 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* cap = (Amalgame_Compiler_AstNode*)AmalgameList_get(pat->Args, ci);
-            #line 7211 "./src/generator/c_gen.am"
+            #line 7225 "./src/generator/c_gen.am"
             if (cap->Kind != Amalgame_Compiler_NodeKind_IDENTIFIER) {
                 continue;
             }
-            #line 7212 "./src/generator/c_gen.am"
+            #line 7226 "./src/generator/c_gen.am"
             AmalgameList_add(saved, AMALGAME_BOX(Amalgame_Compiler_CGen_LocalTypeGet(self, cap->Name)));
-            #line 7213 "./src/generator/c_gen.am"
+            #line 7227 "./src/generator/c_gen.am"
             code_string key = ({ code_string __cat_46 = (code_string_concat((code_string_concat((code_string_concat(algType, ".")), pat->Name)), ".")); code_string_concat(__cat_46, String_FromInt(ci)); });
-            #line 7214 "./src/generator/c_gen.am"
+            #line 7228 "./src/generator/c_gen.am"
             code_string ct = "i64";
-            #line 7215 "./src/generator/c_gen.am"
+            #line 7229 "./src/generator/c_gen.am"
             if (AmalgameMap_has(self->AlgPayloadCType, key)) {
                 ct = (code_string)AmalgameMap_get(self->AlgPayloadCType, key);
             }
-            #line 7216 "./src/generator/c_gen.am"
+            #line 7230 "./src/generator/c_gen.am"
             Amalgame_Compiler_CGen_LocalTypeSet(self, cap->Name, ct);
         }
     }
-    #line 7219 "./src/generator/c_gen.am"
+    #line 7233 "./src/generator/c_gen.am"
     return saved;
 }
 
 static void Amalgame_Compiler_CGen_MatchArmRestoreBinders(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* arm, AmalgameList* saved) {
-    #line 7223 "./src/generator/c_gen.am"
+    #line 7237 "./src/generator/c_gen.am"
     AmalgameList* names = Amalgame_Compiler_CGen_MatchArmBinderNames(self, arm);
-    #line 7224 "./src/generator/c_gen.am"
+    #line 7238 "./src/generator/c_gen.am"
     i64 nc = AmalgameList_count(names);
-    #line 7225 "./src/generator/c_gen.am"
+    #line 7239 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < nc; i++) {
-        #line 7226 "./src/generator/c_gen.am"
+        #line 7240 "./src/generator/c_gen.am"
         if (i < AmalgameList_count(saved)) {
             Amalgame_Compiler_CGen_LocalTypeSet(self, (void*)AmalgameList_get(names, i), (code_string)AmalgameList_get(saved, i));
         }
@@ -19464,700 +19486,666 @@ static void Amalgame_Compiler_CGen_MatchArmRestoreBinders(Amalgame_Compiler_CGen
 }
 
 static code_string Amalgame_Compiler_CGen_EmitMatchExprBindingArm(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* arm, code_string subjectStr, code_string subjType, code_string algType) {
-    #line 7233 "./src/generator/c_gen.am"
+    #line 7247 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* pat = arm->Left;
-    #line 7234 "./src/generator/c_gen.am"
+    #line 7248 "./src/generator/c_gen.am"
     Amalgame_Compiler_NodeKind pk = pat->Kind;
-    #line 7235 "./src/generator/c_gen.am"
+    #line 7249 "./src/generator/c_gen.am"
     code_string cond = "1";
-    #line 7236 "./src/generator/c_gen.am"
+    #line 7250 "./src/generator/c_gen.am"
     code_string binds = "";
-    #line 7237 "./src/generator/c_gen.am"
+    #line 7251 "./src/generator/c_gen.am"
     code_string unitVariant = Amalgame_Compiler_CGen_MatchPatVariant(self, pat, algType);
-    #line 7238 "./src/generator/c_gen.am"
+    #line 7252 "./src/generator/c_gen.am"
     if (String_Length(unitVariant) > 0LL) {
-        #line 7240 "./src/generator/c_gen.am"
+        #line 7254 "./src/generator/c_gen.am"
         cond = (code_string_concat((code_string_concat((code_string_concat((code_string_concat(subjectStr, ".tag == ")), algType)), "_TAG_")), unitVariant));
     } else if ((pk == Amalgame_Compiler_NodeKind_IDENTIFIER) && (!code_string_equals(pat->Name, "_"))) {
-        #line 7242 "./src/generator/c_gen.am"
+        #line 7256 "./src/generator/c_gen.am"
         binds = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("__auto_type ", pat->Name)), " = ")), subjectStr)), "; "));
     } else if ((pk == Amalgame_Compiler_NodeKind_CALL) && (String_Length(algType) > 0LL)) {
-        #line 7244 "./src/generator/c_gen.am"
+        #line 7258 "./src/generator/c_gen.am"
         cond = (code_string_concat((code_string_concat((code_string_concat((code_string_concat(subjectStr, ".tag == ")), algType)), "_TAG_")), pat->Name));
-        #line 7245 "./src/generator/c_gen.am"
+        #line 7259 "./src/generator/c_gen.am"
         i64 capCount = AmalgameList_count(pat->Args);
-        #line 7246 "./src/generator/c_gen.am"
+        #line 7260 "./src/generator/c_gen.am"
         for (i64 ci = 0LL; ci < capCount; ci++) {
-            #line 7247 "./src/generator/c_gen.am"
+            #line 7261 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* cap = (Amalgame_Compiler_AstNode*)AmalgameList_get(pat->Args, ci);
-            #line 7248 "./src/generator/c_gen.am"
+            #line 7262 "./src/generator/c_gen.am"
             if ((cap->Kind != Amalgame_Compiler_NodeKind_IDENTIFIER) || (code_string_equals(cap->Name, "_"))) {
                 continue;
             }
-            #line 7249 "./src/generator/c_gen.am"
+            #line 7263 "./src/generator/c_gen.am"
             binds = (code_string_concat((({ code_string __cat_47 = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(binds, "__auto_type ")), cap->Name)), " = ")), subjectStr)), ".")), pat->Name)), "._")); code_string_concat(__cat_47, String_FromInt(ci)); })), "; "));
         }
     } else if ((pk == Amalgame_Compiler_NodeKind_BINARY) && (code_string_equals(pat->Str, ".."))) {
-        #line 7252 "./src/generator/c_gen.am"
+        #line 7266 "./src/generator/c_gen.am"
         code_string lo = Amalgame_Compiler_CGen_EmitExprStr(self, pat->Left);
-        #line 7253 "./src/generator/c_gen.am"
+        #line 7267 "./src/generator/c_gen.am"
         code_string hi = Amalgame_Compiler_CGen_EmitExprStr(self, pat->Right);
-        #line 7254 "./src/generator/c_gen.am"
+        #line 7268 "./src/generator/c_gen.am"
         cond = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(subjectStr, " >= ")), lo)), " && ")), subjectStr)), " <= ")), hi));
     } else if (pk == Amalgame_Compiler_NodeKind_LITERAL_STRING) {
-        #line 7256 "./src/generator/c_gen.am"
+        #line 7270 "./src/generator/c_gen.am"
         cond = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("strcmp(", subjectStr)), ", ")), Amalgame_Compiler_CGen_EmitExprStr(self, pat))), ") == 0"));
     } else if (!((pk == Amalgame_Compiler_NodeKind_IDENTIFIER) && (code_string_equals(pat->Name, "_")))) {
-        #line 7258 "./src/generator/c_gen.am"
+        #line 7272 "./src/generator/c_gen.am"
         cond = (code_string_concat((code_string_concat(subjectStr, " == ")), Amalgame_Compiler_CGen_EmitExprStr(self, pat)));
     }
-    #line 7260 "./src/generator/c_gen.am"
+    #line 7274 "./src/generator/c_gen.am"
     AmalgameList* saved = Amalgame_Compiler_CGen_MatchArmTypeBinders(self, arm, subjType, algType);
-    #line 7261 "./src/generator/c_gen.am"
+    #line 7275 "./src/generator/c_gen.am"
     if (arm->Cond != NULL) {
-        #line 7262 "./src/generator/c_gen.am"
+        #line 7276 "./src/generator/c_gen.am"
         code_string guardStr = Amalgame_Compiler_CGen_EmitExprStr(self, arm->Cond);
-        #line 7263 "./src/generator/c_gen.am"
+        #line 7277 "./src/generator/c_gen.am"
         if (String_Length(binds) > 0LL) {
-            #line 7264 "./src/generator/c_gen.am"
+            #line 7278 "./src/generator/c_gen.am"
             cond = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("(", cond)), ") && (({ ")), binds)), guardStr)), "; }))"));
         } else {
-            #line 7266 "./src/generator/c_gen.am"
+            #line 7280 "./src/generator/c_gen.am"
             cond = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("(", cond)), ") && (")), guardStr)), ")"));
         }
     }
-    #line 7269 "./src/generator/c_gen.am"
+    #line 7283 "./src/generator/c_gen.am"
     code_string bodyStr = Amalgame_Compiler_CGen_EmitExprStr(self, arm->Right);
-    #line 7270 "./src/generator/c_gen.am"
+    #line 7284 "./src/generator/c_gen.am"
     Amalgame_Compiler_CGen_MatchArmRestoreBinders(self, arm, saved);
-    #line 7271 "./src/generator/c_gen.am"
+    #line 7285 "./src/generator/c_gen.am"
     return code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("if (", cond)), ") { ")), binds)), "__mr = (")), bodyStr)), "); }");
 }
 
 static code_string Amalgame_Compiler_CGen_EmitListComp(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* n) {
-    #line 7284 "./src/generator/c_gen.am"
+    #line 7298 "./src/generator/c_gen.am"
     code_string vn = n->Str;
-    #line 7285 "./src/generator/c_gen.am"
+    #line 7299 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* iter = n->Right;
-    #line 7286 "./src/generator/c_gen.am"
+    #line 7300 "./src/generator/c_gen.am"
     code_bool isRange = 0;
-    #line 7287 "./src/generator/c_gen.am"
+    #line 7301 "./src/generator/c_gen.am"
     if (((iter != NULL) && (iter->Kind == Amalgame_Compiler_NodeKind_BINARY)) && (code_string_equals(iter->Str, ".."))) {
-        #line 7288 "./src/generator/c_gen.am"
+        #line 7302 "./src/generator/c_gen.am"
         isRange = 1;
     }
-    #line 7292 "./src/generator/c_gen.am"
+    #line 7306 "./src/generator/c_gen.am"
     code_string loopHeader = "";
-    #line 7293 "./src/generator/c_gen.am"
+    #line 7307 "./src/generator/c_gen.am"
     if (isRange) {
-        #line 7294 "./src/generator/c_gen.am"
+        #line 7308 "./src/generator/c_gen.am"
         code_string startStr = Amalgame_Compiler_CGen_EmitExprStr(self, iter->Left);
-        #line 7295 "./src/generator/c_gen.am"
+        #line 7309 "./src/generator/c_gen.am"
         code_string endStr = Amalgame_Compiler_CGen_EmitExprStr(self, iter->Right);
-        #line 7296 "./src/generator/c_gen.am"
+        #line 7310 "./src/generator/c_gen.am"
         loopHeader = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("for (i64 ", vn)), " = ")), startStr)), "; ")), vn)), " < ")), endStr)), "; ")), vn)), "++) { "));
-        #line 7297 "./src/generator/c_gen.am"
+        #line 7311 "./src/generator/c_gen.am"
         Amalgame_Compiler_CGen_LocalTypeSet(self, vn, "i64");
     } else {
-        #line 7299 "./src/generator/c_gen.am"
+        #line 7313 "./src/generator/c_gen.am"
         code_string iterStr = Amalgame_Compiler_CGen_EmitExprStr(self, iter);
-        #line 7300 "./src/generator/c_gen.am"
+        #line 7314 "./src/generator/c_gen.am"
         loopHeader = (code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList* __it_", vn)), " = ")), iterStr)), "; "));
-        #line 7301 "./src/generator/c_gen.am"
+        #line 7315 "./src/generator/c_gen.am"
         loopHeader = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(loopHeader, "i64 __n_")), vn)), " = AmalgameList_size(__it_")), vn)), "); "));
-        #line 7302 "./src/generator/c_gen.am"
+        #line 7316 "./src/generator/c_gen.am"
         loopHeader = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(loopHeader, "for (i64 __i_")), vn)), " = 0; __i_")), vn)), " < __n_")), vn)), "; __i_")), vn)), "++) { "));
-        #line 7303 "./src/generator/c_gen.am"
+        #line 7317 "./src/generator/c_gen.am"
         loopHeader = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(loopHeader, "void* ")), vn)), " = __it_")), vn)), "->data[__i_")), vn)), "]; "));
-        #line 7304 "./src/generator/c_gen.am"
+        #line 7318 "./src/generator/c_gen.am"
         Amalgame_Compiler_CGen_LocalTypeSet(self, vn, "void*");
     }
-    #line 7307 "./src/generator/c_gen.am"
+    #line 7321 "./src/generator/c_gen.am"
     code_string projStr = Amalgame_Compiler_CGen_EmitExprStr(self, n->Left);
-    #line 7308 "./src/generator/c_gen.am"
+    #line 7322 "./src/generator/c_gen.am"
     code_string guardStr = "";
-    #line 7309 "./src/generator/c_gen.am"
+    #line 7323 "./src/generator/c_gen.am"
     if (n->Cond != NULL) {
-        #line 7310 "./src/generator/c_gen.am"
+        #line 7324 "./src/generator/c_gen.am"
         guardStr = (code_string_concat((code_string_concat("if (", Amalgame_Compiler_CGen_EmitExprStr(self, n->Cond))), ") "));
     }
-    #line 7312 "./src/generator/c_gen.am"
+    #line 7326 "./src/generator/c_gen.am"
     Amalgame_Compiler_CGen_LocalTypeSet(self, vn, "");
-    #line 7313 "./src/generator/c_gen.am"
+    #line 7327 "./src/generator/c_gen.am"
     code_string s = code_string_concat((code_string_concat("({ AmalgameList* __lc_", vn)), " = AmalgameList_new(); ");
-    #line 7314 "./src/generator/c_gen.am"
+    #line 7328 "./src/generator/c_gen.am"
     s = (code_string_concat(s, loopHeader));
-    #line 7315 "./src/generator/c_gen.am"
+    #line 7329 "./src/generator/c_gen.am"
     s = (code_string_concat(s, guardStr));
-    #line 7316 "./src/generator/c_gen.am"
+    #line 7330 "./src/generator/c_gen.am"
     s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "AmalgameList_add(__lc_")), vn)), ", ")), Amalgame_Compiler_CGen_BoxAsVoid(self, projStr))), "); "));
-    #line 7317 "./src/generator/c_gen.am"
+    #line 7331 "./src/generator/c_gen.am"
     s = (code_string_concat((code_string_concat((code_string_concat(s, "} __lc_")), vn)), "; })"));
-    #line 7318 "./src/generator/c_gen.am"
+    #line 7332 "./src/generator/c_gen.am"
     return s;
 }
 
 static code_string Amalgame_Compiler_CGen_TryEmitListCall(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* callExpr) {
-    #line 7331 "./src/generator/c_gen.am"
+    #line 7345 "./src/generator/c_gen.am"
     if (callExpr->Left == NULL) {
         return "";
     }
-    #line 7332 "./src/generator/c_gen.am"
+    #line 7346 "./src/generator/c_gen.am"
     if (callExpr->Left->Kind != Amalgame_Compiler_NodeKind_MEMBER) {
         return "";
     }
-    #line 7333 "./src/generator/c_gen.am"
-    Amalgame_Compiler_AstNode* callee = callExpr->Left;
-    #line 7334 "./src/generator/c_gen.am"
-    code_string mname = callee->Name;
-    #line 7343 "./src/generator/c_gen.am"
-    code_string rxExpr = "";
-    #line 7344 "./src/generator/c_gen.am"
-    code_string rxType = "";
-    #line 7345 "./src/generator/c_gen.am"
-    code_string rxElem = "";
-    #line 7346 "./src/generator/c_gen.am"
-    code_string rxKey = "";
     #line 7347 "./src/generator/c_gen.am"
+    Amalgame_Compiler_AstNode* callee = callExpr->Left;
+    #line 7348 "./src/generator/c_gen.am"
+    code_string mname = callee->Name;
+    #line 7357 "./src/generator/c_gen.am"
+    code_string rxExpr = "";
+    #line 7358 "./src/generator/c_gen.am"
+    code_string rxType = "";
+    #line 7359 "./src/generator/c_gen.am"
+    code_string rxElem = "";
+    #line 7360 "./src/generator/c_gen.am"
+    code_string rxKey = "";
+    #line 7361 "./src/generator/c_gen.am"
     if (callee->Left != NULL) {
-        #line 7348 "./src/generator/c_gen.am"
+        #line 7362 "./src/generator/c_gen.am"
         Amalgame_Compiler_NodeKind rk = callee->Left->Kind;
-        #line 7349 "./src/generator/c_gen.am"
+        #line 7363 "./src/generator/c_gen.am"
         if (rk == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-            #line 7350 "./src/generator/c_gen.am"
+            #line 7364 "./src/generator/c_gen.am"
             rxExpr = callee->Left->Name;
-            #line 7351 "./src/generator/c_gen.am"
+            #line 7365 "./src/generator/c_gen.am"
             rxType = Amalgame_Compiler_CGen_LocalTypeGet(self, rxExpr);
-            #line 7352 "./src/generator/c_gen.am"
+            #line 7366 "./src/generator/c_gen.am"
             rxElem = (code_string_concat("__local_map__.", rxExpr));
-            #line 7353 "./src/generator/c_gen.am"
+            #line 7367 "./src/generator/c_gen.am"
             rxKey = Amalgame_Compiler_CGen_ListElemGet(self, "__local_map_key__", rxExpr);
         }
-        #line 7355 "./src/generator/c_gen.am"
+        #line 7369 "./src/generator/c_gen.am"
         if ((rk == Amalgame_Compiler_NodeKind_MEMBER) && (callee->Left->Left != NULL)) {
-            #line 7356 "./src/generator/c_gen.am"
+            #line 7370 "./src/generator/c_gen.am"
             Amalgame_Compiler_NodeKind pk = callee->Left->Left->Kind;
-            #line 7357 "./src/generator/c_gen.am"
+            #line 7371 "./src/generator/c_gen.am"
             if (pk == Amalgame_Compiler_NodeKind_THIS_EXPR) {
-                #line 7358 "./src/generator/c_gen.am"
+                #line 7372 "./src/generator/c_gen.am"
                 code_string fn = callee->Left->Name;
-                #line 7359 "./src/generator/c_gen.am"
+                #line 7373 "./src/generator/c_gen.am"
                 rxExpr = (code_string_concat("self->", fn));
-                #line 7360 "./src/generator/c_gen.am"
+                #line 7374 "./src/generator/c_gen.am"
                 rxType = Amalgame_Compiler_CGen_FieldTypeGet(self, self->CurrentClass, fn);
-                #line 7361 "./src/generator/c_gen.am"
+                #line 7375 "./src/generator/c_gen.am"
                 rxElem = (code_string_concat((code_string_concat(self->CurrentClass, ".")), fn));
-                #line 7362 "./src/generator/c_gen.am"
+                #line 7376 "./src/generator/c_gen.am"
                 rxKey = Amalgame_Compiler_CGen_MapKeyOfRaw(self, Amalgame_Compiler_CGen_FieldRawGet(self, self->CurrentClass, fn));
             }
-            #line 7364 "./src/generator/c_gen.am"
+            #line 7378 "./src/generator/c_gen.am"
             if (pk == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-                #line 7365 "./src/generator/c_gen.am"
+                #line 7379 "./src/generator/c_gen.am"
                 code_string vn = callee->Left->Left->Name;
-                #line 7366 "./src/generator/c_gen.am"
+                #line 7380 "./src/generator/c_gen.am"
                 code_string vt = Amalgame_Compiler_CGen_LocalTypeGet(self, vn);
-                #line 7367 "./src/generator/c_gen.am"
+                #line 7381 "./src/generator/c_gen.am"
                 code_string bn = String_Replace(vt, "*", "");
-                #line 7368 "./src/generator/c_gen.am"
+                #line 7382 "./src/generator/c_gen.am"
                 code_string fn = callee->Left->Name;
-                #line 7369 "./src/generator/c_gen.am"
+                #line 7383 "./src/generator/c_gen.am"
                 if (String_Length(bn) > 0LL) {
-                    #line 7370 "./src/generator/c_gen.am"
+                    #line 7384 "./src/generator/c_gen.am"
                     rxExpr = (code_string_concat((code_string_concat(vn, "->")), fn));
-                    #line 7371 "./src/generator/c_gen.am"
+                    #line 7385 "./src/generator/c_gen.am"
                     rxType = Amalgame_Compiler_CGen_FieldTypeGet(self, bn, fn);
-                    #line 7372 "./src/generator/c_gen.am"
+                    #line 7386 "./src/generator/c_gen.am"
                     rxElem = (code_string_concat((code_string_concat(bn, ".")), fn));
-                    #line 7373 "./src/generator/c_gen.am"
+                    #line 7387 "./src/generator/c_gen.am"
                     rxKey = Amalgame_Compiler_CGen_MapKeyOfRaw(self, Amalgame_Compiler_CGen_FieldRawGet(self, bn, fn));
                 } else {
-                    #line 7376 "./src/generator/c_gen.am"
+                    #line 7390 "./src/generator/c_gen.am"
                     code_string sfKeyR = Amalgame_Compiler_CGen_StaticFieldKeyFor(self, vn, fn);
-                    #line 7377 "./src/generator/c_gen.am"
+                    #line 7391 "./src/generator/c_gen.am"
                     if (String_Length(sfKeyR) > 0LL) {
-                        #line 7378 "./src/generator/c_gen.am"
+                        #line 7392 "./src/generator/c_gen.am"
                         code_string sfOwner = String_Substring(sfKeyR, 0LL, String_IndexOf(sfKeyR, "."));
-                        #line 7379 "./src/generator/c_gen.am"
+                        #line 7393 "./src/generator/c_gen.am"
                         rxExpr = (code_string_concat((code_string_concat(sfOwner, "_")), fn));
-                        #line 7380 "./src/generator/c_gen.am"
+                        #line 7394 "./src/generator/c_gen.am"
                         rxType = (code_string)AmalgameMap_get(self->StaticFieldC, sfKeyR);
-                        #line 7381 "./src/generator/c_gen.am"
+                        #line 7395 "./src/generator/c_gen.am"
                         rxElem = (code_string_concat((code_string_concat(sfOwner, "__static__.")), fn));
-                        #line 7382 "./src/generator/c_gen.am"
+                        #line 7396 "./src/generator/c_gen.am"
                         rxKey = Amalgame_Compiler_CGen_MapKeyOfRaw(self, (code_string)AmalgameMap_get(self->StaticFieldRaw, sfKeyR));
                     }
                 }
             }
         }
     }
-    #line 7399 "./src/generator/c_gen.am"
+    #line 7413 "./src/generator/c_gen.am"
     if (((String_Length(rxExpr) == 0LL) && (callee->Left != NULL)) && (callee->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER)) {
-        #line 7400 "./src/generator/c_gen.am"
+        #line 7414 "./src/generator/c_gen.am"
         code_string deepT = Amalgame_Compiler_CGen_InferTypeFromExpr(self, callee->Left);
-        #line 7401 "./src/generator/c_gen.am"
+        #line 7415 "./src/generator/c_gen.am"
         if (((code_string_equals(deepT, "AmalgameMap*")) || (code_string_equals(deepT, "AmalgameSet*"))) || (code_string_equals(deepT, "AmalgameList*"))) {
-            #line 7402 "./src/generator/c_gen.am"
+            #line 7416 "./src/generator/c_gen.am"
             rxExpr = Amalgame_Compiler_CGen_EmitExprStr(self, callee->Left);
-            #line 7403 "./src/generator/c_gen.am"
+            #line 7417 "./src/generator/c_gen.am"
             rxType = deepT;
-            #line 7404 "./src/generator/c_gen.am"
+            #line 7418 "./src/generator/c_gen.am"
             code_string deepCls = Amalgame_Compiler_CGen_ResolveReceiverClass(self, callee->Left->Left);
-            #line 7405 "./src/generator/c_gen.am"
+            #line 7419 "./src/generator/c_gen.am"
             if (String_Length(deepCls) > 0LL) {
-                #line 7406 "./src/generator/c_gen.am"
+                #line 7420 "./src/generator/c_gen.am"
                 rxKey = Amalgame_Compiler_CGen_MapKeyOfRaw(self, Amalgame_Compiler_CGen_FieldRawGet(self, deepCls, callee->Left->Name));
             }
         }
     }
-    #line 7413 "./src/generator/c_gen.am"
+    #line 7427 "./src/generator/c_gen.am"
     if ((code_string_equals(mname, "Keys")) || (code_string_equals(mname, "Values"))) {
-        #line 7414 "./src/generator/c_gen.am"
+        #line 7428 "./src/generator/c_gen.am"
         if (code_string_equals(rxType, "AmalgameMap*")) {
-            #line 7415 "./src/generator/c_gen.am"
+            #line 7429 "./src/generator/c_gen.am"
             if (code_string_equals(mname, "Keys")) {
-                #line 7418 "./src/generator/c_gen.am"
+                #line 7432 "./src/generator/c_gen.am"
                 if (Amalgame_Compiler_CGen_IsScalarMapKey(self, rxKey)) {
                     return code_string_concat((code_string_concat("AmalgameMap_keys_int(", rxExpr)), ")");
                 }
-                #line 7419 "./src/generator/c_gen.am"
+                #line 7433 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat("AmalgameMap_keys(", rxExpr)), ")");
             }
-            #line 7421 "./src/generator/c_gen.am"
+            #line 7435 "./src/generator/c_gen.am"
             if (code_string_equals(mname, "Values")) {
                 return code_string_concat((code_string_concat("AmalgameMap_values(", rxExpr)), ")");
             }
         }
     }
-    #line 7424 "./src/generator/c_gen.am"
+    #line 7438 "./src/generator/c_gen.am"
     if (((((code_string_equals(mname, "Set")) || (code_string_equals(mname, "Has"))) || (code_string_equals(mname, "Size"))) || (code_string_equals(mname, "Remove"))) || (code_string_equals(mname, "Get"))) {
-        #line 7425 "./src/generator/c_gen.am"
+        #line 7439 "./src/generator/c_gen.am"
         if (code_string_equals(rxType, "AmalgameMap*")) {
-            #line 7426 "./src/generator/c_gen.am"
+            #line 7440 "./src/generator/c_gen.am"
             AmalgameList* args = callExpr->Args;
-            #line 7427 "./src/generator/c_gen.am"
+            #line 7441 "./src/generator/c_gen.am"
             i64 ac = AmalgameList_count(args);
-            #line 7428 "./src/generator/c_gen.am"
+            #line 7442 "./src/generator/c_gen.am"
             if ((code_string_equals(mname, "Set")) && (ac >= 2LL)) {
-                #line 7429 "./src/generator/c_gen.am"
+                #line 7443 "./src/generator/c_gen.am"
                 code_string k2 = Amalgame_Compiler_CGen_MapKeyArg(self, rxKey, (Amalgame_Compiler_AstNode*)AmalgameList_get(args, 0LL));
-                #line 7430 "./src/generator/c_gen.am"
+                #line 7444 "./src/generator/c_gen.am"
                 code_string v2 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(args, 1LL));
-                #line 7431 "./src/generator/c_gen.am"
+                #line 7445 "./src/generator/c_gen.am"
                 code_string setT = "";
-                #line 7432 "./src/generator/c_gen.am"
+                #line 7446 "./src/generator/c_gen.am"
                 i64 setDot = String_IndexOf(rxElem, ".");
-                #line 7433 "./src/generator/c_gen.am"
+                #line 7447 "./src/generator/c_gen.am"
                 if (setDot > 0LL) {
-                    #line 7434 "./src/generator/c_gen.am"
+                    #line 7448 "./src/generator/c_gen.am"
                     setT = Amalgame_Compiler_CGen_ListElemGet(self, String_Substring(rxElem, 0LL, setDot), String_Substring(rxElem, setDot + 1LL, (String_Length(rxElem) - setDot) - 1LL));
                 }
-                #line 7436 "./src/generator/c_gen.am"
+                #line 7450 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameMap_set(", rxExpr)), ", ")), k2)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, setT, v2))), ")");
             }
-            #line 7438 "./src/generator/c_gen.am"
+            #line 7452 "./src/generator/c_gen.am"
             if ((code_string_equals(mname, "Has")) && (ac >= 1LL)) {
-                #line 7439 "./src/generator/c_gen.am"
+                #line 7453 "./src/generator/c_gen.am"
                 code_string k2 = Amalgame_Compiler_CGen_MapKeyArg(self, rxKey, (Amalgame_Compiler_AstNode*)AmalgameList_get(args, 0LL));
-                #line 7440 "./src/generator/c_gen.am"
+                #line 7454 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameMap_has(", rxExpr)), ", ")), k2)), ")");
             }
-            #line 7442 "./src/generator/c_gen.am"
+            #line 7456 "./src/generator/c_gen.am"
             if (code_string_equals(mname, "Size")) {
                 return code_string_concat((code_string_concat("AmalgameMap_size(", rxExpr)), ")");
             }
-            #line 7443 "./src/generator/c_gen.am"
+            #line 7457 "./src/generator/c_gen.am"
             if ((code_string_equals(mname, "Remove")) && (ac >= 1LL)) {
-                #line 7444 "./src/generator/c_gen.am"
+                #line 7458 "./src/generator/c_gen.am"
                 code_string k2 = Amalgame_Compiler_CGen_MapKeyArg(self, rxKey, (Amalgame_Compiler_AstNode*)AmalgameList_get(args, 0LL));
-                #line 7445 "./src/generator/c_gen.am"
+                #line 7459 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameMap_remove(", rxExpr)), ", ")), k2)), ")");
             }
-            #line 7447 "./src/generator/c_gen.am"
+            #line 7461 "./src/generator/c_gen.am"
             if ((code_string_equals(mname, "Get")) && (ac >= 1LL)) {
-                #line 7448 "./src/generator/c_gen.am"
+                #line 7462 "./src/generator/c_gen.am"
                 code_string k2 = Amalgame_Compiler_CGen_MapKeyArg(self, rxKey, (Amalgame_Compiler_AstNode*)AmalgameList_get(args, 0LL));
-                #line 7453 "./src/generator/c_gen.am"
+                #line 7467 "./src/generator/c_gen.am"
                 code_string castT = "";
-                #line 7454 "./src/generator/c_gen.am"
+                #line 7468 "./src/generator/c_gen.am"
                 i64 dotPos = String_IndexOf(rxElem, ".");
-                #line 7455 "./src/generator/c_gen.am"
+                #line 7469 "./src/generator/c_gen.am"
                 if (dotPos > 0LL) {
-                    #line 7456 "./src/generator/c_gen.am"
+                    #line 7470 "./src/generator/c_gen.am"
                     code_string nsPart = String_Substring(rxElem, 0LL, dotPos);
-                    #line 7457 "./src/generator/c_gen.am"
+                    #line 7471 "./src/generator/c_gen.am"
                     code_string kPart = String_Substring(rxElem, dotPos + 1LL, (String_Length(rxElem) - dotPos) - 1LL);
-                    #line 7458 "./src/generator/c_gen.am"
+                    #line 7472 "./src/generator/c_gen.am"
                     castT = Amalgame_Compiler_CGen_ListElemGet(self, nsPart, kPart);
                 }
-                #line 7460 "./src/generator/c_gen.am"
+                #line 7474 "./src/generator/c_gen.am"
                 if (String_Length(castT) == 0LL) {
                     castT = "void*";
                 }
-                #line 7461 "./src/generator/c_gen.am"
+                #line 7475 "./src/generator/c_gen.am"
                 if (Amalgame_Compiler_CGen_IsFloatC(self, castT)) {
-                    #line 7462 "./src/generator/c_gen.am"
+                    #line 7476 "./src/generator/c_gen.am"
                     return Amalgame_Compiler_CGen_UnboxScalar(self, castT, code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameMap_get(", rxExpr)), ", ")), k2)), ")"));
                 }
-                #line 7464 "./src/generator/c_gen.am"
+                #line 7478 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("(", castT)), ")AmalgameMap_get(")), rxExpr)), ", ")), k2)), ")");
             }
         }
     }
-    #line 7469 "./src/generator/c_gen.am"
+    #line 7483 "./src/generator/c_gen.am"
     if ((code_string_equals(mname, "Contains")) || (code_string_equals(mname, "Size"))) {
-        #line 7470 "./src/generator/c_gen.am"
+        #line 7484 "./src/generator/c_gen.am"
         if (code_string_equals(rxType, "AmalgameSet*")) {
-            #line 7471 "./src/generator/c_gen.am"
+            #line 7485 "./src/generator/c_gen.am"
             AmalgameList* args = callExpr->Args;
-            #line 7472 "./src/generator/c_gen.am"
+            #line 7486 "./src/generator/c_gen.am"
             i64 ac = AmalgameList_count(args);
-            #line 7473 "./src/generator/c_gen.am"
+            #line 7487 "./src/generator/c_gen.am"
             if ((code_string_equals(mname, "Contains")) && (ac >= 1LL)) {
-                #line 7474 "./src/generator/c_gen.am"
+                #line 7488 "./src/generator/c_gen.am"
                 code_string v2 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(args, 0LL));
-                #line 7475 "./src/generator/c_gen.am"
+                #line 7489 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameSet_contains(", rxExpr)), ", ")), v2)), ")");
             }
-            #line 7477 "./src/generator/c_gen.am"
+            #line 7491 "./src/generator/c_gen.am"
             if (code_string_equals(mname, "Size")) {
                 return code_string_concat((code_string_concat("AmalgameSet_size(", rxExpr)), ")");
             }
         }
     }
-    #line 7480 "./src/generator/c_gen.am"
+    #line 7494 "./src/generator/c_gen.am"
     if ((code_string_equals(mname, "Add")) || (code_string_equals(mname, "Remove"))) {
-        #line 7481 "./src/generator/c_gen.am"
+        #line 7495 "./src/generator/c_gen.am"
         if (code_string_equals(rxType, "AmalgameSet*")) {
-            #line 7482 "./src/generator/c_gen.am"
+            #line 7496 "./src/generator/c_gen.am"
             AmalgameList* args = callExpr->Args;
-            #line 7483 "./src/generator/c_gen.am"
+            #line 7497 "./src/generator/c_gen.am"
             i64 ac = AmalgameList_count(args);
-            #line 7484 "./src/generator/c_gen.am"
+            #line 7498 "./src/generator/c_gen.am"
             if (ac >= 1LL) {
-                #line 7485 "./src/generator/c_gen.am"
+                #line 7499 "./src/generator/c_gen.am"
                 code_string v2 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(args, 0LL));
-                #line 7486 "./src/generator/c_gen.am"
+                #line 7500 "./src/generator/c_gen.am"
                 if (code_string_equals(mname, "Add")) {
                     return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameSet_add(", rxExpr)), ", ")), v2)), ")");
                 }
-                #line 7487 "./src/generator/c_gen.am"
+                #line 7501 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameSet_remove(", rxExpr)), ", ")), v2)), ")");
             }
         }
     }
-    #line 7492 "./src/generator/c_gen.am"
+    #line 7506 "./src/generator/c_gen.am"
     if ((((((((((((((((!code_string_equals(mname, "Add")) && (!code_string_equals(mname, "Set"))) && (!code_string_equals(mname, "Count"))) && (!code_string_equals(mname, "Get"))) && (!code_string_equals(mname, "IsEmpty"))) && (!code_string_equals(mname, "Remove"))) && (!code_string_equals(mname, "RemoveAt"))) && (!code_string_equals(mname, "Clear"))) && (!code_string_equals(mname, "Reserve"))) && (!code_string_equals(mname, "Filter"))) && (!code_string_equals(mname, "Map"))) && (!code_string_equals(mname, "Reduce"))) && (!code_string_equals(mname, "ForEach"))) && (!code_string_equals(mname, "Any"))) && (!code_string_equals(mname, "All"))) && (!code_string_equals(mname, "CountIf"))) {
         return "";
     }
-    #line 7495 "./src/generator/c_gen.am"
+    #line 7509 "./src/generator/c_gen.am"
     code_string listExpr = "";
-    #line 7496 "./src/generator/c_gen.am"
+    #line 7510 "./src/generator/c_gen.am"
     code_string listCType = "";
-    #line 7498 "./src/generator/c_gen.am"
+    #line 7512 "./src/generator/c_gen.am"
     if (callee->Left != NULL) {
-        #line 7499 "./src/generator/c_gen.am"
+        #line 7513 "./src/generator/c_gen.am"
         Amalgame_Compiler_NodeKind lk = callee->Left->Kind;
-        #line 7502 "./src/generator/c_gen.am"
+        #line 7516 "./src/generator/c_gen.am"
         if (lk == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-            #line 7503 "./src/generator/c_gen.am"
-            code_string vname = callee->Left->Name;
-            #line 7504 "./src/generator/c_gen.am"
-            code_string vtype = Amalgame_Compiler_CGen_LocalTypeGet(self, vname);
-            #line 7505 "./src/generator/c_gen.am"
-            if (code_string_equals(vtype, "AmalgameList*")) {
-                #line 7506 "./src/generator/c_gen.am"
-                listExpr = vname;
-                #line 7507 "./src/generator/c_gen.am"
-                listCType = "AmalgameList*";
-            }
-        }
-        #line 7515 "./src/generator/c_gen.am"
-        if (lk == Amalgame_Compiler_NodeKind_CALL) {
-            #line 7516 "./src/generator/c_gen.am"
-            code_string innerStr = Amalgame_Compiler_CGen_TryEmitListCall(self, callee->Left);
             #line 7517 "./src/generator/c_gen.am"
-            if (String_Length(innerStr) > 0LL) {
-                #line 7518 "./src/generator/c_gen.am"
-                listExpr = innerStr;
-                #line 7519 "./src/generator/c_gen.am"
+            code_string vname = callee->Left->Name;
+            #line 7518 "./src/generator/c_gen.am"
+            code_string vtype = Amalgame_Compiler_CGen_LocalTypeGet(self, vname);
+            #line 7519 "./src/generator/c_gen.am"
+            if (code_string_equals(vtype, "AmalgameList*")) {
+                #line 7520 "./src/generator/c_gen.am"
+                listExpr = vname;
+                #line 7521 "./src/generator/c_gen.am"
                 listCType = "AmalgameList*";
             }
         }
-        #line 7524 "./src/generator/c_gen.am"
+        #line 7529 "./src/generator/c_gen.am"
+        if (lk == Amalgame_Compiler_NodeKind_CALL) {
+            #line 7530 "./src/generator/c_gen.am"
+            code_string innerStr = Amalgame_Compiler_CGen_TryEmitListCall(self, callee->Left);
+            #line 7531 "./src/generator/c_gen.am"
+            if (String_Length(innerStr) > 0LL) {
+                #line 7532 "./src/generator/c_gen.am"
+                listExpr = innerStr;
+                #line 7533 "./src/generator/c_gen.am"
+                listCType = "AmalgameList*";
+            }
+        }
+        #line 7538 "./src/generator/c_gen.am"
         if (lk == Amalgame_Compiler_NodeKind_MEMBER) {
-            #line 7525 "./src/generator/c_gen.am"
+            #line 7539 "./src/generator/c_gen.am"
             if (callee->Left->Left != NULL) {
-                #line 7526 "./src/generator/c_gen.am"
+                #line 7540 "./src/generator/c_gen.am"
                 Amalgame_Compiler_NodeKind llk = callee->Left->Left->Kind;
-                #line 7527 "./src/generator/c_gen.am"
+                #line 7541 "./src/generator/c_gen.am"
                 if (llk == Amalgame_Compiler_NodeKind_THIS_EXPR) {
-                    #line 7528 "./src/generator/c_gen.am"
+                    #line 7542 "./src/generator/c_gen.am"
                     code_string fname = callee->Left->Name;
-                    #line 7529 "./src/generator/c_gen.am"
+                    #line 7543 "./src/generator/c_gen.am"
                     code_string ftype = Amalgame_Compiler_CGen_FieldTypeGet(self, self->CurrentClass, fname);
-                    #line 7530 "./src/generator/c_gen.am"
+                    #line 7544 "./src/generator/c_gen.am"
                     if (code_string_equals(ftype, "AmalgameList*")) {
-                        #line 7531 "./src/generator/c_gen.am"
+                        #line 7545 "./src/generator/c_gen.am"
                         listExpr = (code_string_concat("self->", fname));
-                        #line 7532 "./src/generator/c_gen.am"
+                        #line 7546 "./src/generator/c_gen.am"
                         listCType = "AmalgameList*";
                     }
                 }
-                #line 7536 "./src/generator/c_gen.am"
+                #line 7550 "./src/generator/c_gen.am"
                 if (llk == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-                    #line 7537 "./src/generator/c_gen.am"
+                    #line 7551 "./src/generator/c_gen.am"
                     code_string vname2 = callee->Left->Left->Name;
-                    #line 7538 "./src/generator/c_gen.am"
+                    #line 7552 "./src/generator/c_gen.am"
                     code_string vtype2 = Amalgame_Compiler_CGen_LocalTypeGet(self, vname2);
-                    #line 7539 "./src/generator/c_gen.am"
+                    #line 7553 "./src/generator/c_gen.am"
                     code_string fname2 = callee->Left->Name;
-                    #line 7541 "./src/generator/c_gen.am"
+                    #line 7555 "./src/generator/c_gen.am"
                     code_string vbare = String_Replace(vtype2, "*", "");
-                    #line 7542 "./src/generator/c_gen.am"
+                    #line 7556 "./src/generator/c_gen.am"
                     code_string ftype2 = Amalgame_Compiler_CGen_FieldTypeGet(self, vbare, fname2);
-                    #line 7543 "./src/generator/c_gen.am"
+                    #line 7557 "./src/generator/c_gen.am"
                     if (code_string_equals(ftype2, "AmalgameList*")) {
-                        #line 7544 "./src/generator/c_gen.am"
+                        #line 7558 "./src/generator/c_gen.am"
                         listExpr = (code_string_concat((code_string_concat(vname2, "->")), fname2));
-                        #line 7545 "./src/generator/c_gen.am"
+                        #line 7559 "./src/generator/c_gen.am"
                         listCType = "AmalgameList*";
                     }
                 }
             }
         }
     }
-    #line 7558 "./src/generator/c_gen.am"
+    #line 7572 "./src/generator/c_gen.am"
     if (((String_Length(listExpr) == 0LL) && (code_string_equals(rxType, "AmalgameList*"))) && (String_Length(rxExpr) > 0LL)) {
-        #line 7559 "./src/generator/c_gen.am"
+        #line 7573 "./src/generator/c_gen.am"
         listExpr = rxExpr;
-        #line 7560 "./src/generator/c_gen.am"
+        #line 7574 "./src/generator/c_gen.am"
         listCType = "AmalgameList*";
     }
-    #line 7563 "./src/generator/c_gen.am"
+    #line 7577 "./src/generator/c_gen.am"
     if (String_Length(listExpr) == 0LL) {
         return "";
     }
-    #line 7566 "./src/generator/c_gen.am"
+    #line 7580 "./src/generator/c_gen.am"
     if (code_string_equals(mname, "Clear")) {
-        #line 7567 "./src/generator/c_gen.am"
+        #line 7581 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat("AmalgameList_clear(", listExpr)), ")");
     }
-    #line 7569 "./src/generator/c_gen.am"
+    #line 7583 "./src/generator/c_gen.am"
     if (code_string_equals(mname, "Reserve")) {
-        #line 7570 "./src/generator/c_gen.am"
+        #line 7584 "./src/generator/c_gen.am"
         code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-        #line 7571 "./src/generator/c_gen.am"
+        #line 7585 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_reserve(", listExpr)), ", ")), arg0)), ")");
     }
-    #line 7573 "./src/generator/c_gen.am"
+    #line 7587 "./src/generator/c_gen.am"
     if (code_string_equals(mname, "Count")) {
-        #line 7574 "./src/generator/c_gen.am"
+        #line 7588 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat("AmalgameList_count(", listExpr)), ")");
     }
-    #line 7576 "./src/generator/c_gen.am"
+    #line 7590 "./src/generator/c_gen.am"
     if (code_string_equals(mname, "Add")) {
-        #line 7577 "./src/generator/c_gen.am"
+        #line 7591 "./src/generator/c_gen.am"
         i64 argc = AmalgameList_count(callExpr->Args);
-        #line 7578 "./src/generator/c_gen.am"
+        #line 7592 "./src/generator/c_gen.am"
         if (argc == 0LL) {
             return code_string_concat((code_string_concat("AmalgameList_add(", listExpr)), ", NULL)");
         }
-        #line 7581 "./src/generator/c_gen.am"
+        #line 7595 "./src/generator/c_gen.am"
         code_string elemA = Amalgame_Compiler_CGen_ResolveListElemC(self, callee);
-        #line 7582 "./src/generator/c_gen.am"
+        #line 7596 "./src/generator/c_gen.am"
         if ((String_Length(elemA) > 0LL) && Amalgame_Compiler_CGen_IsInterface(self, elemA)) {
-            #line 7583 "./src/generator/c_gen.am"
+            #line 7597 "./src/generator/c_gen.am"
             code_string im = Amalgame_Compiler_CGen_IfaceMangledFor(self, elemA);
-            #line 7584 "./src/generator/c_gen.am"
+            #line 7598 "./src/generator/c_gen.am"
             code_string fat = Amalgame_Compiler_CGen_CoerceToIface(self, im, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-            #line 7585 "./src/generator/c_gen.am"
+            #line 7599 "./src/generator/c_gen.am"
             return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_add(", listExpr)), ", ")), Amalgame_Compiler_CGen_BoxIface(self, im, fat))), ")");
         }
-        #line 7587 "./src/generator/c_gen.am"
+        #line 7601 "./src/generator/c_gen.am"
         code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-        #line 7588 "./src/generator/c_gen.am"
+        #line 7602 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_add(", listExpr)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, elemA, arg0))), ")");
     }
-    #line 7590 "./src/generator/c_gen.am"
+    #line 7604 "./src/generator/c_gen.am"
     if (code_string_equals(mname, "Set")) {
-        #line 7593 "./src/generator/c_gen.am"
+        #line 7607 "./src/generator/c_gen.am"
         i64 argc = AmalgameList_count(callExpr->Args);
-        #line 7594 "./src/generator/c_gen.am"
+        #line 7608 "./src/generator/c_gen.am"
         if (argc < 2LL) {
             return "";
         }
-        #line 7595 "./src/generator/c_gen.am"
+        #line 7609 "./src/generator/c_gen.am"
         code_string idxArg = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-        #line 7596 "./src/generator/c_gen.am"
+        #line 7610 "./src/generator/c_gen.am"
         code_string elemS = Amalgame_Compiler_CGen_ResolveListElemC(self, callee);
-        #line 7597 "./src/generator/c_gen.am"
+        #line 7611 "./src/generator/c_gen.am"
         if ((String_Length(elemS) > 0LL) && Amalgame_Compiler_CGen_IsInterface(self, elemS)) {
-            #line 7598 "./src/generator/c_gen.am"
+            #line 7612 "./src/generator/c_gen.am"
             code_string im = Amalgame_Compiler_CGen_IfaceMangledFor(self, elemS);
-            #line 7599 "./src/generator/c_gen.am"
+            #line 7613 "./src/generator/c_gen.am"
             code_string fat = Amalgame_Compiler_CGen_CoerceToIface(self, im, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 1LL));
-            #line 7600 "./src/generator/c_gen.am"
+            #line 7614 "./src/generator/c_gen.am"
             return code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_set(", listExpr)), ", ")), idxArg)), ", ")), Amalgame_Compiler_CGen_BoxIface(self, im, fat))), ")");
         }
-        #line 7602 "./src/generator/c_gen.am"
+        #line 7616 "./src/generator/c_gen.am"
         code_string valArg = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 1LL));
-        #line 7603 "./src/generator/c_gen.am"
+        #line 7617 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_set(", listExpr)), ", ")), idxArg)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, elemS, valArg))), ")");
     }
-    #line 7605 "./src/generator/c_gen.am"
+    #line 7619 "./src/generator/c_gen.am"
     if (code_string_equals(mname, "Get")) {
-        #line 7606 "./src/generator/c_gen.am"
+        #line 7620 "./src/generator/c_gen.am"
         i64 argc = AmalgameList_count(callExpr->Args);
-        #line 7607 "./src/generator/c_gen.am"
+        #line 7621 "./src/generator/c_gen.am"
         code_string idx0 = "0";
-        #line 7608 "./src/generator/c_gen.am"
+        #line 7622 "./src/generator/c_gen.am"
         if (argc > 0LL) {
             idx0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
         }
-        #line 7610 "./src/generator/c_gen.am"
+        #line 7624 "./src/generator/c_gen.am"
         code_string elemType = "";
-        #line 7611 "./src/generator/c_gen.am"
+        #line 7625 "./src/generator/c_gen.am"
         if (callee->Left != NULL) {
-            #line 7612 "./src/generator/c_gen.am"
+            #line 7626 "./src/generator/c_gen.am"
             Amalgame_Compiler_NodeKind lkG = callee->Left->Kind;
-            #line 7614 "./src/generator/c_gen.am"
+            #line 7628 "./src/generator/c_gen.am"
             if (lkG == Amalgame_Compiler_NodeKind_THIS_EXPR) {
             }
-            #line 7618 "./src/generator/c_gen.am"
+            #line 7632 "./src/generator/c_gen.am"
             if (lkG == Amalgame_Compiler_NodeKind_MEMBER) {
-                #line 7619 "./src/generator/c_gen.am"
+                #line 7633 "./src/generator/c_gen.am"
                 if (callee->Left->Left != NULL) {
-                    #line 7620 "./src/generator/c_gen.am"
+                    #line 7634 "./src/generator/c_gen.am"
                     Amalgame_Compiler_AstNode* lll = callee->Left->Left;
-                    #line 7622 "./src/generator/c_gen.am"
+                    #line 7636 "./src/generator/c_gen.am"
                     if (lll->Kind == Amalgame_Compiler_NodeKind_THIS_EXPR) {
-                        #line 7623 "./src/generator/c_gen.am"
+                        #line 7637 "./src/generator/c_gen.am"
                         code_string fn4 = callee->Left->Name;
-                        #line 7624 "./src/generator/c_gen.am"
+                        #line 7638 "./src/generator/c_gen.am"
                         elemType = Amalgame_Compiler_CGen_ListElemGet(self, self->CurrentClass, fn4);
                     }
-                    #line 7627 "./src/generator/c_gen.am"
+                    #line 7641 "./src/generator/c_gen.am"
                     if (lll->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-                        #line 7628 "./src/generator/c_gen.am"
+                        #line 7642 "./src/generator/c_gen.am"
                         code_string vn4 = lll->Name;
-                        #line 7629 "./src/generator/c_gen.am"
+                        #line 7643 "./src/generator/c_gen.am"
                         code_string vt4 = Amalgame_Compiler_CGen_LocalTypeGet(self, vn4);
-                        #line 7630 "./src/generator/c_gen.am"
+                        #line 7644 "./src/generator/c_gen.am"
                         code_string bare4 = String_Replace(vt4, "*", "");
-                        #line 7631 "./src/generator/c_gen.am"
+                        #line 7645 "./src/generator/c_gen.am"
                         code_string fn4b = callee->Left->Name;
-                        #line 7632 "./src/generator/c_gen.am"
+                        #line 7646 "./src/generator/c_gen.am"
                         elemType = Amalgame_Compiler_CGen_ListElemGet(self, bare4, fn4b);
-                        #line 7633 "./src/generator/c_gen.am"
+                        #line 7647 "./src/generator/c_gen.am"
                         if (String_Length(elemType) == 0LL) {
                             elemType = Amalgame_Compiler_CGen_StaticElemOf(self, callee->Left);
                         }
                     }
                 }
             }
-            #line 7639 "./src/generator/c_gen.am"
+            #line 7653 "./src/generator/c_gen.am"
             if (lkG == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-                #line 7640 "./src/generator/c_gen.am"
+                #line 7654 "./src/generator/c_gen.am"
                 code_string vn5 = callee->Left->Name;
-                #line 7641 "./src/generator/c_gen.am"
+                #line 7655 "./src/generator/c_gen.am"
                 elemType = Amalgame_Compiler_CGen_ListElemGet(self, "__local__", vn5);
             }
-            #line 7648 "./src/generator/c_gen.am"
+            #line 7662 "./src/generator/c_gen.am"
             if ((lkG == Amalgame_Compiler_NodeKind_CALL) && (String_Length(elemType) == 0LL)) {
-                #line 7649 "./src/generator/c_gen.am"
+                #line 7663 "./src/generator/c_gen.am"
                 code_string chainedRaw = Amalgame_Compiler_CGen_RecoverChainedListElemRaw(self, callee->Left);
-                #line 7650 "./src/generator/c_gen.am"
+                #line 7664 "./src/generator/c_gen.am"
                 if (String_Length(chainedRaw) > 0LL) {
-                    #line 7651 "./src/generator/c_gen.am"
+                    #line 7665 "./src/generator/c_gen.am"
                     elemType = Amalgame_Compiler_CGen_TypeToC(self, chainedRaw);
                 }
             }
         }
-        #line 7655 "./src/generator/c_gen.am"
+        #line 7669 "./src/generator/c_gen.am"
         if (String_Length(elemType) > 0LL) {
-            #line 7658 "./src/generator/c_gen.am"
+            #line 7672 "./src/generator/c_gen.am"
             if (Amalgame_Compiler_CGen_IsInterface(self, elemType)) {
-                #line 7659 "./src/generator/c_gen.am"
+                #line 7673 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("(*(", elemType)), "*)AmalgameList_get(")), listExpr)), ", ")), idx0)), "))");
             }
-            #line 7667 "./src/generator/c_gen.am"
+            #line 7681 "./src/generator/c_gen.am"
             if (Amalgame_Compiler_CGen_IsCPointerType(self, elemType)) {
-                #line 7668 "./src/generator/c_gen.am"
+                #line 7682 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("(", elemType)), ")AmalgameList_get(")), listExpr)), ", ")), idx0)), ")");
             }
-            #line 7670 "./src/generator/c_gen.am"
+            #line 7684 "./src/generator/c_gen.am"
             return Amalgame_Compiler_CGen_UnboxScalar(self, elemType, code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_get(", listExpr)), ", ")), idx0)), ")"));
         }
-        #line 7672 "./src/generator/c_gen.am"
+        #line 7686 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat((code_string_concat((code_string_concat("(void*)AmalgameList_get(", listExpr)), ", ")), idx0)), ")");
     }
-    #line 7674 "./src/generator/c_gen.am"
+    #line 7688 "./src/generator/c_gen.am"
     if (code_string_equals(mname, "IsEmpty")) {
-        #line 7675 "./src/generator/c_gen.am"
+        #line 7689 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat("AmalgameList_isEmpty(", listExpr)), ")");
     }
-    #line 7677 "./src/generator/c_gen.am"
+    #line 7691 "./src/generator/c_gen.am"
     if (code_string_equals(mname, "Remove")) {
-        #line 7678 "./src/generator/c_gen.am"
+        #line 7692 "./src/generator/c_gen.am"
         i64 argc = AmalgameList_count(callExpr->Args);
-        #line 7679 "./src/generator/c_gen.am"
+        #line 7693 "./src/generator/c_gen.am"
         if (argc > 0LL) {
-            #line 7680 "./src/generator/c_gen.am"
+            #line 7694 "./src/generator/c_gen.am"
             code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-            #line 7681 "./src/generator/c_gen.am"
+            #line 7695 "./src/generator/c_gen.am"
             code_string elemR = Amalgame_Compiler_CGen_ResolveListElemC(self, callee);
-            #line 7682 "./src/generator/c_gen.am"
+            #line 7696 "./src/generator/c_gen.am"
             return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_remove(", listExpr)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, elemR, arg0))), ")");
         }
     }
-    #line 7685 "./src/generator/c_gen.am"
+    #line 7699 "./src/generator/c_gen.am"
     if (code_string_equals(mname, "RemoveAt")) {
-        #line 7686 "./src/generator/c_gen.am"
+        #line 7700 "./src/generator/c_gen.am"
         i64 argc = AmalgameList_count(callExpr->Args);
-        #line 7687 "./src/generator/c_gen.am"
+        #line 7701 "./src/generator/c_gen.am"
         if (argc > 0LL) {
-            #line 7688 "./src/generator/c_gen.am"
+            #line 7702 "./src/generator/c_gen.am"
             code_string arg0 = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-            #line 7689 "./src/generator/c_gen.am"
+            #line 7703 "./src/generator/c_gen.am"
             return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_removeAt(", listExpr)), ", ")), arg0)), ")");
         }
     }
-    #line 7698 "./src/generator/c_gen.am"
-    if (code_string_equals(mname, "Filter")) {
-        #line 7699 "./src/generator/c_gen.am"
-        i64 argc = AmalgameList_count(callExpr->Args);
-        #line 7700 "./src/generator/c_gen.am"
-        if (argc != 1LL) {
-            return "";
-        }
-        #line 7701 "./src/generator/c_gen.am"
-        code_string lamStr = Amalgame_Compiler_CGen_EmitClosureArg(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-        #line 7702 "./src/generator/c_gen.am"
-        if (String_Length(lamStr) == 0LL) {
-            return "";
-        }
-        #line 7703 "./src/generator/c_gen.am"
-        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_filter(", listExpr)), ", ")), lamStr)), ")");
-    }
-    #line 7705 "./src/generator/c_gen.am"
-    if (code_string_equals(mname, "Map")) {
-        #line 7706 "./src/generator/c_gen.am"
-        i64 argc = AmalgameList_count(callExpr->Args);
-        #line 7707 "./src/generator/c_gen.am"
-        if (argc != 1LL) {
-            return "";
-        }
-        #line 7708 "./src/generator/c_gen.am"
-        code_string lamStr = Amalgame_Compiler_CGen_EmitClosureArg(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-        #line 7709 "./src/generator/c_gen.am"
-        if (String_Length(lamStr) == 0LL) {
-            return "";
-        }
-        #line 7710 "./src/generator/c_gen.am"
-        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_map(", listExpr)), ", ")), lamStr)), ")");
-    }
     #line 7712 "./src/generator/c_gen.am"
-    if (code_string_equals(mname, "ForEach")) {
+    if (code_string_equals(mname, "Filter")) {
         #line 7713 "./src/generator/c_gen.am"
         i64 argc = AmalgameList_count(callExpr->Args);
         #line 7714 "./src/generator/c_gen.am"
@@ -20171,104 +20159,104 @@ static code_string Amalgame_Compiler_CGen_TryEmitListCall(Amalgame_Compiler_CGen
             return "";
         }
         #line 7717 "./src/generator/c_gen.am"
-        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_forEach(", listExpr)), ", ")), lamStr)), ")");
+        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_filter(", listExpr)), ", ")), lamStr)), ")");
     }
     #line 7719 "./src/generator/c_gen.am"
-    if (code_string_equals(mname, "Reduce")) {
-        #line 7721 "./src/generator/c_gen.am"
+    if (code_string_equals(mname, "Map")) {
+        #line 7720 "./src/generator/c_gen.am"
         i64 argc = AmalgameList_count(callExpr->Args);
+        #line 7721 "./src/generator/c_gen.am"
+        if (argc != 1LL) {
+            return "";
+        }
         #line 7722 "./src/generator/c_gen.am"
+        code_string lamStr = Amalgame_Compiler_CGen_EmitClosureArg(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
+        #line 7723 "./src/generator/c_gen.am"
+        if (String_Length(lamStr) == 0LL) {
+            return "";
+        }
+        #line 7724 "./src/generator/c_gen.am"
+        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_map(", listExpr)), ", ")), lamStr)), ")");
+    }
+    #line 7726 "./src/generator/c_gen.am"
+    if (code_string_equals(mname, "ForEach")) {
+        #line 7727 "./src/generator/c_gen.am"
+        i64 argc = AmalgameList_count(callExpr->Args);
+        #line 7728 "./src/generator/c_gen.am"
+        if (argc != 1LL) {
+            return "";
+        }
+        #line 7729 "./src/generator/c_gen.am"
+        code_string lamStr = Amalgame_Compiler_CGen_EmitClosureArg(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
+        #line 7730 "./src/generator/c_gen.am"
+        if (String_Length(lamStr) == 0LL) {
+            return "";
+        }
+        #line 7731 "./src/generator/c_gen.am"
+        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_forEach(", listExpr)), ", ")), lamStr)), ")");
+    }
+    #line 7733 "./src/generator/c_gen.am"
+    if (code_string_equals(mname, "Reduce")) {
+        #line 7735 "./src/generator/c_gen.am"
+        i64 argc = AmalgameList_count(callExpr->Args);
+        #line 7736 "./src/generator/c_gen.am"
         if (argc != 2LL) {
             return "";
         }
-        #line 7723 "./src/generator/c_gen.am"
+        #line 7737 "./src/generator/c_gen.am"
         code_string initStr = Amalgame_Compiler_CGen_EmitExprStr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-        #line 7730 "./src/generator/c_gen.am"
+        #line 7744 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* redLam = (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 1LL);
-        #line 7731 "./src/generator/c_gen.am"
+        #line 7745 "./src/generator/c_gen.am"
         code_string accC = "";
-        #line 7732 "./src/generator/c_gen.am"
+        #line 7746 "./src/generator/c_gen.am"
         if (((redLam->Kind == Amalgame_Compiler_NodeKind_METHOD_DECL) && (code_string_equals(redLam->Name, "__lambda__"))) && (AmalgameList_count(redLam->Params) > 0LL)) {
-            #line 7733 "./src/generator/c_gen.am"
+            #line 7747 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* accP = (Amalgame_Compiler_AstNode*)AmalgameList_get(redLam->Params, 0LL);
-            #line 7734 "./src/generator/c_gen.am"
+            #line 7748 "./src/generator/c_gen.am"
             code_string accRaw = accP->Str;
-            #line 7735 "./src/generator/c_gen.am"
+            #line 7749 "./src/generator/c_gen.am"
             if ((String_Length(accRaw) > 0LL) && (!code_string_equals(accRaw, "?"))) {
-                #line 7736 "./src/generator/c_gen.am"
+                #line 7750 "./src/generator/c_gen.am"
                 accC = Amalgame_Compiler_CGen_TypeToC(self, accRaw);
             } else {
-                #line 7738 "./src/generator/c_gen.am"
+                #line 7752 "./src/generator/c_gen.am"
                 Amalgame_Compiler_AstNode* initNode = (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL);
-                #line 7739 "./src/generator/c_gen.am"
+                #line 7753 "./src/generator/c_gen.am"
                 if ((initNode->Kind == Amalgame_Compiler_NodeKind_LITERAL_FLOAT) || (code_string_equals(Amalgame_Compiler_CGen_InferTypeFromExpr(self, initNode), "double"))) {
-                    #line 7740 "./src/generator/c_gen.am"
+                    #line 7754 "./src/generator/c_gen.am"
                     accP->Str = "float";
-                    #line 7741 "./src/generator/c_gen.am"
+                    #line 7755 "./src/generator/c_gen.am"
                     accC = "double";
                 }
             }
-            #line 7747 "./src/generator/c_gen.am"
+            #line 7761 "./src/generator/c_gen.am"
             if (AmalgameList_count(redLam->Params) > 1LL) {
-                #line 7748 "./src/generator/c_gen.am"
+                #line 7762 "./src/generator/c_gen.am"
                 Amalgame_Compiler_AstNode* itemP = (Amalgame_Compiler_AstNode*)AmalgameList_get(redLam->Params, 1LL);
-                #line 7749 "./src/generator/c_gen.am"
+                #line 7763 "./src/generator/c_gen.am"
                 if (((String_Length(itemP->Str) == 0LL) || (code_string_equals(itemP->Str, "?"))) && (code_string_equals(Amalgame_Compiler_CGen_ResolveListElemC(self, callee), "double"))) {
-                    #line 7750 "./src/generator/c_gen.am"
+                    #line 7764 "./src/generator/c_gen.am"
                     itemP->Str = "float";
                 }
             }
         }
-        #line 7754 "./src/generator/c_gen.am"
+        #line 7768 "./src/generator/c_gen.am"
         code_string lamStr = Amalgame_Compiler_CGen_EmitClosureArg(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 1LL));
-        #line 7755 "./src/generator/c_gen.am"
+        #line 7769 "./src/generator/c_gen.am"
         if (String_Length(lamStr) == 0LL) {
             return "";
         }
-        #line 7756 "./src/generator/c_gen.am"
+        #line 7770 "./src/generator/c_gen.am"
         if (Amalgame_Compiler_CGen_IsFloatC(self, accC)) {
-            #line 7757 "./src/generator/c_gen.am"
+            #line 7771 "./src/generator/c_gen.am"
             return Amalgame_Compiler_CGen_UnboxScalar(self, accC, code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_reduce(", listExpr)), ", ")), Amalgame_Compiler_CGen_BoxAsVoidFor(self, accC, initStr))), ", ")), lamStr)), ")"));
         }
-        #line 7759 "./src/generator/c_gen.am"
+        #line 7773 "./src/generator/c_gen.am"
         return Amalgame_Compiler_CGen_UnboxScalar(self, "i64", code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_reduce(", listExpr)), ", ")), Amalgame_Compiler_CGen_BoxAsVoid(self, initStr))), ", ")), lamStr)), ")"));
     }
-    #line 7761 "./src/generator/c_gen.am"
-    if (code_string_equals(mname, "Any")) {
-        #line 7762 "./src/generator/c_gen.am"
-        i64 argc = AmalgameList_count(callExpr->Args);
-        #line 7763 "./src/generator/c_gen.am"
-        if (argc != 1LL) {
-            return "";
-        }
-        #line 7764 "./src/generator/c_gen.am"
-        code_string lamStr = Amalgame_Compiler_CGen_EmitClosureArg(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-        #line 7765 "./src/generator/c_gen.am"
-        if (String_Length(lamStr) == 0LL) {
-            return "";
-        }
-        #line 7766 "./src/generator/c_gen.am"
-        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_any(", listExpr)), ", ")), lamStr)), ")");
-    }
-    #line 7768 "./src/generator/c_gen.am"
-    if (code_string_equals(mname, "All")) {
-        #line 7769 "./src/generator/c_gen.am"
-        i64 argc = AmalgameList_count(callExpr->Args);
-        #line 7770 "./src/generator/c_gen.am"
-        if (argc != 1LL) {
-            return "";
-        }
-        #line 7771 "./src/generator/c_gen.am"
-        code_string lamStr = Amalgame_Compiler_CGen_EmitClosureArg(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
-        #line 7772 "./src/generator/c_gen.am"
-        if (String_Length(lamStr) == 0LL) {
-            return "";
-        }
-        #line 7773 "./src/generator/c_gen.am"
-        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_all(", listExpr)), ", ")), lamStr)), ")");
-    }
     #line 7775 "./src/generator/c_gen.am"
-    if (code_string_equals(mname, "CountIf")) {
+    if (code_string_equals(mname, "Any")) {
         #line 7776 "./src/generator/c_gen.am"
         i64 argc = AmalgameList_count(callExpr->Args);
         #line 7777 "./src/generator/c_gen.am"
@@ -20282,677 +20270,711 @@ static code_string Amalgame_Compiler_CGen_TryEmitListCall(Amalgame_Compiler_CGen
             return "";
         }
         #line 7780 "./src/generator/c_gen.am"
-        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_countIf(", listExpr)), ", ")), lamStr)), ")");
+        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_any(", listExpr)), ", ")), lamStr)), ")");
     }
     #line 7782 "./src/generator/c_gen.am"
+    if (code_string_equals(mname, "All")) {
+        #line 7783 "./src/generator/c_gen.am"
+        i64 argc = AmalgameList_count(callExpr->Args);
+        #line 7784 "./src/generator/c_gen.am"
+        if (argc != 1LL) {
+            return "";
+        }
+        #line 7785 "./src/generator/c_gen.am"
+        code_string lamStr = Amalgame_Compiler_CGen_EmitClosureArg(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
+        #line 7786 "./src/generator/c_gen.am"
+        if (String_Length(lamStr) == 0LL) {
+            return "";
+        }
+        #line 7787 "./src/generator/c_gen.am"
+        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_all(", listExpr)), ", ")), lamStr)), ")");
+    }
+    #line 7789 "./src/generator/c_gen.am"
+    if (code_string_equals(mname, "CountIf")) {
+        #line 7790 "./src/generator/c_gen.am"
+        i64 argc = AmalgameList_count(callExpr->Args);
+        #line 7791 "./src/generator/c_gen.am"
+        if (argc != 1LL) {
+            return "";
+        }
+        #line 7792 "./src/generator/c_gen.am"
+        code_string lamStr = Amalgame_Compiler_CGen_EmitClosureArg(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(callExpr->Args, 0LL));
+        #line 7793 "./src/generator/c_gen.am"
+        if (String_Length(lamStr) == 0LL) {
+            return "";
+        }
+        #line 7794 "./src/generator/c_gen.am"
+        return code_string_concat((code_string_concat((code_string_concat((code_string_concat("AmalgameList_countIf(", listExpr)), ", ")), lamStr)), ")");
+    }
+    #line 7796 "./src/generator/c_gen.am"
     return "";
 }
 
 static code_string Amalgame_Compiler_CGen_EmitClosureArg(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* arg) {
-    #line 7792 "./src/generator/c_gen.am"
+    #line 7806 "./src/generator/c_gen.am"
     if (arg == NULL) {
         return "";
     }
-    #line 7793 "./src/generator/c_gen.am"
+    #line 7807 "./src/generator/c_gen.am"
     if ((arg->Kind == Amalgame_Compiler_NodeKind_METHOD_DECL) && (code_string_equals(arg->Name, "__lambda__"))) {
-        #line 7794 "./src/generator/c_gen.am"
+        #line 7808 "./src/generator/c_gen.am"
         return Amalgame_Compiler_CGen_EmitLambdaAsClosure(self, arg);
     }
-    #line 7796 "./src/generator/c_gen.am"
+    #line 7810 "./src/generator/c_gen.am"
     if (arg->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-        #line 7797 "./src/generator/c_gen.am"
+        #line 7811 "./src/generator/c_gen.am"
         code_string t = Amalgame_Compiler_CGen_LocalTypeGet(self, arg->Name);
-        #line 7798 "./src/generator/c_gen.am"
+        #line 7812 "./src/generator/c_gen.am"
         if (code_string_equals(t, "AmalgameClosure*")) {
             return arg->Name;
         }
     }
-    #line 7800 "./src/generator/c_gen.am"
+    #line 7814 "./src/generator/c_gen.am"
     return "";
 }
 
 static code_string Amalgame_Compiler_CGen_EmitLambdaAsClosure(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* lam) {
-    #line 7807 "./src/generator/c_gen.am"
+    #line 7821 "./src/generator/c_gen.am"
     code_string id = lam->Str2;
-    #line 7808 "./src/generator/c_gen.am"
+    #line 7822 "./src/generator/c_gen.am"
     code_string envName = code_string_concat("LamEnv_", id);
-    #line 7809 "./src/generator/c_gen.am"
+    #line 7823 "./src/generator/c_gen.am"
     code_string fnName = code_string_concat((code_string_concat("lam_", id)), "_fn");
-    #line 7810 "./src/generator/c_gen.am"
+    #line 7824 "./src/generator/c_gen.am"
     code_string envVar = code_string_concat("__env_", id);
-    #line 7811 "./src/generator/c_gen.am"
+    #line 7825 "./src/generator/c_gen.am"
     i64 cn = AmalgameList_count(lam->Args);
-    #line 7812 "./src/generator/c_gen.am"
+    #line 7826 "./src/generator/c_gen.am"
     code_string s = code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("({ ", envName)), "* ")), envVar)), " = (")), envName)), "*)code_alloc(sizeof(")), envName)), ")); ");
-    #line 7813 "./src/generator/c_gen.am"
+    #line 7827 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < cn; i++) {
-        #line 7814 "./src/generator/c_gen.am"
+        #line 7828 "./src/generator/c_gen.am"
         s = (code_string_concat(s, Amalgame_Compiler_CGen_EmitLambdaCaptureCopy(self, envVar, (Amalgame_Compiler_AstNode*)AmalgameList_get(lam->Args, i))));
     }
-    #line 7816 "./src/generator/c_gen.am"
+    #line 7830 "./src/generator/c_gen.am"
     s = (code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(s, "AmalgameClosure_new((void*)")), fnName)), ", ")), envVar)), "); })"));
-    #line 7817 "./src/generator/c_gen.am"
+    #line 7831 "./src/generator/c_gen.am"
     return s;
 }
 
 static code_string Amalgame_Compiler_CGen_EmitLambdaCaptureCopy(Amalgame_Compiler_CGen* self, code_string envVar, Amalgame_Compiler_AstNode* cap) {
-    #line 7824 "./src/generator/c_gen.am"
+    #line 7838 "./src/generator/c_gen.am"
     return code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(envVar, "->_")), cap->Name)), " = ")), cap->Name)), "; ");
 }
 
 static code_string Amalgame_Compiler_CGen_EmitCalleeStr(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* callee) {
-    #line 7828 "./src/generator/c_gen.am"
+    #line 7842 "./src/generator/c_gen.am"
     if (callee == NULL) {
         return "NULL";
     }
-    #line 7829 "./src/generator/c_gen.am"
+    #line 7843 "./src/generator/c_gen.am"
     Amalgame_Compiler_NodeKind k = callee->Kind;
-    #line 7830 "./src/generator/c_gen.am"
+    #line 7844 "./src/generator/c_gen.am"
     if (k == Amalgame_Compiler_NodeKind_IDENTIFIER) {
         return callee->Name;
     }
-    #line 7831 "./src/generator/c_gen.am"
+    #line 7845 "./src/generator/c_gen.am"
     if (k == Amalgame_Compiler_NodeKind_MEMBER) {
-        #line 7832 "./src/generator/c_gen.am"
+        #line 7846 "./src/generator/c_gen.am"
         code_string mname = callee->Name;
-        #line 7833 "./src/generator/c_gen.am"
+        #line 7847 "./src/generator/c_gen.am"
         if (callee->Left != NULL) {
-            #line 7834 "./src/generator/c_gen.am"
+            #line 7848 "./src/generator/c_gen.am"
             Amalgame_Compiler_NodeKind lk = callee->Left->Kind;
-            #line 7835 "./src/generator/c_gen.am"
+            #line 7849 "./src/generator/c_gen.am"
             if (lk == Amalgame_Compiler_NodeKind_THIS_EXPR) {
-                #line 7837 "./src/generator/c_gen.am"
+                #line 7851 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat(self->CurrentClass, "_")), mname);
             }
-            #line 7840 "./src/generator/c_gen.am"
+            #line 7854 "./src/generator/c_gen.am"
             if (lk == Amalgame_Compiler_NodeKind_LITERAL_STRING) {
-                #line 7841 "./src/generator/c_gen.am"
+                #line 7855 "./src/generator/c_gen.am"
                 return code_string_concat("String_", mname);
             }
-            #line 7843 "./src/generator/c_gen.am"
+            #line 7857 "./src/generator/c_gen.am"
             if (lk == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-                #line 7844 "./src/generator/c_gen.am"
+                #line 7858 "./src/generator/c_gen.am"
                 code_string tname = callee->Left->Name;
-                #line 7845 "./src/generator/c_gen.am"
+                #line 7859 "./src/generator/c_gen.am"
                 code_string firstChar = String_Substring(tname, 0LL, 1LL);
-                #line 7846 "./src/generator/c_gen.am"
+                #line 7860 "./src/generator/c_gen.am"
                 code_bool isUpper = code_string_equals(firstChar, String_ToUpper(firstChar));
-                #line 7847 "./src/generator/c_gen.am"
+                #line 7861 "./src/generator/c_gen.am"
                 if (isUpper) {
-                    #line 7855 "./src/generator/c_gen.am"
+                    #line 7869 "./src/generator/c_gen.am"
                     if (code_string_equals(tname, "Path")) {
-                        #line 7856 "./src/generator/c_gen.am"
+                        #line 7870 "./src/generator/c_gen.am"
                         if ((((code_string_equals(mname, "Combine")) || (code_string_equals(mname, "Sep"))) || (code_string_equals(mname, "IsAbsolute"))) || (code_string_equals(mname, "Normalize"))) {
-                            #line 7857 "./src/generator/c_gen.am"
+                            #line 7871 "./src/generator/c_gen.am"
                             return code_string_concat("Path_", mname);
                         }
                     }
-                    #line 7865 "./src/generator/c_gen.am"
+                    #line 7879 "./src/generator/c_gen.am"
                     code_string externalMangled = Amalgame_Compiler_CGen_ExternalClassMangled(self, tname);
-                    #line 7866 "./src/generator/c_gen.am"
+                    #line 7880 "./src/generator/c_gen.am"
                     if (String_Length(externalMangled) > 0LL) {
-                        #line 7867 "./src/generator/c_gen.am"
+                        #line 7881 "./src/generator/c_gen.am"
                         return code_string_concat((code_string_concat(externalMangled, "_")), mname);
                     }
-                    #line 7873 "./src/generator/c_gen.am"
+                    #line 7887 "./src/generator/c_gen.am"
                     code_string externalEnumMangled = Amalgame_Compiler_CGen_ExternalEnumMangled(self, tname);
-                    #line 7874 "./src/generator/c_gen.am"
+                    #line 7888 "./src/generator/c_gen.am"
                     if (String_Length(externalEnumMangled) > 0LL) {
-                        #line 7875 "./src/generator/c_gen.am"
+                        #line 7889 "./src/generator/c_gen.am"
                         return code_string_concat((code_string_concat(externalEnumMangled, "_")), mname);
                     }
-                    #line 7888 "./src/generator/c_gen.am"
+                    #line 7902 "./src/generator/c_gen.am"
                     code_bool isCoreStdlib = (((((((((code_string_equals(tname, "Console")) || (code_string_equals(tname, "Mcu"))) || (code_string_equals(tname, "File"))) || (code_string_equals(tname, "String"))) || (code_string_equals(tname, "List"))) || (code_string_equals(tname, "Env"))) || (code_string_equals(tname, "Process"))) || (code_string_equals(tname, "Regex"))) || (code_string_equals(tname, "Compress"))) || (code_string_equals(tname, "WebSocket"));
-                    #line 7889 "./src/generator/c_gen.am"
+                    #line 7903 "./src/generator/c_gen.am"
                     if (isCoreStdlib) {
-                        #line 7890 "./src/generator/c_gen.am"
+                        #line 7904 "./src/generator/c_gen.am"
                         return code_string_concat((code_string_concat(tname, "_")), mname);
                     }
-                    #line 7905 "./src/generator/c_gen.am"
+                    #line 7919 "./src/generator/c_gen.am"
                     if (Amalgame_Compiler_CGen_IsLocalClass(self, tname)) {
-                        #line 7906 "./src/generator/c_gen.am"
+                        #line 7920 "./src/generator/c_gen.am"
                         return code_string_concat((code_string_concat(Amalgame_Compiler_CGen_SymName(self, tname), "_")), mname);
                     }
-                    #line 7912 "./src/generator/c_gen.am"
+                    #line 7926 "./src/generator/c_gen.am"
                     code_string mangledPrefix = Amalgame_Compiler_CGen_PkgClassMangledPrefix(self, tname);
-                    #line 7913 "./src/generator/c_gen.am"
+                    #line 7927 "./src/generator/c_gen.am"
                     if (String_Length(mangledPrefix) > 0LL) {
-                        #line 7914 "./src/generator/c_gen.am"
+                        #line 7928 "./src/generator/c_gen.am"
                         return code_string_concat((code_string_concat(mangledPrefix, "_")), mname);
                     }
-                    #line 7917 "./src/generator/c_gen.am"
+                    #line 7931 "./src/generator/c_gen.am"
                     return code_string_concat((code_string_concat(Amalgame_Compiler_CGen_SymName(self, tname), "_")), mname);
                 }
-                #line 7920 "./src/generator/c_gen.am"
+                #line 7934 "./src/generator/c_gen.am"
                 code_string varType = Amalgame_Compiler_CGen_LocalTypeGet(self, tname);
-                #line 7921 "./src/generator/c_gen.am"
+                #line 7935 "./src/generator/c_gen.am"
                 code_string bareType = String_Replace(varType, "*", "");
-                #line 7922 "./src/generator/c_gen.am"
+                #line 7936 "./src/generator/c_gen.am"
                 if (String_Length(bareType) > 0LL) {
-                    #line 7933 "./src/generator/c_gen.am"
+                    #line 7947 "./src/generator/c_gen.am"
                     if (code_string_equals(bareType, "void")) {
-                        #line 7934 "./src/generator/c_gen.am"
+                        #line 7948 "./src/generator/c_gen.am"
                         code_bool isListM = (((((((code_string_equals(mname, "Get")) || (code_string_equals(mname, "Count"))) || (code_string_equals(mname, "Size"))) || (code_string_equals(mname, "Add"))) || (code_string_equals(mname, "Remove"))) || (code_string_equals(mname, "Clear"))) || (code_string_equals(mname, "IndexOf"))) || (code_string_equals(mname, "Contains"));
-                        #line 7935 "./src/generator/c_gen.am"
+                        #line 7949 "./src/generator/c_gen.am"
                         if (isListM) {
-                            #line 7936 "./src/generator/c_gen.am"
+                            #line 7950 "./src/generator/c_gen.am"
                             code_string mfirst = String_Substring(mname, 0LL, 1LL);
-                            #line 7937 "./src/generator/c_gen.am"
+                            #line 7951 "./src/generator/c_gen.am"
                             code_string mrest = String_Substring(mname, 1LL, String_Length(mname) - 1LL);
-                            #line 7938 "./src/generator/c_gen.am"
+                            #line 7952 "./src/generator/c_gen.am"
                             return code_string_concat((code_string_concat("AmalgameList_", String_ToLower(mfirst))), mrest);
                         }
                     }
-                    #line 7947 "./src/generator/c_gen.am"
+                    #line 7961 "./src/generator/c_gen.am"
                     if (code_string_equals(bareType, "AmalgameWebSocket")) {
-                        #line 7948 "./src/generator/c_gen.am"
+                        #line 7962 "./src/generator/c_gen.am"
                         return code_string_concat((code_string_concat(String_Replace(bareType, "Amalgame", ""), "_")), mname);
                     }
-                    #line 7951 "./src/generator/c_gen.am"
+                    #line 7965 "./src/generator/c_gen.am"
                     if (code_string_equals(bareType, "AmalgameRegexMatch")) {
-                        #line 7952 "./src/generator/c_gen.am"
+                        #line 7966 "./src/generator/c_gen.am"
                         return code_string_concat("Match_", mname);
                     }
-                    #line 7960 "./src/generator/c_gen.am"
+                    #line 7974 "./src/generator/c_gen.am"
                     if (code_string_equals(bareType, "code_string")) {
-                        #line 7961 "./src/generator/c_gen.am"
+                        #line 7975 "./src/generator/c_gen.am"
                         return code_string_concat("String_", mname);
                     }
-                    #line 7969 "./src/generator/c_gen.am"
+                    #line 7983 "./src/generator/c_gen.am"
                     if (code_string_equals(mname, "ToString")) {
-                        #line 7970 "./src/generator/c_gen.am"
+                        #line 7984 "./src/generator/c_gen.am"
                         if (code_string_equals(bareType, "i64")) {
                             return "String_FromInt";
                         }
-                        #line 7971 "./src/generator/c_gen.am"
+                        #line 7985 "./src/generator/c_gen.am"
                         if (code_string_equals(bareType, "double")) {
                             return "String_FromFloat";
                         }
-                        #line 7972 "./src/generator/c_gen.am"
+                        #line 7986 "./src/generator/c_gen.am"
                         if (code_string_equals(bareType, "code_bool")) {
                             return "String_FromBool";
                         }
                     }
-                    #line 7974 "./src/generator/c_gen.am"
+                    #line 7988 "./src/generator/c_gen.am"
                     return code_string_concat((code_string_concat(bareType, "_")), mname);
                 }
-                #line 7977 "./src/generator/c_gen.am"
+                #line 7991 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat(tname, "_")), mname);
             }
-            #line 7984 "./src/generator/c_gen.am"
+            #line 7998 "./src/generator/c_gen.am"
             if (lk == Amalgame_Compiler_NodeKind_CALL) {
-                #line 7985 "./src/generator/c_gen.am"
+                #line 7999 "./src/generator/c_gen.am"
                 code_string retT = Amalgame_Compiler_CGen_InferTypeFromExpr(self, callee->Left);
-                #line 7986 "./src/generator/c_gen.am"
+                #line 8000 "./src/generator/c_gen.am"
                 code_string bareR = String_Replace(retT, "*", "");
-                #line 7987 "./src/generator/c_gen.am"
+                #line 8001 "./src/generator/c_gen.am"
                 if (String_Length(bareR) > 0LL) {
-                    #line 7993 "./src/generator/c_gen.am"
+                    #line 8007 "./src/generator/c_gen.am"
                     if (((code_string_equals(bareR, "AmalgameList")) || (code_string_equals(bareR, "AmalgameMap"))) || (code_string_equals(bareR, "AmalgameSet"))) {
-                        #line 7994 "./src/generator/c_gen.am"
+                        #line 8008 "./src/generator/c_gen.am"
                         code_string first = String_Substring(mname, 0LL, 1LL);
-                        #line 7995 "./src/generator/c_gen.am"
+                        #line 8009 "./src/generator/c_gen.am"
                         code_string rest = String_Substring(mname, 1LL, String_Length(mname) - 1LL);
-                        #line 7996 "./src/generator/c_gen.am"
+                        #line 8010 "./src/generator/c_gen.am"
                         return code_string_concat((code_string_concat((code_string_concat(bareR, "_")), String_ToLower(first))), rest);
                     }
-                    #line 8001 "./src/generator/c_gen.am"
+                    #line 8015 "./src/generator/c_gen.am"
                     if (code_string_equals(mname, "ToString")) {
-                        #line 8002 "./src/generator/c_gen.am"
+                        #line 8016 "./src/generator/c_gen.am"
                         if (code_string_equals(bareR, "i64")) {
                             return "String_FromInt";
                         }
-                        #line 8003 "./src/generator/c_gen.am"
+                        #line 8017 "./src/generator/c_gen.am"
                         if (code_string_equals(bareR, "double")) {
                             return "String_FromFloat";
                         }
-                        #line 8004 "./src/generator/c_gen.am"
+                        #line 8018 "./src/generator/c_gen.am"
                         if (code_string_equals(bareR, "code_bool")) {
                             return "String_FromBool";
                         }
                     }
-                    #line 8006 "./src/generator/c_gen.am"
+                    #line 8020 "./src/generator/c_gen.am"
                     return code_string_concat((code_string_concat(bareR, "_")), mname);
                 }
             }
-            #line 8015 "./src/generator/c_gen.am"
+            #line 8029 "./src/generator/c_gen.am"
             if (lk == Amalgame_Compiler_NodeKind_CALL) {
-                #line 8016 "./src/generator/c_gen.am"
+                #line 8030 "./src/generator/c_gen.am"
                 code_string rt = Amalgame_Compiler_CGen_InferTypeFromExpr(self, callee->Left);
-                #line 8017 "./src/generator/c_gen.am"
+                #line 8031 "./src/generator/c_gen.am"
                 code_string bare = String_Replace(rt, "*", "");
-                #line 8018 "./src/generator/c_gen.am"
+                #line 8032 "./src/generator/c_gen.am"
                 if (String_Length(bare) > 0LL) {
-                    #line 8019 "./src/generator/c_gen.am"
+                    #line 8033 "./src/generator/c_gen.am"
                     if (((code_string_equals(bare, "AmalgameList")) || (code_string_equals(bare, "AmalgameMap"))) || (code_string_equals(bare, "AmalgameSet"))) {
-                        #line 8020 "./src/generator/c_gen.am"
+                        #line 8034 "./src/generator/c_gen.am"
                         code_string first = String_Substring(mname, 0LL, 1LL);
-                        #line 8021 "./src/generator/c_gen.am"
+                        #line 8035 "./src/generator/c_gen.am"
                         code_string rest = String_Substring(mname, 1LL, String_Length(mname) - 1LL);
-                        #line 8022 "./src/generator/c_gen.am"
+                        #line 8036 "./src/generator/c_gen.am"
                         return code_string_concat((code_string_concat((code_string_concat(bare, "_")), String_ToLower(first))), rest);
                     }
-                    #line 8024 "./src/generator/c_gen.am"
+                    #line 8038 "./src/generator/c_gen.am"
                     return code_string_concat((code_string_concat(bare, "_")), mname);
                 }
             }
-            #line 8035 "./src/generator/c_gen.am"
+            #line 8049 "./src/generator/c_gen.am"
             if (lk == Amalgame_Compiler_NodeKind_NEW_EXPR) {
-                #line 8036 "./src/generator/c_gen.am"
+                #line 8050 "./src/generator/c_gen.am"
                 code_string tname = callee->Left->Name;
-                #line 8037 "./src/generator/c_gen.am"
+                #line 8051 "./src/generator/c_gen.am"
                 code_string externalMangled = Amalgame_Compiler_CGen_ExternalClassMangled(self, tname);
-                #line 8038 "./src/generator/c_gen.am"
+                #line 8052 "./src/generator/c_gen.am"
                 if (String_Length(externalMangled) > 0LL) {
-                    #line 8039 "./src/generator/c_gen.am"
+                    #line 8053 "./src/generator/c_gen.am"
                     return code_string_concat((code_string_concat(externalMangled, "_")), mname);
                 }
-                #line 8041 "./src/generator/c_gen.am"
+                #line 8055 "./src/generator/c_gen.am"
                 code_bool isCoreStdlib = (((((((((code_string_equals(tname, "Console")) || (code_string_equals(tname, "Mcu"))) || (code_string_equals(tname, "File"))) || (code_string_equals(tname, "String"))) || (code_string_equals(tname, "List"))) || (code_string_equals(tname, "Env"))) || (code_string_equals(tname, "Process"))) || (code_string_equals(tname, "Regex"))) || (code_string_equals(tname, "Compress"))) || (code_string_equals(tname, "WebSocket"));
-                #line 8042 "./src/generator/c_gen.am"
+                #line 8056 "./src/generator/c_gen.am"
                 if (isCoreStdlib) {
-                    #line 8043 "./src/generator/c_gen.am"
+                    #line 8057 "./src/generator/c_gen.am"
                     return code_string_concat((code_string_concat(tname, "_")), mname);
                 }
-                #line 8045 "./src/generator/c_gen.am"
+                #line 8059 "./src/generator/c_gen.am"
                 code_string mangledPrefix = Amalgame_Compiler_CGen_PkgClassMangledPrefix(self, tname);
-                #line 8046 "./src/generator/c_gen.am"
+                #line 8060 "./src/generator/c_gen.am"
                 if (String_Length(mangledPrefix) > 0LL) {
-                    #line 8047 "./src/generator/c_gen.am"
+                    #line 8061 "./src/generator/c_gen.am"
                     return code_string_concat((code_string_concat(mangledPrefix, "_")), mname);
                 }
-                #line 8049 "./src/generator/c_gen.am"
+                #line 8063 "./src/generator/c_gen.am"
                 return code_string_concat((code_string_concat(Amalgame_Compiler_CGen_SymName(self, tname), "_")), mname);
             }
-            #line 8057 "./src/generator/c_gen.am"
+            #line 8071 "./src/generator/c_gen.am"
             if (lk == Amalgame_Compiler_NodeKind_MEMBER) {
-                #line 8058 "./src/generator/c_gen.am"
+                #line 8072 "./src/generator/c_gen.am"
                 if (callee->Left->Left != NULL) {
-                    #line 8059 "./src/generator/c_gen.am"
+                    #line 8073 "./src/generator/c_gen.am"
                     Amalgame_Compiler_NodeKind llk = callee->Left->Left->Kind;
-                    #line 8060 "./src/generator/c_gen.am"
+                    #line 8074 "./src/generator/c_gen.am"
                     if (llk == Amalgame_Compiler_NodeKind_THIS_EXPR) {
-                        #line 8061 "./src/generator/c_gen.am"
+                        #line 8075 "./src/generator/c_gen.am"
                         code_string fname = callee->Left->Name;
-                        #line 8062 "./src/generator/c_gen.am"
+                        #line 8076 "./src/generator/c_gen.am"
                         code_string ftype = Amalgame_Compiler_CGen_FieldTypeGet(self, self->CurrentClass, fname);
-                        #line 8063 "./src/generator/c_gen.am"
+                        #line 8077 "./src/generator/c_gen.am"
                         code_string bare = String_Replace(ftype, "*", "");
-                        #line 8064 "./src/generator/c_gen.am"
+                        #line 8078 "./src/generator/c_gen.am"
                         if (String_Length(bare) > 0LL) {
-                            #line 8065 "./src/generator/c_gen.am"
+                            #line 8079 "./src/generator/c_gen.am"
                             return code_string_concat((code_string_concat(bare, "_")), mname);
                         }
                     }
-                    #line 8068 "./src/generator/c_gen.am"
+                    #line 8082 "./src/generator/c_gen.am"
                     if (llk == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-                        #line 8077 "./src/generator/c_gen.am"
+                        #line 8091 "./src/generator/c_gen.am"
                         code_string vname = callee->Left->Left->Name;
-                        #line 8078 "./src/generator/c_gen.am"
+                        #line 8092 "./src/generator/c_gen.am"
                         code_string vtype = Amalgame_Compiler_CGen_LocalTypeGet(self, vname);
-                        #line 8079 "./src/generator/c_gen.am"
+                        #line 8093 "./src/generator/c_gen.am"
                         code_string vbare = String_Replace(vtype, "*", "");
-                        #line 8080 "./src/generator/c_gen.am"
+                        #line 8094 "./src/generator/c_gen.am"
                         if (String_Length(vbare) > 0LL) {
-                            #line 8081 "./src/generator/c_gen.am"
+                            #line 8095 "./src/generator/c_gen.am"
                             code_string fname = callee->Left->Name;
-                            #line 8082 "./src/generator/c_gen.am"
+                            #line 8096 "./src/generator/c_gen.am"
                             code_string ftype = Amalgame_Compiler_CGen_FieldTypeGet(self, vbare, fname);
-                            #line 8083 "./src/generator/c_gen.am"
+                            #line 8097 "./src/generator/c_gen.am"
                             code_string fbare = String_Replace(ftype, "*", "");
-                            #line 8084 "./src/generator/c_gen.am"
+                            #line 8098 "./src/generator/c_gen.am"
                             if (String_Length(fbare) > 0LL) {
-                                #line 8085 "./src/generator/c_gen.am"
+                                #line 8099 "./src/generator/c_gen.am"
                                 return code_string_concat((code_string_concat(fbare, "_")), mname);
                             }
                         }
                     }
                 }
-                #line 8097 "./src/generator/c_gen.am"
+                #line 8111 "./src/generator/c_gen.am"
                 code_string recvClass = Amalgame_Compiler_CGen_ResolveReceiverClass(self, callee->Left);
-                #line 8098 "./src/generator/c_gen.am"
+                #line 8112 "./src/generator/c_gen.am"
                 if (String_Length(recvClass) > 0LL) {
-                    #line 8099 "./src/generator/c_gen.am"
+                    #line 8113 "./src/generator/c_gen.am"
                     if (((code_string_equals(recvClass, "AmalgameList")) || (code_string_equals(recvClass, "AmalgameMap"))) || (code_string_equals(recvClass, "AmalgameSet"))) {
-                        #line 8100 "./src/generator/c_gen.am"
+                        #line 8114 "./src/generator/c_gen.am"
                         code_string cf = String_Substring(mname, 0LL, 1LL);
-                        #line 8101 "./src/generator/c_gen.am"
+                        #line 8115 "./src/generator/c_gen.am"
                         code_string cr = String_Substring(mname, 1LL, String_Length(mname) - 1LL);
-                        #line 8102 "./src/generator/c_gen.am"
+                        #line 8116 "./src/generator/c_gen.am"
                         return code_string_concat((code_string_concat((code_string_concat(recvClass, "_")), String_ToLower(cf))), cr);
                     }
-                    #line 8104 "./src/generator/c_gen.am"
+                    #line 8118 "./src/generator/c_gen.am"
                     return code_string_concat((code_string_concat(recvClass, "_")), mname);
                 }
             }
         }
-        #line 8108 "./src/generator/c_gen.am"
+        #line 8122 "./src/generator/c_gen.am"
         code_string target = Amalgame_Compiler_CGen_EmitExprStr(self, callee->Left);
-        #line 8109 "./src/generator/c_gen.am"
+        #line 8123 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat(target, "_")), mname);
     }
-    #line 8111 "./src/generator/c_gen.am"
+    #line 8125 "./src/generator/c_gen.am"
     return Amalgame_Compiler_CGen_EmitExprStr(self, callee);
 }
 
 static code_bool Amalgame_Compiler_CGen_IsEnum(Amalgame_Compiler_CGen* self, code_string t) {
-    #line 8117 "./src/generator/c_gen.am"
+    #line 8131 "./src/generator/c_gen.am"
     i64 n = AmalgameList_count(self->EnumNames);
-    #line 8118 "./src/generator/c_gen.am"
+    #line 8132 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 8119 "./src/generator/c_gen.am"
+        #line 8133 "./src/generator/c_gen.am"
         code_string e = (code_string)AmalgameList_get(self->EnumNames, i);
-        #line 8120 "./src/generator/c_gen.am"
+        #line 8134 "./src/generator/c_gen.am"
         if (code_string_equals(e, t)) {
             return 1;
         }
     }
-    #line 8122 "./src/generator/c_gen.am"
+    #line 8136 "./src/generator/c_gen.am"
     return 0;
 }
 
 static code_bool Amalgame_Compiler_CGen_IsCPointerType(Amalgame_Compiler_CGen* self, code_string ct) {
-    #line 8130 "./src/generator/c_gen.am"
+    #line 8144 "./src/generator/c_gen.am"
     if (code_string_equals(ct, "code_string")) {
         return 1;
     }
-    #line 8131 "./src/generator/c_gen.am"
+    #line 8145 "./src/generator/c_gen.am"
     if (String_EndsWith(ct, "*")) {
         return 1;
     }
-    #line 8132 "./src/generator/c_gen.am"
+    #line 8146 "./src/generator/c_gen.am"
     return 0;
 }
 
 static code_string Amalgame_Compiler_CGen_BoxAsVoid(Amalgame_Compiler_CGen* self, code_string expr) {
-    #line 8154 "./src/generator/c_gen.am"
+    #line 8168 "./src/generator/c_gen.am"
     return code_string_concat((code_string_concat("AMALGAME_BOX(", expr)), ")");
 }
 
 static code_bool Amalgame_Compiler_CGen_IsFloatC(Amalgame_Compiler_CGen* self, code_string ctype) {
-    #line 8158 "./src/generator/c_gen.am"
+    #line 8172 "./src/generator/c_gen.am"
     return (code_string_equals(ctype, "double")) || (code_string_equals(ctype, "float"));
 }
 
 static code_string Amalgame_Compiler_CGen_BoxAsVoidFor(Amalgame_Compiler_CGen* self, code_string slotC, code_string expr) {
-    #line 8166 "./src/generator/c_gen.am"
+    #line 8180 "./src/generator/c_gen.am"
     if (Amalgame_Compiler_CGen_IsFloatC(self, slotC)) {
-        #line 8167 "./src/generator/c_gen.am"
+        #line 8181 "./src/generator/c_gen.am"
         return Amalgame_Compiler_CGen_BoxAsVoid(self, code_string_concat((code_string_concat("(double)(", expr)), ")"));
     }
-    #line 8169 "./src/generator/c_gen.am"
+    #line 8183 "./src/generator/c_gen.am"
     return Amalgame_Compiler_CGen_BoxAsVoid(self, expr);
 }
 
 static code_string Amalgame_Compiler_CGen_UnboxScalar(Amalgame_Compiler_CGen* self, code_string ctype, code_string expr) {
-    #line 8179 "./src/generator/c_gen.am"
+    #line 8193 "./src/generator/c_gen.am"
     if (code_string_equals(ctype, "double")) {
-        #line 8180 "./src/generator/c_gen.am"
+        #line 8194 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat("amalgame_unbox_double((void*)(intptr_t)(", expr)), "))");
     }
-    #line 8182 "./src/generator/c_gen.am"
+    #line 8196 "./src/generator/c_gen.am"
     if (code_string_equals(ctype, "float")) {
-        #line 8183 "./src/generator/c_gen.am"
+        #line 8197 "./src/generator/c_gen.am"
         return code_string_concat((code_string_concat("((float)amalgame_unbox_double((void*)(intptr_t)(", expr)), ")))");
     }
-    #line 8185 "./src/generator/c_gen.am"
+    #line 8199 "./src/generator/c_gen.am"
     return code_string_concat((code_string_concat((code_string_concat("(", ctype)), ")(intptr_t)")), expr);
 }
 
 static void Amalgame_Compiler_CGen_RecordClosureArgs(Amalgame_Compiler_CGen* self, code_string scope, code_string name, AmalgameList* parts) {
-    #line 8192 "./src/generator/c_gen.am"
+    #line 8206 "./src/generator/c_gen.am"
     i64 pc = AmalgameList_count(parts);
-    #line 8193 "./src/generator/c_gen.am"
+    #line 8207 "./src/generator/c_gen.am"
     i64 na = pc - 1LL;
-    #line 8194 "./src/generator/c_gen.am"
+    #line 8208 "./src/generator/c_gen.am"
     for (i64 ai = 0LL; ai < na; ai++) {
-        #line 8195 "./src/generator/c_gen.am"
+        #line 8209 "./src/generator/c_gen.am"
         code_string araw = String_Trim((code_string)AmalgameList_get(parts, ai));
-        #line 8196 "./src/generator/c_gen.am"
+        #line 8210 "./src/generator/c_gen.am"
         if (String_Length(araw) > 0LL) {
-            #line 8197 "./src/generator/c_gen.am"
+            #line 8211 "./src/generator/c_gen.am"
             Amalgame_Compiler_CGen_ListElemSet(self, code_string_concat((code_string_concat((code_string_concat(scope, "__closure_arg")), String_FromInt(ai))), "__"), name, Amalgame_Compiler_CGen_TypeToC(self, araw));
         }
     }
 }
 
 static code_string Amalgame_Compiler_CGen_CallRetRaw(Amalgame_Compiler_CGen* self, Amalgame_Compiler_AstNode* call) {
-    #line 8207 "./src/generator/c_gen.am"
+    #line 8221 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* callee = call->Left;
-    #line 8208 "./src/generator/c_gen.am"
+    #line 8222 "./src/generator/c_gen.am"
     if (callee == NULL) {
         return "";
     }
-    #line 8210 "./src/generator/c_gen.am"
+    #line 8224 "./src/generator/c_gen.am"
     if (callee->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-        #line 8211 "./src/generator/c_gen.am"
+        #line 8225 "./src/generator/c_gen.am"
         if (String_Length(Amalgame_Compiler_CGen_LocalTypeGet(self, callee->Name)) > 0LL) {
             return "";
         }
-        #line 8212 "./src/generator/c_gen.am"
+        #line 8226 "./src/generator/c_gen.am"
         return Amalgame_Compiler_CGen_MethodRetRawGet(self, self->CurrentClass, callee->Name);
     }
-    #line 8214 "./src/generator/c_gen.am"
+    #line 8228 "./src/generator/c_gen.am"
     if ((callee->Kind != Amalgame_Compiler_NodeKind_MEMBER) || (callee->Left == NULL)) {
         return "";
     }
-    #line 8215 "./src/generator/c_gen.am"
+    #line 8229 "./src/generator/c_gen.am"
     if (callee->Left->Kind == Amalgame_Compiler_NodeKind_THIS_EXPR) {
-        #line 8216 "./src/generator/c_gen.am"
+        #line 8230 "./src/generator/c_gen.am"
         return Amalgame_Compiler_CGen_MethodRetRawGet(self, self->CurrentClass, callee->Name);
     }
-    #line 8218 "./src/generator/c_gen.am"
+    #line 8232 "./src/generator/c_gen.am"
     if (callee->Left->Kind != Amalgame_Compiler_NodeKind_IDENTIFIER) {
         return "";
     }
-    #line 8219 "./src/generator/c_gen.am"
+    #line 8233 "./src/generator/c_gen.am"
     code_string recvName = callee->Left->Name;
-    #line 8220 "./src/generator/c_gen.am"
+    #line 8234 "./src/generator/c_gen.am"
     code_string recvType = Amalgame_Compiler_CGen_LocalTypeGet(self, recvName);
-    #line 8221 "./src/generator/c_gen.am"
+    #line 8235 "./src/generator/c_gen.am"
     if (String_Length(recvType) > 0LL) {
-        #line 8222 "./src/generator/c_gen.am"
+        #line 8236 "./src/generator/c_gen.am"
         code_string bareT = String_Replace(recvType, "*", "");
-        #line 8223 "./src/generator/c_gen.am"
+        #line 8237 "./src/generator/c_gen.am"
         if (String_Length(bareT) > 0LL) {
             return Amalgame_Compiler_CGen_MethodRetRawGet(self, bareT, callee->Name);
         }
-        #line 8224 "./src/generator/c_gen.am"
+        #line 8238 "./src/generator/c_gen.am"
         return "";
     }
-    #line 8226 "./src/generator/c_gen.am"
+    #line 8240 "./src/generator/c_gen.am"
     code_string retRaw = Amalgame_Compiler_CGen_MethodRetRawGet(self, recvName, callee->Name);
-    #line 8227 "./src/generator/c_gen.am"
+    #line 8241 "./src/generator/c_gen.am"
     if ((String_Length(retRaw) == 0LL) && (String_Length(self->NsPrefix) > 0LL)) {
-        #line 8228 "./src/generator/c_gen.am"
+        #line 8242 "./src/generator/c_gen.am"
         retRaw = Amalgame_Compiler_CGen_MethodRetRawGet(self, code_string_concat((code_string_concat(self->NsPrefix, "_")), recvName), callee->Name);
     }
-    #line 8230 "./src/generator/c_gen.am"
+    #line 8244 "./src/generator/c_gen.am"
     if (String_Length(retRaw) == 0LL) {
-        #line 8231 "./src/generator/c_gen.am"
+        #line 8245 "./src/generator/c_gen.am"
         code_string extMangled = Amalgame_Compiler_CGen_ExternalClassMangled(self, recvName);
-        #line 8232 "./src/generator/c_gen.am"
+        #line 8246 "./src/generator/c_gen.am"
         if (String_Length(extMangled) > 0LL) {
-            #line 8233 "./src/generator/c_gen.am"
+            #line 8247 "./src/generator/c_gen.am"
             retRaw = Amalgame_Compiler_CGen_MethodRetRawGet(self, extMangled, callee->Name);
         }
     }
-    #line 8236 "./src/generator/c_gen.am"
+    #line 8250 "./src/generator/c_gen.am"
     return retRaw;
 }
 
 static code_string Amalgame_Compiler_CGen_ClosureArgC(Amalgame_Compiler_CGen* self, code_string scope, code_string name, i64 i) {
-    #line 8240 "./src/generator/c_gen.am"
+    #line 8254 "./src/generator/c_gen.am"
     return Amalgame_Compiler_CGen_ListElemGet(self, code_string_concat((code_string_concat((code_string_concat(scope, "__closure_arg")), String_FromInt(i))), "__"), name);
 }
 
 static code_string Amalgame_Compiler_CGen_TypeToC(Amalgame_Compiler_CGen* self, code_string t) {
-    #line 8244 "./src/generator/c_gen.am"
+    #line 8258 "./src/generator/c_gen.am"
     if (code_string_equals(t, "int")) {
         return "i64";
     }
-    #line 8245 "./src/generator/c_gen.am"
+    #line 8259 "./src/generator/c_gen.am"
     if (code_string_equals(t, "float")) {
         return "double";
     }
-    #line 8246 "./src/generator/c_gen.am"
+    #line 8260 "./src/generator/c_gen.am"
     if (code_string_equals(t, "bool")) {
         return "code_bool";
     }
-    #line 8247 "./src/generator/c_gen.am"
+    #line 8261 "./src/generator/c_gen.am"
     if (code_string_equals(t, "string")) {
         return "code_string";
     }
-    #line 8248 "./src/generator/c_gen.am"
+    #line 8262 "./src/generator/c_gen.am"
     if (code_string_equals(t, "void")) {
         return "void";
     }
-    #line 8249 "./src/generator/c_gen.am"
+    #line 8263 "./src/generator/c_gen.am"
     if (code_string_equals(t, "")) {
         return "void";
     }
-    #line 8255 "./src/generator/c_gen.am"
+    #line 8269 "./src/generator/c_gen.am"
     if (code_string_equals(t, "Closure")) {
         return "AmalgameClosure*";
     }
-    #line 8260 "./src/generator/c_gen.am"
+    #line 8274 "./src/generator/c_gen.am"
     if (String_StartsWith(t, "Closure<")) {
         return "AmalgameClosure*";
     }
-    #line 8262 "./src/generator/c_gen.am"
+    #line 8276 "./src/generator/c_gen.am"
     if (String_EndsWith(t, "[]")) {
-        #line 8263 "./src/generator/c_gen.am"
+        #line 8277 "./src/generator/c_gen.am"
         code_string inner = String_Substring(t, 0LL, String_Length(t) - 2LL);
-        #line 8264 "./src/generator/c_gen.am"
+        #line 8278 "./src/generator/c_gen.am"
         return code_string_concat(Amalgame_Compiler_CGen_TypeToC(self, inner), "*");
     }
-    #line 8266 "./src/generator/c_gen.am"
+    #line 8280 "./src/generator/c_gen.am"
     if (String_EndsWith(t, "?")) {
-        #line 8272 "./src/generator/c_gen.am"
+        #line 8286 "./src/generator/c_gen.am"
         code_string inner = String_Substring(t, 0LL, String_Length(t) - 1LL);
-        #line 8273 "./src/generator/c_gen.am"
+        #line 8287 "./src/generator/c_gen.am"
         return Amalgame_Compiler_CGen_TypeToC(self, inner);
     }
-    #line 8275 "./src/generator/c_gen.am"
+    #line 8289 "./src/generator/c_gen.am"
     if (String_StartsWith(t, "List<")) {
-        #line 8276 "./src/generator/c_gen.am"
+        #line 8290 "./src/generator/c_gen.am"
         return "AmalgameList*";
     }
-    #line 8278 "./src/generator/c_gen.am"
+    #line 8292 "./src/generator/c_gen.am"
     if (String_StartsWith(t, "Map<")) {
-        #line 8279 "./src/generator/c_gen.am"
+        #line 8293 "./src/generator/c_gen.am"
         return "AmalgameMap*";
     }
-    #line 8281 "./src/generator/c_gen.am"
+    #line 8295 "./src/generator/c_gen.am"
     if (String_StartsWith(t, "Set<")) {
-        #line 8282 "./src/generator/c_gen.am"
+        #line 8296 "./src/generator/c_gen.am"
         return "AmalgameSet*";
     }
-    #line 8285 "./src/generator/c_gen.am"
+    #line 8299 "./src/generator/c_gen.am"
     code_string genBase = Amalgame_Compiler_CGen_GenBaseName(self, t);
-    #line 8286 "./src/generator/c_gen.am"
+    #line 8300 "./src/generator/c_gen.am"
     if (String_Length(genBase) > 0LL) {
         return Amalgame_Compiler_CGen_TypeToC(self, genBase);
     }
-    #line 8287 "./src/generator/c_gen.am"
+    #line 8301 "./src/generator/c_gen.am"
     if (code_string_equals(t, "List")) {
         return "AmalgameList*";
     }
-    #line 8288 "./src/generator/c_gen.am"
+    #line 8302 "./src/generator/c_gen.am"
     if (code_string_equals(t, "Map")) {
         return "AmalgameMap*";
     }
-    #line 8289 "./src/generator/c_gen.am"
+    #line 8303 "./src/generator/c_gen.am"
     if (code_string_equals(t, "Set")) {
         return "AmalgameSet*";
     }
-    #line 8293 "./src/generator/c_gen.am"
+    #line 8307 "./src/generator/c_gen.am"
     if (code_string_equals(t, "Match")) {
         return "AmalgameRegexMatch*";
     }
-    #line 8294 "./src/generator/c_gen.am"
+    #line 8308 "./src/generator/c_gen.am"
     if (code_string_equals(t, "WebSocket")) {
         return "AmalgameWebSocket*";
     }
-    #line 8295 "./src/generator/c_gen.am"
+    #line 8309 "./src/generator/c_gen.am"
     if (Amalgame_Compiler_CGen_IsEnum(self, t)) {
-        #line 8296 "./src/generator/c_gen.am"
+        #line 8310 "./src/generator/c_gen.am"
         return Amalgame_Compiler_CGen_SymName(self, t);
     }
-    #line 8301 "./src/generator/c_gen.am"
+    #line 8315 "./src/generator/c_gen.am"
     code_string ifaceM = Amalgame_Compiler_CGen_IfaceMangledFor(self, t);
-    #line 8302 "./src/generator/c_gen.am"
+    #line 8316 "./src/generator/c_gen.am"
     if (String_Length(ifaceM) > 0LL) {
-        #line 8303 "./src/generator/c_gen.am"
+        #line 8317 "./src/generator/c_gen.am"
         return ifaceM;
     }
-    #line 8309 "./src/generator/c_gen.am"
+    #line 8323 "./src/generator/c_gen.am"
     code_string externalMangled = Amalgame_Compiler_CGen_ExternalClassMangled(self, t);
-    #line 8310 "./src/generator/c_gen.am"
+    #line 8324 "./src/generator/c_gen.am"
     if (String_Length(externalMangled) > 0LL) {
-        #line 8311 "./src/generator/c_gen.am"
+        #line 8325 "./src/generator/c_gen.am"
         return code_string_concat(externalMangled, "*");
     }
-    #line 8317 "./src/generator/c_gen.am"
+    #line 8331 "./src/generator/c_gen.am"
     code_string externalEnumMangled = Amalgame_Compiler_CGen_ExternalEnumMangled(self, t);
-    #line 8318 "./src/generator/c_gen.am"
+    #line 8332 "./src/generator/c_gen.am"
     if (String_Length(externalEnumMangled) > 0LL) {
-        #line 8319 "./src/generator/c_gen.am"
+        #line 8333 "./src/generator/c_gen.am"
         return externalEnumMangled;
     }
-    #line 8328 "./src/generator/c_gen.am"
+    #line 8342 "./src/generator/c_gen.am"
     i64 opaqueCount = AmalgameList_count(self->PkgOpaqueTypes);
-    #line 8329 "./src/generator/c_gen.am"
+    #line 8343 "./src/generator/c_gen.am"
     for (i64 oi = 0LL; oi < opaqueCount; oi++) {
-        #line 8330 "./src/generator/c_gen.am"
+        #line 8344 "./src/generator/c_gen.am"
         if (code_string_equals((code_string)AmalgameList_get(self->PkgOpaqueTypes, oi), t)) {
-            #line 8331 "./src/generator/c_gen.am"
+            #line 8345 "./src/generator/c_gen.am"
             return code_string_concat(t, "*");
         }
     }
-    #line 8342 "./src/generator/c_gen.am"
+    #line 8356 "./src/generator/c_gen.am"
     code_string pkgMangled = Amalgame_Compiler_CGen_PkgClassMangledPrefix(self, t);
-    #line 8343 "./src/generator/c_gen.am"
+    #line 8357 "./src/generator/c_gen.am"
     if ((String_Length(pkgMangled) > 0LL) && !Amalgame_Compiler_CGen_IsLocalClass(self, t)) {
-        #line 8347 "./src/generator/c_gen.am"
+        #line 8361 "./src/generator/c_gen.am"
         code_string rtC = Amalgame_Compiler_CGen_PkgRuntimeClassCType(self, t);
-        #line 8348 "./src/generator/c_gen.am"
+        #line 8362 "./src/generator/c_gen.am"
         if (String_Length(rtC) > 0LL) {
             return code_string_concat(rtC, "*");
         }
-        #line 8349 "./src/generator/c_gen.am"
+        #line 8363 "./src/generator/c_gen.am"
         return code_string_concat(pkgMangled, "*");
     }
-    #line 8351 "./src/generator/c_gen.am"
+    #line 8365 "./src/generator/c_gen.am"
     code_string sym = Amalgame_Compiler_CGen_SymName(self, t);
-    #line 8353 "./src/generator/c_gen.am"
+    #line 8367 "./src/generator/c_gen.am"
     if (String_Length(t) == 1LL) {
-        #line 8354 "./src/generator/c_gen.am"
+        #line 8368 "./src/generator/c_gen.am"
         code_string fc = String_Substring(t, 0LL, 1LL);
-        #line 8355 "./src/generator/c_gen.am"
+        #line 8369 "./src/generator/c_gen.am"
         code_bool isUp = code_string_equals(fc, String_ToUpper(fc));
-        #line 8356 "./src/generator/c_gen.am"
+        #line 8370 "./src/generator/c_gen.am"
         if (isUp) {
             return "void*";
         }
     }
-    #line 8358 "./src/generator/c_gen.am"
+    #line 8372 "./src/generator/c_gen.am"
     if (Amalgame_Compiler_CGen_IsEnum(self, sym)) {
-        #line 8359 "./src/generator/c_gen.am"
+        #line 8373 "./src/generator/c_gen.am"
         return sym;
     }
-    #line 8362 "./src/generator/c_gen.am"
+    #line 8376 "./src/generator/c_gen.am"
     code_string algKey = code_string_concat("__alg__", sym);
-    #line 8363 "./src/generator/c_gen.am"
+    #line 8377 "./src/generator/c_gen.am"
     i64 en2 = AmalgameList_count(self->EnumNames);
-    #line 8364 "./src/generator/c_gen.am"
+    #line 8378 "./src/generator/c_gen.am"
     for (i64 ei2 = 0LL; ei2 < en2; ei2++) {
-        #line 8365 "./src/generator/c_gen.am"
+        #line 8379 "./src/generator/c_gen.am"
         if (code_string_equals((code_string)AmalgameList_get(self->EnumNames, ei2), algKey)) {
             return sym;
         }
     }
-    #line 8367 "./src/generator/c_gen.am"
+    #line 8381 "./src/generator/c_gen.am"
     return code_string_concat(sym, "*");
 }
 
@@ -21003,643 +21025,643 @@ static void Amalgame_Compiler_DispatchPlan_BuildSlots(Amalgame_Compiler_Dispatch
 
 Amalgame_Compiler_DispatchPlan* Amalgame_Compiler_DispatchPlan_new() {
     Amalgame_Compiler_DispatchPlan* self = (Amalgame_Compiler_DispatchPlan*) GC_MALLOC(sizeof(Amalgame_Compiler_DispatchPlan));
-    #line 8421 "./src/generator/c_gen.am"
+    #line 8435 "./src/generator/c_gen.am"
     self->Keys = AmalgameList_new();
-    #line 8422 "./src/generator/c_gen.am"
+    #line 8436 "./src/generator/c_gen.am"
     self->Units = AmalgameList_new();
-    #line 8423 "./src/generator/c_gen.am"
+    #line 8437 "./src/generator/c_gen.am"
     self->CNames = AmalgameList_new();
-    #line 8424 "./src/generator/c_gen.am"
+    #line 8438 "./src/generator/c_gen.am"
     self->Decls = AmalgameList_new();
-    #line 8425 "./src/generator/c_gen.am"
+    #line 8439 "./src/generator/c_gen.am"
     self->Index = AmalgameMap_new();
-    #line 8426 "./src/generator/c_gen.am"
+    #line 8440 "./src/generator/c_gen.am"
     self->ByC = AmalgameMap_new();
-    #line 8427 "./src/generator/c_gen.am"
+    #line 8441 "./src/generator/c_gen.am"
     self->ParentIdx = AmalgameList_new();
-    #line 8428 "./src/generator/c_gen.am"
+    #line 8442 "./src/generator/c_gen.am"
     self->BuiltCount = -1LL;
-    #line 8429 "./src/generator/c_gen.am"
+    #line 8443 "./src/generator/c_gen.am"
     self->VtTree = AmalgameMap_new();
-    #line 8430 "./src/generator/c_gen.am"
+    #line 8444 "./src/generator/c_gen.am"
     self->SlotCsv = AmalgameMap_new();
-    #line 8431 "./src/generator/c_gen.am"
+    #line 8445 "./src/generator/c_gen.am"
     self->OwnerOf = AmalgameMap_new();
-    #line 8432 "./src/generator/c_gen.am"
+    #line 8446 "./src/generator/c_gen.am"
     self->IntroOf = AmalgameMap_new();
-    #line 8433 "./src/generator/c_gen.am"
+    #line 8447 "./src/generator/c_gen.am"
     self->Done = AmalgameMap_new();
-    #line 8434 "./src/generator/c_gen.am"
+    #line 8448 "./src/generator/c_gen.am"
     self->HasKids = AmalgameMap_new();
     return self;
 }
 
 void Amalgame_Compiler_DispatchPlan_Add(Amalgame_Compiler_DispatchPlan* self, code_string unit, Amalgame_Compiler_AstNode* decl, code_string cname) {
-    #line 8440 "./src/generator/c_gen.am"
+    #line 8454 "./src/generator/c_gen.am"
     if (decl == NULL) {
         return;
     }
-    #line 8441 "./src/generator/c_gen.am"
+    #line 8455 "./src/generator/c_gen.am"
     if ((decl->Kind != Amalgame_Compiler_NodeKind_CLASS_DECL) || decl->Flag2) {
         return;
     }
-    #line 8442 "./src/generator/c_gen.am"
+    #line 8456 "./src/generator/c_gen.am"
     code_string key = code_string_concat((code_string_concat(unit, "|")), decl->Name);
-    #line 8443 "./src/generator/c_gen.am"
+    #line 8457 "./src/generator/c_gen.am"
     if (AmalgameMap_has(self->Index, key)) {
         return;
     }
-    #line 8444 "./src/generator/c_gen.am"
+    #line 8458 "./src/generator/c_gen.am"
     AmalgameMap_set(self->Index, key, AMALGAME_BOX(String_FromInt(AmalgameList_count(self->Keys))));
-    #line 8445 "./src/generator/c_gen.am"
+    #line 8459 "./src/generator/c_gen.am"
     AmalgameList_add(self->Keys, AMALGAME_BOX(key));
-    #line 8446 "./src/generator/c_gen.am"
+    #line 8460 "./src/generator/c_gen.am"
     AmalgameList_add(self->Units, AMALGAME_BOX(unit));
-    #line 8447 "./src/generator/c_gen.am"
+    #line 8461 "./src/generator/c_gen.am"
     AmalgameList_add(self->CNames, AMALGAME_BOX(cname));
-    #line 8448 "./src/generator/c_gen.am"
+    #line 8462 "./src/generator/c_gen.am"
     AmalgameList_add(self->Decls, AMALGAME_BOX(decl));
-    #line 8449 "./src/generator/c_gen.am"
+    #line 8463 "./src/generator/c_gen.am"
     if ((String_Length(cname) > 0LL) && !AmalgameMap_has(self->ByC, cname)) {
         AmalgameMap_set(self->ByC, cname, AMALGAME_BOX(key));
     }
 }
 
 code_bool Amalgame_Compiler_DispatchPlan_Empty(Amalgame_Compiler_DispatchPlan* self) {
-    #line 8453 "./src/generator/c_gen.am"
+    #line 8467 "./src/generator/c_gen.am"
     return AmalgameList_count(self->Keys) == 0LL;
 }
 
 code_string Amalgame_Compiler_DispatchPlan_KeyOfC(Amalgame_Compiler_DispatchPlan* self, code_string cname) {
-    #line 8458 "./src/generator/c_gen.am"
+    #line 8472 "./src/generator/c_gen.am"
     if (AmalgameMap_has(self->ByC, cname)) {
         return (code_string)AmalgameMap_get(self->ByC, cname);
     }
-    #line 8459 "./src/generator/c_gen.am"
+    #line 8473 "./src/generator/c_gen.am"
     return "";
 }
 
 code_string Amalgame_Compiler_DispatchPlan_KeyForName(Amalgame_Compiler_DispatchPlan* self, code_string name) {
-    #line 8464 "./src/generator/c_gen.am"
+    #line 8478 "./src/generator/c_gen.am"
     i64 n = AmalgameList_count(self->Keys);
-    #line 8465 "./src/generator/c_gen.am"
+    #line 8479 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 8466 "./src/generator/c_gen.am"
+        #line 8480 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* di = (Amalgame_Compiler_AstNode*)AmalgameList_get(self->Decls, i);
-        #line 8467 "./src/generator/c_gen.am"
+        #line 8481 "./src/generator/c_gen.am"
         if (code_string_equals(di->Name, name)) {
             return (code_string)AmalgameList_get(self->Keys, i);
         }
     }
-    #line 8469 "./src/generator/c_gen.am"
+    #line 8483 "./src/generator/c_gen.am"
     return "";
 }
 
 code_string Amalgame_Compiler_DispatchPlan_CNameOf(Amalgame_Compiler_DispatchPlan* self, code_string key) {
-    #line 8473 "./src/generator/c_gen.am"
+    #line 8487 "./src/generator/c_gen.am"
     i64 i = Amalgame_Compiler_DispatchPlan_Idx(self, key);
-    #line 8474 "./src/generator/c_gen.am"
+    #line 8488 "./src/generator/c_gen.am"
     if (i < 0LL) {
         return "";
     }
-    #line 8475 "./src/generator/c_gen.am"
+    #line 8489 "./src/generator/c_gen.am"
     return (code_string)AmalgameList_get(self->CNames, i);
 }
 
 Amalgame_Compiler_AstNode* Amalgame_Compiler_DispatchPlan_DeclOf(Amalgame_Compiler_DispatchPlan* self, code_string key) {
-    #line 8479 "./src/generator/c_gen.am"
+    #line 8493 "./src/generator/c_gen.am"
     i64 i = Amalgame_Compiler_DispatchPlan_Idx(self, key);
-    #line 8480 "./src/generator/c_gen.am"
+    #line 8494 "./src/generator/c_gen.am"
     if (i < 0LL) {
         return NULL;
     }
-    #line 8481 "./src/generator/c_gen.am"
+    #line 8495 "./src/generator/c_gen.am"
     return (Amalgame_Compiler_AstNode*)AmalgameList_get(self->Decls, i);
 }
 
 code_string Amalgame_Compiler_DispatchPlan_ParentOf(Amalgame_Compiler_DispatchPlan* self, code_string key) {
-    #line 8485 "./src/generator/c_gen.am"
+    #line 8499 "./src/generator/c_gen.am"
     Amalgame_Compiler_DispatchPlan_Build(self);
-    #line 8486 "./src/generator/c_gen.am"
+    #line 8500 "./src/generator/c_gen.am"
     i64 i = Amalgame_Compiler_DispatchPlan_Idx(self, key);
-    #line 8487 "./src/generator/c_gen.am"
+    #line 8501 "./src/generator/c_gen.am"
     if (i < 0LL) {
         return "";
     }
-    #line 8488 "./src/generator/c_gen.am"
+    #line 8502 "./src/generator/c_gen.am"
     i64 p = String_ToInt((code_string)AmalgameList_get(self->ParentIdx, i));
-    #line 8489 "./src/generator/c_gen.am"
+    #line 8503 "./src/generator/c_gen.am"
     if (p < 0LL) {
         return "";
     }
-    #line 8490 "./src/generator/c_gen.am"
+    #line 8504 "./src/generator/c_gen.am"
     return (code_string)AmalgameList_get(self->Keys, p);
 }
 
 code_bool Amalgame_Compiler_DispatchPlan_HasVt(Amalgame_Compiler_DispatchPlan* self, code_string key) {
-    #line 8495 "./src/generator/c_gen.am"
+    #line 8509 "./src/generator/c_gen.am"
     Amalgame_Compiler_DispatchPlan_Build(self);
-    #line 8496 "./src/generator/c_gen.am"
+    #line 8510 "./src/generator/c_gen.am"
     code_string r = Amalgame_Compiler_DispatchPlan_RootOf(self, key);
-    #line 8497 "./src/generator/c_gen.am"
+    #line 8511 "./src/generator/c_gen.am"
     if (String_Length(r) == 0LL) {
         return 0;
     }
-    #line 8498 "./src/generator/c_gen.am"
+    #line 8512 "./src/generator/c_gen.am"
     return AmalgameMap_has(self->VtTree, r);
 }
 
 code_bool Amalgame_Compiler_DispatchPlan_IsRoot(Amalgame_Compiler_DispatchPlan* self, code_string key) {
-    #line 8503 "./src/generator/c_gen.am"
+    #line 8517 "./src/generator/c_gen.am"
     return String_Length(Amalgame_Compiler_DispatchPlan_ParentOf(self, key)) == 0LL;
 }
 
 AmalgameList* Amalgame_Compiler_DispatchPlan_Slots(Amalgame_Compiler_DispatchPlan* self, code_string key) {
-    #line 8508 "./src/generator/c_gen.am"
+    #line 8522 "./src/generator/c_gen.am"
     Amalgame_Compiler_DispatchPlan_Build(self);
-    #line 8509 "./src/generator/c_gen.am"
+    #line 8523 "./src/generator/c_gen.am"
     AmalgameList* out = AmalgameList_new();
-    #line 8510 "./src/generator/c_gen.am"
+    #line 8524 "./src/generator/c_gen.am"
     if (!AmalgameMap_has(self->SlotCsv, key)) {
         return out;
     }
-    #line 8511 "./src/generator/c_gen.am"
+    #line 8525 "./src/generator/c_gen.am"
     code_string csv = (code_string)AmalgameMap_get(self->SlotCsv, key);
-    #line 8512 "./src/generator/c_gen.am"
+    #line 8526 "./src/generator/c_gen.am"
     if (String_Length(csv) == 0LL) {
         return out;
     }
-    #line 8513 "./src/generator/c_gen.am"
+    #line 8527 "./src/generator/c_gen.am"
     return String_Split(csv, ",");
 }
 
 code_bool Amalgame_Compiler_DispatchPlan_IsSlot(Amalgame_Compiler_DispatchPlan* self, code_string key, code_string m) {
-    #line 8517 "./src/generator/c_gen.am"
+    #line 8531 "./src/generator/c_gen.am"
     Amalgame_Compiler_DispatchPlan_Build(self);
-    #line 8518 "./src/generator/c_gen.am"
+    #line 8532 "./src/generator/c_gen.am"
     return AmalgameMap_has(self->OwnerOf, code_string_concat((code_string_concat(key, ".")), m));
 }
 
 code_string Amalgame_Compiler_DispatchPlan_SlotOwner(Amalgame_Compiler_DispatchPlan* self, code_string key, code_string m) {
-    #line 8523 "./src/generator/c_gen.am"
+    #line 8537 "./src/generator/c_gen.am"
     Amalgame_Compiler_DispatchPlan_Build(self);
-    #line 8524 "./src/generator/c_gen.am"
+    #line 8538 "./src/generator/c_gen.am"
     code_string k = code_string_concat((code_string_concat(key, ".")), m);
-    #line 8525 "./src/generator/c_gen.am"
+    #line 8539 "./src/generator/c_gen.am"
     if (AmalgameMap_has(self->OwnerOf, k)) {
         return (code_string)AmalgameMap_get(self->OwnerOf, k);
     }
-    #line 8526 "./src/generator/c_gen.am"
+    #line 8540 "./src/generator/c_gen.am"
     return "";
 }
 
 code_string Amalgame_Compiler_DispatchPlan_SlotIntro(Amalgame_Compiler_DispatchPlan* self, code_string key, code_string m) {
-    #line 8531 "./src/generator/c_gen.am"
+    #line 8545 "./src/generator/c_gen.am"
     Amalgame_Compiler_DispatchPlan_Build(self);
-    #line 8532 "./src/generator/c_gen.am"
+    #line 8546 "./src/generator/c_gen.am"
     code_string k = code_string_concat((code_string_concat(key, ".")), m);
-    #line 8533 "./src/generator/c_gen.am"
+    #line 8547 "./src/generator/c_gen.am"
     if (AmalgameMap_has(self->IntroOf, k)) {
         return (code_string)AmalgameMap_get(self->IntroOf, k);
     }
-    #line 8534 "./src/generator/c_gen.am"
+    #line 8548 "./src/generator/c_gen.am"
     return "";
 }
 
 code_bool Amalgame_Compiler_DispatchPlan_CallDispatches(Amalgame_Compiler_DispatchPlan* self, code_string key, code_string m) {
-    #line 8541 "./src/generator/c_gen.am"
+    #line 8555 "./src/generator/c_gen.am"
     Amalgame_Compiler_DispatchPlan_Build(self);
-    #line 8542 "./src/generator/c_gen.am"
+    #line 8556 "./src/generator/c_gen.am"
     code_string cur = key;
-    #line 8543 "./src/generator/c_gen.am"
+    #line 8557 "./src/generator/c_gen.am"
     i64 hops = 0LL;
-    #line 8544 "./src/generator/c_gen.am"
+    #line 8558 "./src/generator/c_gen.am"
     while ((String_Length(cur) > 0LL) && (hops < 64LL)) {
-        #line 8545 "./src/generator/c_gen.am"
+        #line 8559 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* d = Amalgame_Compiler_DispatchPlan_DeclOf(self, cur);
-        #line 8546 "./src/generator/c_gen.am"
+        #line 8560 "./src/generator/c_gen.am"
         if (d == NULL) {
             return 0;
         }
-        #line 8547 "./src/generator/c_gen.am"
+        #line 8561 "./src/generator/c_gen.am"
         if (Amalgame_Compiler_DispatchPlan_DeclaresMethod(self, d, m)) {
-            #line 8548 "./src/generator/c_gen.am"
+            #line 8562 "./src/generator/c_gen.am"
             return code_string_equals(Amalgame_Compiler_DispatchPlan_SlotOwner(self, cur, m), cur);
         }
-        #line 8550 "./src/generator/c_gen.am"
+        #line 8564 "./src/generator/c_gen.am"
         cur = Amalgame_Compiler_DispatchPlan_ParentOf(self, cur);
-        #line 8551 "./src/generator/c_gen.am"
+        #line 8565 "./src/generator/c_gen.am"
         hops = (hops + 1LL);
     }
-    #line 8553 "./src/generator/c_gen.am"
+    #line 8567 "./src/generator/c_gen.am"
     return 0;
 }
 
 Amalgame_Compiler_AstNode* Amalgame_Compiler_DispatchPlan_EligibleMethod(Amalgame_Compiler_DispatchPlan* self, code_string key, code_string m) {
-    #line 8558 "./src/generator/c_gen.am"
+    #line 8572 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* d = Amalgame_Compiler_DispatchPlan_DeclOf(self, key);
-    #line 8559 "./src/generator/c_gen.am"
+    #line 8573 "./src/generator/c_gen.am"
     if (d == NULL) {
         return NULL;
     }
-    #line 8560 "./src/generator/c_gen.am"
+    #line 8574 "./src/generator/c_gen.am"
     return Amalgame_Compiler_DispatchPlan_EligibleIn(self, d, m);
 }
 
 static i64 Amalgame_Compiler_DispatchPlan_Idx(Amalgame_Compiler_DispatchPlan* self, code_string key) {
-    #line 8566 "./src/generator/c_gen.am"
+    #line 8580 "./src/generator/c_gen.am"
     if (!AmalgameMap_has(self->Index, key)) {
         return -1LL;
     }
-    #line 8567 "./src/generator/c_gen.am"
+    #line 8581 "./src/generator/c_gen.am"
     return String_ToInt((code_string)AmalgameMap_get(self->Index, key));
 }
 
 static code_bool Amalgame_Compiler_DispatchPlan_DeclaresMethod(Amalgame_Compiler_DispatchPlan* self, Amalgame_Compiler_AstNode* d, code_string m) {
-    #line 8571 "./src/generator/c_gen.am"
+    #line 8585 "./src/generator/c_gen.am"
     i64 mc = AmalgameList_count(d->Children);
-    #line 8572 "./src/generator/c_gen.am"
+    #line 8586 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < mc; i++) {
-        #line 8573 "./src/generator/c_gen.am"
+        #line 8587 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* x = (Amalgame_Compiler_AstNode*)AmalgameList_get(d->Children, i);
-        #line 8574 "./src/generator/c_gen.am"
+        #line 8588 "./src/generator/c_gen.am"
         if (((x->Kind == Amalgame_Compiler_NodeKind_METHOD_DECL) && (code_string_equals(x->Name, m))) && (!code_string_equals(x->Name, d->Name))) {
             return 1;
         }
     }
-    #line 8576 "./src/generator/c_gen.am"
+    #line 8590 "./src/generator/c_gen.am"
     return 0;
 }
 
 static code_bool Amalgame_Compiler_DispatchPlan_Eligible(Amalgame_Compiler_DispatchPlan* self, Amalgame_Compiler_AstNode* d, Amalgame_Compiler_AstNode* x) {
-    #line 8580 "./src/generator/c_gen.am"
+    #line 8594 "./src/generator/c_gen.am"
     if (x->Kind != Amalgame_Compiler_NodeKind_METHOD_DECL) {
         return 0;
     }
-    #line 8581 "./src/generator/c_gen.am"
+    #line 8595 "./src/generator/c_gen.am"
     if (code_string_equals(x->Name, d->Name)) {
         return 0;
     }
-    #line 8582 "./src/generator/c_gen.am"
+    #line 8596 "./src/generator/c_gen.am"
     if (x->Flag2 || x->Flag3) {
         return 0;
     }
-    #line 8583 "./src/generator/c_gen.am"
+    #line 8597 "./src/generator/c_gen.am"
     if (String_StartsWith(String_Trim(x->Str), "(")) {
         return 0;
     }
-    #line 8584 "./src/generator/c_gen.am"
+    #line 8598 "./src/generator/c_gen.am"
     i64 pc = AmalgameList_count(x->Params);
-    #line 8585 "./src/generator/c_gen.am"
+    #line 8599 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < pc; i++) {
-        #line 8586 "./src/generator/c_gen.am"
+        #line 8600 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* xp = (Amalgame_Compiler_AstNode*)AmalgameList_get(x->Params, i);
-        #line 8587 "./src/generator/c_gen.am"
+        #line 8601 "./src/generator/c_gen.am"
         if (xp->Flag) {
             return 0;
         }
     }
-    #line 8589 "./src/generator/c_gen.am"
+    #line 8603 "./src/generator/c_gen.am"
     return 1;
 }
 
 static Amalgame_Compiler_AstNode* Amalgame_Compiler_DispatchPlan_EligibleIn(Amalgame_Compiler_DispatchPlan* self, Amalgame_Compiler_AstNode* d, code_string m) {
-    #line 8593 "./src/generator/c_gen.am"
+    #line 8607 "./src/generator/c_gen.am"
     i64 mc = AmalgameList_count(d->Children);
-    #line 8594 "./src/generator/c_gen.am"
+    #line 8608 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < mc; i++) {
-        #line 8595 "./src/generator/c_gen.am"
+        #line 8609 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* x = (Amalgame_Compiler_AstNode*)AmalgameList_get(d->Children, i);
-        #line 8596 "./src/generator/c_gen.am"
+        #line 8610 "./src/generator/c_gen.am"
         if (((x->Kind == Amalgame_Compiler_NodeKind_METHOD_DECL) && (code_string_equals(x->Name, m))) && (!code_string_equals(x->Name, d->Name))) {
-            #line 8597 "./src/generator/c_gen.am"
+            #line 8611 "./src/generator/c_gen.am"
             if (Amalgame_Compiler_DispatchPlan_Eligible(self, d, x)) {
                 return x;
             }
-            #line 8598 "./src/generator/c_gen.am"
+            #line 8612 "./src/generator/c_gen.am"
             return NULL;
         }
     }
-    #line 8601 "./src/generator/c_gen.am"
+    #line 8615 "./src/generator/c_gen.am"
     return NULL;
 }
 
 static code_bool Amalgame_Compiler_DispatchPlan_SameSig(Amalgame_Compiler_DispatchPlan* self, Amalgame_Compiler_AstNode* a, Amalgame_Compiler_AstNode* b) {
-    #line 8605 "./src/generator/c_gen.am"
+    #line 8619 "./src/generator/c_gen.am"
     if (!code_string_equals(String_Trim(a->Str), String_Trim(b->Str))) {
         return 0;
     }
-    #line 8606 "./src/generator/c_gen.am"
+    #line 8620 "./src/generator/c_gen.am"
     i64 pc = AmalgameList_count(a->Params);
-    #line 8607 "./src/generator/c_gen.am"
+    #line 8621 "./src/generator/c_gen.am"
     if (pc != AmalgameList_count(b->Params)) {
         return 0;
     }
-    #line 8608 "./src/generator/c_gen.am"
+    #line 8622 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < pc; i++) {
-        #line 8609 "./src/generator/c_gen.am"
+        #line 8623 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* ap = (Amalgame_Compiler_AstNode*)AmalgameList_get(a->Params, i);
-        #line 8610 "./src/generator/c_gen.am"
+        #line 8624 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* bp = (Amalgame_Compiler_AstNode*)AmalgameList_get(b->Params, i);
-        #line 8611 "./src/generator/c_gen.am"
+        #line 8625 "./src/generator/c_gen.am"
         if (!code_string_equals(String_Trim(ap->Str), String_Trim(bp->Str))) {
             return 0;
         }
     }
-    #line 8613 "./src/generator/c_gen.am"
+    #line 8627 "./src/generator/c_gen.am"
     return 1;
 }
 
 static code_bool Amalgame_Compiler_DispatchPlan_IsGeneric(Amalgame_Compiler_DispatchPlan* self, Amalgame_Compiler_AstNode* d) {
-    #line 8617 "./src/generator/c_gen.am"
+    #line 8631 "./src/generator/c_gen.am"
     if (String_Length(d->Str3) > 0LL) {
         return 1;
     }
-    #line 8618 "./src/generator/c_gen.am"
+    #line 8632 "./src/generator/c_gen.am"
     return String_Contains(d->Str, "<");
 }
 
 static code_string Amalgame_Compiler_DispatchPlan_ParentName(Amalgame_Compiler_DispatchPlan* self, Amalgame_Compiler_AstNode* d) {
-    #line 8622 "./src/generator/c_gen.am"
+    #line 8636 "./src/generator/c_gen.am"
     code_string p = String_Trim(d->Str);
-    #line 8623 "./src/generator/c_gen.am"
+    #line 8637 "./src/generator/c_gen.am"
     i64 lt = String_IndexOf(p, "<");
-    #line 8624 "./src/generator/c_gen.am"
+    #line 8638 "./src/generator/c_gen.am"
     if (lt > 0LL) {
         p = String_Trim(String_Substring(p, 0LL, lt));
     }
-    #line 8625 "./src/generator/c_gen.am"
+    #line 8639 "./src/generator/c_gen.am"
     return p;
 }
 
 static code_string Amalgame_Compiler_DispatchPlan_RootOf(Amalgame_Compiler_DispatchPlan* self, code_string key) {
-    #line 8629 "./src/generator/c_gen.am"
+    #line 8643 "./src/generator/c_gen.am"
     code_string cur = key;
-    #line 8630 "./src/generator/c_gen.am"
+    #line 8644 "./src/generator/c_gen.am"
     i64 hops = 0LL;
-    #line 8631 "./src/generator/c_gen.am"
+    #line 8645 "./src/generator/c_gen.am"
     while (hops < 64LL) {
-        #line 8632 "./src/generator/c_gen.am"
+        #line 8646 "./src/generator/c_gen.am"
         code_string p = Amalgame_Compiler_DispatchPlan_ParentOf(self, cur);
-        #line 8633 "./src/generator/c_gen.am"
+        #line 8647 "./src/generator/c_gen.am"
         if (String_Length(p) == 0LL) {
             return cur;
         }
-        #line 8634 "./src/generator/c_gen.am"
+        #line 8648 "./src/generator/c_gen.am"
         cur = p;
-        #line 8635 "./src/generator/c_gen.am"
+        #line 8649 "./src/generator/c_gen.am"
         hops = (hops + 1LL);
     }
-    #line 8637 "./src/generator/c_gen.am"
+    #line 8651 "./src/generator/c_gen.am"
     return "";
 }
 
 static code_bool Amalgame_Compiler_DispatchPlan_Descends(Amalgame_Compiler_DispatchPlan* self, i64 j, i64 i) {
-    #line 8642 "./src/generator/c_gen.am"
+    #line 8656 "./src/generator/c_gen.am"
     i64 cur = String_ToInt((code_string)AmalgameList_get(self->ParentIdx, j));
-    #line 8643 "./src/generator/c_gen.am"
+    #line 8657 "./src/generator/c_gen.am"
     i64 hops = 0LL;
-    #line 8644 "./src/generator/c_gen.am"
+    #line 8658 "./src/generator/c_gen.am"
     while ((cur >= 0LL) && (hops < 64LL)) {
-        #line 8645 "./src/generator/c_gen.am"
+        #line 8659 "./src/generator/c_gen.am"
         if (cur == i) {
             return 1;
         }
-        #line 8646 "./src/generator/c_gen.am"
+        #line 8660 "./src/generator/c_gen.am"
         cur = String_ToInt((code_string)AmalgameList_get(self->ParentIdx, cur));
-        #line 8647 "./src/generator/c_gen.am"
+        #line 8661 "./src/generator/c_gen.am"
         hops = (hops + 1LL);
     }
-    #line 8649 "./src/generator/c_gen.am"
+    #line 8663 "./src/generator/c_gen.am"
     return 0;
 }
 
 static code_bool Amalgame_Compiler_DispatchPlan_Candidate(Amalgame_Compiler_DispatchPlan* self, i64 i, Amalgame_Compiler_AstNode* x) {
-    #line 8655 "./src/generator/c_gen.am"
+    #line 8669 "./src/generator/c_gen.am"
     if (!AmalgameMap_has(self->HasKids, String_FromInt(i))) {
         return 0;
     }
-    #line 8656 "./src/generator/c_gen.am"
+    #line 8670 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* d = (Amalgame_Compiler_AstNode*)AmalgameList_get(self->Decls, i);
-    #line 8657 "./src/generator/c_gen.am"
+    #line 8671 "./src/generator/c_gen.am"
     if (Amalgame_Compiler_DispatchPlan_IsGeneric(self, d)) {
         return 0;
     }
-    #line 8658 "./src/generator/c_gen.am"
+    #line 8672 "./src/generator/c_gen.am"
     if (!Amalgame_Compiler_DispatchPlan_Eligible(self, d, x)) {
         return 0;
     }
-    #line 8659 "./src/generator/c_gen.am"
+    #line 8673 "./src/generator/c_gen.am"
     i64 n = AmalgameList_count(self->Keys);
-    #line 8660 "./src/generator/c_gen.am"
+    #line 8674 "./src/generator/c_gen.am"
     for (i64 j = 0LL; j < n; j++) {
-        #line 8661 "./src/generator/c_gen.am"
+        #line 8675 "./src/generator/c_gen.am"
         if (j == i) {
             continue;
         }
-        #line 8662 "./src/generator/c_gen.am"
+        #line 8676 "./src/generator/c_gen.am"
         if (!code_string_equals((code_string)AmalgameList_get(self->Units, j), (code_string)AmalgameList_get(self->Units, i))) {
             continue;
         }
-        #line 8663 "./src/generator/c_gen.am"
+        #line 8677 "./src/generator/c_gen.am"
         if (!Amalgame_Compiler_DispatchPlan_Descends(self, j, i)) {
             continue;
         }
-        #line 8664 "./src/generator/c_gen.am"
+        #line 8678 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* y = Amalgame_Compiler_DispatchPlan_EligibleIn(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(self->Decls, j), x->Name);
-        #line 8665 "./src/generator/c_gen.am"
+        #line 8679 "./src/generator/c_gen.am"
         if ((y != NULL) && Amalgame_Compiler_DispatchPlan_SameSig(self, x, y)) {
             return 1;
         }
     }
-    #line 8667 "./src/generator/c_gen.am"
+    #line 8681 "./src/generator/c_gen.am"
     return 0;
 }
 
 static void Amalgame_Compiler_DispatchPlan_Build(Amalgame_Compiler_DispatchPlan* self) {
-    #line 8671 "./src/generator/c_gen.am"
+    #line 8685 "./src/generator/c_gen.am"
     i64 n = AmalgameList_count(self->Keys);
-    #line 8672 "./src/generator/c_gen.am"
+    #line 8686 "./src/generator/c_gen.am"
     if (self->BuiltCount == n) {
         return;
     }
-    #line 8673 "./src/generator/c_gen.am"
+    #line 8687 "./src/generator/c_gen.am"
     self->BuiltCount = n;
-    #line 8674 "./src/generator/c_gen.am"
+    #line 8688 "./src/generator/c_gen.am"
     self->ParentIdx = AmalgameList_new();
-    #line 8675 "./src/generator/c_gen.am"
+    #line 8689 "./src/generator/c_gen.am"
     self->VtTree = AmalgameMap_new();
-    #line 8676 "./src/generator/c_gen.am"
+    #line 8690 "./src/generator/c_gen.am"
     self->SlotCsv = AmalgameMap_new();
-    #line 8677 "./src/generator/c_gen.am"
+    #line 8691 "./src/generator/c_gen.am"
     self->OwnerOf = AmalgameMap_new();
-    #line 8678 "./src/generator/c_gen.am"
+    #line 8692 "./src/generator/c_gen.am"
     self->IntroOf = AmalgameMap_new();
-    #line 8679 "./src/generator/c_gen.am"
+    #line 8693 "./src/generator/c_gen.am"
     self->Done = AmalgameMap_new();
-    #line 8680 "./src/generator/c_gen.am"
+    #line 8694 "./src/generator/c_gen.am"
     self->HasKids = AmalgameMap_new();
-    #line 8683 "./src/generator/c_gen.am"
+    #line 8697 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 8684 "./src/generator/c_gen.am"
+        #line 8698 "./src/generator/c_gen.am"
         code_string pn = Amalgame_Compiler_DispatchPlan_ParentName(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(self->Decls, i));
-        #line 8685 "./src/generator/c_gen.am"
+        #line 8699 "./src/generator/c_gen.am"
         i64 p = -1LL;
-        #line 8686 "./src/generator/c_gen.am"
+        #line 8700 "./src/generator/c_gen.am"
         if (String_Length(pn) > 0LL) {
-            #line 8687 "./src/generator/c_gen.am"
+            #line 8701 "./src/generator/c_gen.am"
             code_string same = code_string_concat((code_string_concat((code_string)AmalgameList_get(self->Units, i), "|")), pn);
-            #line 8688 "./src/generator/c_gen.am"
+            #line 8702 "./src/generator/c_gen.am"
             if (AmalgameMap_has(self->Index, same)) {
-                #line 8689 "./src/generator/c_gen.am"
+                #line 8703 "./src/generator/c_gen.am"
                 p = String_ToInt((code_string)AmalgameMap_get(self->Index, same));
             } else {
-                #line 8691 "./src/generator/c_gen.am"
+                #line 8705 "./src/generator/c_gen.am"
                 for (i64 j = 0LL; j < n; j++) {
-                    #line 8692 "./src/generator/c_gen.am"
+                    #line 8706 "./src/generator/c_gen.am"
                     Amalgame_Compiler_AstNode* dj = (Amalgame_Compiler_AstNode*)AmalgameList_get(self->Decls, j);
-                    #line 8693 "./src/generator/c_gen.am"
+                    #line 8707 "./src/generator/c_gen.am"
                     if (code_string_equals(dj->Name, pn)) {
                         p = j;
                         break;
                     }
                 }
             }
-            #line 8696 "./src/generator/c_gen.am"
+            #line 8710 "./src/generator/c_gen.am"
             if (p == i) {
                 p = -1LL;
             }
         }
-        #line 8698 "./src/generator/c_gen.am"
+        #line 8712 "./src/generator/c_gen.am"
         AmalgameList_add(self->ParentIdx, AMALGAME_BOX(String_FromInt(p)));
-        #line 8699 "./src/generator/c_gen.am"
+        #line 8713 "./src/generator/c_gen.am"
         if (p >= 0LL) {
             AmalgameMap_set(self->HasKids, String_FromInt(p), AMALGAME_BOX("1"));
         }
     }
-    #line 8702 "./src/generator/c_gen.am"
+    #line 8716 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 8703 "./src/generator/c_gen.am"
+        #line 8717 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* d = (Amalgame_Compiler_AstNode*)AmalgameList_get(self->Decls, i);
-        #line 8704 "./src/generator/c_gen.am"
+        #line 8718 "./src/generator/c_gen.am"
         i64 mc = AmalgameList_count(d->Children);
-        #line 8705 "./src/generator/c_gen.am"
+        #line 8719 "./src/generator/c_gen.am"
         code_bool cand = 0;
-        #line 8706 "./src/generator/c_gen.am"
+        #line 8720 "./src/generator/c_gen.am"
         for (i64 mi = 0LL; mi < mc; mi++) {
-            #line 8707 "./src/generator/c_gen.am"
+            #line 8721 "./src/generator/c_gen.am"
             if (Amalgame_Compiler_DispatchPlan_Candidate(self, i, (Amalgame_Compiler_AstNode*)AmalgameList_get(d->Children, mi))) {
                 cand = 1;
                 break;
             }
         }
-        #line 8709 "./src/generator/c_gen.am"
+        #line 8723 "./src/generator/c_gen.am"
         if (!cand) {
             continue;
         }
-        #line 8710 "./src/generator/c_gen.am"
+        #line 8724 "./src/generator/c_gen.am"
         code_string root = Amalgame_Compiler_DispatchPlan_RootOf(self, (code_string)AmalgameList_get(self->Keys, i));
-        #line 8711 "./src/generator/c_gen.am"
+        #line 8725 "./src/generator/c_gen.am"
         if (String_Length(root) == 0LL) {
             continue;
         }
-        #line 8712 "./src/generator/c_gen.am"
+        #line 8726 "./src/generator/c_gen.am"
         if (code_string_equals((code_string)AmalgameList_get(self->Units, Amalgame_Compiler_DispatchPlan_Idx(self, root)), (code_string)AmalgameList_get(self->Units, i))) {
             AmalgameMap_set(self->VtTree, root, AMALGAME_BOX("1"));
         }
     }
-    #line 8714 "./src/generator/c_gen.am"
+    #line 8728 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < n; i++) {
         Amalgame_Compiler_DispatchPlan_BuildSlots(self, i, 0LL);
     }
 }
 
 static void Amalgame_Compiler_DispatchPlan_BuildSlots(Amalgame_Compiler_DispatchPlan* self, i64 i, i64 depth) {
-    #line 8718 "./src/generator/c_gen.am"
+    #line 8732 "./src/generator/c_gen.am"
     code_string key = (code_string)AmalgameList_get(self->Keys, i);
-    #line 8719 "./src/generator/c_gen.am"
+    #line 8733 "./src/generator/c_gen.am"
     if (AmalgameMap_has(self->Done, key) || (depth > 64LL)) {
         return;
     }
-    #line 8720 "./src/generator/c_gen.am"
+    #line 8734 "./src/generator/c_gen.am"
     AmalgameMap_set(self->Done, key, AMALGAME_BOX("1"));
-    #line 8721 "./src/generator/c_gen.am"
+    #line 8735 "./src/generator/c_gen.am"
     i64 p = String_ToInt((code_string)AmalgameList_get(self->ParentIdx, i));
-    #line 8722 "./src/generator/c_gen.am"
+    #line 8736 "./src/generator/c_gen.am"
     if (p >= 0LL) {
         Amalgame_Compiler_DispatchPlan_BuildSlots(self, p, depth + 1LL);
     }
-    #line 8723 "./src/generator/c_gen.am"
+    #line 8737 "./src/generator/c_gen.am"
     code_string root = Amalgame_Compiler_DispatchPlan_RootOf(self, key);
-    #line 8724 "./src/generator/c_gen.am"
+    #line 8738 "./src/generator/c_gen.am"
     if ((String_Length(root) == 0LL) || !AmalgameMap_has(self->VtTree, root)) {
         return;
     }
-    #line 8725 "./src/generator/c_gen.am"
+    #line 8739 "./src/generator/c_gen.am"
     code_string csv = "";
-    #line 8726 "./src/generator/c_gen.am"
+    #line 8740 "./src/generator/c_gen.am"
     if (p >= 0LL) {
-        #line 8727 "./src/generator/c_gen.am"
+        #line 8741 "./src/generator/c_gen.am"
         code_string pk = (code_string)AmalgameList_get(self->Keys, p);
-        #line 8728 "./src/generator/c_gen.am"
+        #line 8742 "./src/generator/c_gen.am"
         if (AmalgameMap_has(self->SlotCsv, pk)) {
             csv = (code_string)AmalgameMap_get(self->SlotCsv, pk);
         }
-        #line 8729 "./src/generator/c_gen.am"
+        #line 8743 "./src/generator/c_gen.am"
         if (String_Length(csv) > 0LL) {
-            #line 8730 "./src/generator/c_gen.am"
+            #line 8744 "./src/generator/c_gen.am"
             AmalgameList* inh = String_Split(csv, ",");
-            #line 8731 "./src/generator/c_gen.am"
+            #line 8745 "./src/generator/c_gen.am"
             i64 ic = AmalgameList_count(inh);
-            #line 8732 "./src/generator/c_gen.am"
+            #line 8746 "./src/generator/c_gen.am"
             for (i64 si = 0LL; si < ic; si++) {
-                #line 8733 "./src/generator/c_gen.am"
+                #line 8747 "./src/generator/c_gen.am"
                 code_string s = (code_string)AmalgameList_get(inh, si);
-                #line 8734 "./src/generator/c_gen.am"
+                #line 8748 "./src/generator/c_gen.am"
                 AmalgameMap_set(self->OwnerOf, code_string_concat((code_string_concat(key, ".")), s), AMALGAME_BOX((code_string)AmalgameMap_get(self->OwnerOf, code_string_concat((code_string_concat(pk, ".")), s))));
-                #line 8735 "./src/generator/c_gen.am"
+                #line 8749 "./src/generator/c_gen.am"
                 AmalgameMap_set(self->IntroOf, code_string_concat((code_string_concat(key, ".")), s), AMALGAME_BOX((code_string)AmalgameMap_get(self->IntroOf, code_string_concat((code_string_concat(pk, ".")), s))));
             }
         }
     }
-    #line 8739 "./src/generator/c_gen.am"
+    #line 8753 "./src/generator/c_gen.am"
     Amalgame_Compiler_AstNode* d = (Amalgame_Compiler_AstNode*)AmalgameList_get(self->Decls, i);
-    #line 8740 "./src/generator/c_gen.am"
+    #line 8754 "./src/generator/c_gen.am"
     i64 mc = AmalgameList_count(d->Children);
-    #line 8741 "./src/generator/c_gen.am"
+    #line 8755 "./src/generator/c_gen.am"
     for (i64 mi = 0LL; mi < mc; mi++) {
-        #line 8742 "./src/generator/c_gen.am"
+        #line 8756 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* x = (Amalgame_Compiler_AstNode*)AmalgameList_get(d->Children, mi);
-        #line 8743 "./src/generator/c_gen.am"
+        #line 8757 "./src/generator/c_gen.am"
         if (!Amalgame_Compiler_DispatchPlan_Eligible(self, d, x)) {
             continue;
         }
-        #line 8744 "./src/generator/c_gen.am"
+        #line 8758 "./src/generator/c_gen.am"
         code_string k = code_string_concat((code_string_concat(key, ".")), x->Name);
-        #line 8745 "./src/generator/c_gen.am"
+        #line 8759 "./src/generator/c_gen.am"
         if (AmalgameMap_has(self->IntroOf, k)) {
-            #line 8747 "./src/generator/c_gen.am"
+            #line 8761 "./src/generator/c_gen.am"
             code_string ik = (code_string)AmalgameMap_get(self->IntroOf, k);
-            #line 8748 "./src/generator/c_gen.am"
+            #line 8762 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* im = Amalgame_Compiler_DispatchPlan_EligibleMethod(self, ik, x->Name);
-            #line 8749 "./src/generator/c_gen.am"
+            #line 8763 "./src/generator/c_gen.am"
             if ((im != NULL) && Amalgame_Compiler_DispatchPlan_SameSig(self, im, x)) {
                 AmalgameMap_set(self->OwnerOf, k, AMALGAME_BOX(key));
             }
         } else if (Amalgame_Compiler_DispatchPlan_Candidate(self, i, x)) {
-            #line 8751 "./src/generator/c_gen.am"
+            #line 8765 "./src/generator/c_gen.am"
             if (String_Length(csv) > 0LL) {
                 csv = (code_string_concat(csv, ","));
             }
-            #line 8752 "./src/generator/c_gen.am"
+            #line 8766 "./src/generator/c_gen.am"
             csv = (code_string_concat(csv, x->Name));
-            #line 8753 "./src/generator/c_gen.am"
+            #line 8767 "./src/generator/c_gen.am"
             AmalgameMap_set(self->OwnerOf, k, AMALGAME_BOX(key));
-            #line 8754 "./src/generator/c_gen.am"
+            #line 8768 "./src/generator/c_gen.am"
             AmalgameMap_set(self->IntroOf, k, AMALGAME_BOX(key));
         }
     }
-    #line 8757 "./src/generator/c_gen.am"
+    #line 8771 "./src/generator/c_gen.am"
     AmalgameMap_set(self->SlotCsv, key, AMALGAME_BOX(csv));
 }
 
@@ -21667,90 +21689,90 @@ Amalgame_Compiler_CNames* Amalgame_Compiler_CNames_new() {
 }
 
 static code_string Amalgame_Compiler_CNames_Reserved() {
-    #line 8775 "./src/generator/c_gen.am"
+    #line 8789 "./src/generator/c_gen.am"
     return ",auto,break,case,char,const,continue,default,do,double,else,enum,extern,float,for,goto,if,inline,int,long,register,restrict,return,short,signed,sizeof,static,struct,switch,typedef,union,unsigned,void,volatile,while,alignas,alignof,bool,constexpr,false,nullptr,static_assert,thread_local,true,typeof,typeof_unqual,asm,unix,linux,errno,stdin,stdout,stderr,NULL,EOF,i64,i32,f64,f32,u8,code_string,code_bool,self,";
 }
 
 code_bool Amalgame_Compiler_CNames_IsReserved(code_string n) {
-    #line 8779 "./src/generator/c_gen.am"
+    #line 8793 "./src/generator/c_gen.am"
     if (String_Length(n) == 0LL) {
         return 0;
     }
-    #line 8780 "./src/generator/c_gen.am"
+    #line 8794 "./src/generator/c_gen.am"
     return String_Contains(Amalgame_Compiler_CNames_Reserved(), code_string_concat((code_string_concat(",", n)), ","));
 }
 
 code_string Amalgame_Compiler_CNames_Mangle(code_string n) {
-    #line 8783 "./src/generator/c_gen.am"
+    #line 8797 "./src/generator/c_gen.am"
     return code_string_concat(n, "_amc");
 }
 
 static code_bool Amalgame_Compiler_CNames_Has(AmalgameList* xs, code_string n) {
-    #line 8786 "./src/generator/c_gen.am"
+    #line 8800 "./src/generator/c_gen.am"
     i64 c = AmalgameList_count(xs);
-    #line 8787 "./src/generator/c_gen.am"
+    #line 8801 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < c; i++) {
-        #line 8788 "./src/generator/c_gen.am"
+        #line 8802 "./src/generator/c_gen.am"
         if (code_string_equals((code_string)AmalgameList_get(xs, i), n)) {
             return 1;
         }
     }
-    #line 8790 "./src/generator/c_gen.am"
+    #line 8804 "./src/generator/c_gen.am"
     return 0;
 }
 
 static void Amalgame_Compiler_CNames_AddOnce(AmalgameList* xs, code_string n) {
-    #line 8794 "./src/generator/c_gen.am"
+    #line 8808 "./src/generator/c_gen.am"
     if (!Amalgame_Compiler_CNames_Has(xs, n)) {
         AmalgameList_add(xs, AMALGAME_BOX(n));
     }
 }
 
 void Amalgame_Compiler_CNames_ApplyAll(AmalgameList* progs, AmalgameList* externals) {
-    #line 8801 "./src/generator/c_gen.am"
+    #line 8815 "./src/generator/c_gen.am"
     AmalgameList* fields = AmalgameList_new();
-    #line 8802 "./src/generator/c_gen.am"
+    #line 8816 "./src/generator/c_gen.am"
     i64 pc = AmalgameList_count(progs);
-    #line 8803 "./src/generator/c_gen.am"
+    #line 8817 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < pc; i++) {
         Amalgame_Compiler_CNames_CollectFields((Amalgame_Compiler_AstNode*)AmalgameList_get(progs, i), fields);
     }
-    #line 8804 "./src/generator/c_gen.am"
+    #line 8818 "./src/generator/c_gen.am"
     i64 ec = AmalgameList_count(externals);
-    #line 8805 "./src/generator/c_gen.am"
+    #line 8819 "./src/generator/c_gen.am"
     for (i64 j = 0LL; j < ec; j++) {
         Amalgame_Compiler_CNames_CollectFields((Amalgame_Compiler_AstNode*)AmalgameList_get(externals, j), fields);
     }
-    #line 8806 "./src/generator/c_gen.am"
+    #line 8820 "./src/generator/c_gen.am"
     for (i64 i2 = 0LL; i2 < pc; i2++) {
         Amalgame_Compiler_CNames_Apply((Amalgame_Compiler_AstNode*)AmalgameList_get(progs, i2), fields);
     }
-    #line 8807 "./src/generator/c_gen.am"
+    #line 8821 "./src/generator/c_gen.am"
     for (i64 j2 = 0LL; j2 < ec; j2++) {
         Amalgame_Compiler_CNames_Apply((Amalgame_Compiler_AstNode*)AmalgameList_get(externals, j2), fields);
     }
 }
 
 static void Amalgame_Compiler_CNames_CollectFields(Amalgame_Compiler_AstNode* prog, AmalgameList* out) {
-    #line 8813 "./src/generator/c_gen.am"
+    #line 8827 "./src/generator/c_gen.am"
     i64 n = AmalgameList_count(prog->Children);
-    #line 8814 "./src/generator/c_gen.am"
+    #line 8828 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 8815 "./src/generator/c_gen.am"
+        #line 8829 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* decl = (Amalgame_Compiler_AstNode*)AmalgameList_get(prog->Children, i);
-        #line 8816 "./src/generator/c_gen.am"
+        #line 8830 "./src/generator/c_gen.am"
         if (decl->Kind != Amalgame_Compiler_NodeKind_CLASS_DECL) {
             continue;
         }
-        #line 8817 "./src/generator/c_gen.am"
+        #line 8831 "./src/generator/c_gen.am"
         i64 mc = AmalgameList_count(decl->Children);
-        #line 8818 "./src/generator/c_gen.am"
+        #line 8832 "./src/generator/c_gen.am"
         for (i64 j = 0LL; j < mc; j++) {
-            #line 8819 "./src/generator/c_gen.am"
+            #line 8833 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* m = (Amalgame_Compiler_AstNode*)AmalgameList_get(decl->Children, j);
-            #line 8820 "./src/generator/c_gen.am"
+            #line 8834 "./src/generator/c_gen.am"
             if (((m->Kind == Amalgame_Compiler_NodeKind_VAR_DECL) && !m->Flag3) && Amalgame_Compiler_CNames_IsReserved(m->Name)) {
-                #line 8821 "./src/generator/c_gen.am"
+                #line 8835 "./src/generator/c_gen.am"
                 Amalgame_Compiler_CNames_AddOnce(out, m->Name);
             }
         }
@@ -21758,47 +21780,47 @@ static void Amalgame_Compiler_CNames_CollectFields(Amalgame_Compiler_AstNode* pr
 }
 
 static void Amalgame_Compiler_CNames_Apply(Amalgame_Compiler_AstNode* prog, AmalgameList* fields) {
-    #line 8828 "./src/generator/c_gen.am"
+    #line 8842 "./src/generator/c_gen.am"
     i64 n = AmalgameList_count(prog->Children);
-    #line 8829 "./src/generator/c_gen.am"
+    #line 8843 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 8830 "./src/generator/c_gen.am"
+        #line 8844 "./src/generator/c_gen.am"
         Amalgame_Compiler_AstNode* decl = (Amalgame_Compiler_AstNode*)AmalgameList_get(prog->Children, i);
-        #line 8831 "./src/generator/c_gen.am"
+        #line 8845 "./src/generator/c_gen.am"
         if (decl->Kind != Amalgame_Compiler_NodeKind_CLASS_DECL) {
             continue;
         }
-        #line 8834 "./src/generator/c_gen.am"
+        #line 8848 "./src/generator/c_gen.am"
         AmalgameList* own = AmalgameList_new();
-        #line 8835 "./src/generator/c_gen.am"
+        #line 8849 "./src/generator/c_gen.am"
         i64 mc = AmalgameList_count(decl->Children);
-        #line 8836 "./src/generator/c_gen.am"
+        #line 8850 "./src/generator/c_gen.am"
         for (i64 j = 0LL; j < mc; j++) {
-            #line 8837 "./src/generator/c_gen.am"
+            #line 8851 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* m = (Amalgame_Compiler_AstNode*)AmalgameList_get(decl->Children, j);
-            #line 8838 "./src/generator/c_gen.am"
+            #line 8852 "./src/generator/c_gen.am"
             if (((m->Kind == Amalgame_Compiler_NodeKind_VAR_DECL) && !m->Flag3) && Amalgame_Compiler_CNames_IsReserved(m->Name)) {
-                #line 8839 "./src/generator/c_gen.am"
+                #line 8853 "./src/generator/c_gen.am"
                 Amalgame_Compiler_CNames_AddOnce(own, m->Name);
-                #line 8840 "./src/generator/c_gen.am"
+                #line 8854 "./src/generator/c_gen.am"
                 m->Name = Amalgame_Compiler_CNames_Mangle(m->Name);
             }
         }
-        #line 8843 "./src/generator/c_gen.am"
+        #line 8857 "./src/generator/c_gen.am"
         for (i64 k = 0LL; k < mc; k++) {
-            #line 8844 "./src/generator/c_gen.am"
+            #line 8858 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* m2 = (Amalgame_Compiler_AstNode*)AmalgameList_get(decl->Children, k);
-            #line 8845 "./src/generator/c_gen.am"
+            #line 8859 "./src/generator/c_gen.am"
             if (m2->Kind == Amalgame_Compiler_NodeKind_METHOD_DECL) {
-                #line 8846 "./src/generator/c_gen.am"
+                #line 8860 "./src/generator/c_gen.am"
                 AmalgameList* locals = AmalgameList_new();
-                #line 8847 "./src/generator/c_gen.am"
+                #line 8861 "./src/generator/c_gen.am"
                 Amalgame_Compiler_CNames_CollectLocals(m2, locals);
-                #line 8848 "./src/generator/c_gen.am"
+                #line 8862 "./src/generator/c_gen.am"
                 if (((AmalgameList_count(locals) == 0LL) && (AmalgameList_count(own) == 0LL)) && (AmalgameList_count(fields) == 0LL)) {
                     continue;
                 }
-                #line 8849 "./src/generator/c_gen.am"
+                #line 8863 "./src/generator/c_gen.am"
                 Amalgame_Compiler_CNames_Walk(m2, locals, own, fields, 0);
             }
         }
@@ -21806,67 +21828,67 @@ static void Amalgame_Compiler_CNames_Apply(Amalgame_Compiler_AstNode* prog, Amal
 }
 
 static void Amalgame_Compiler_CNames_CollectLocals(Amalgame_Compiler_AstNode* node, AmalgameList* out) {
-    #line 8859 "./src/generator/c_gen.am"
+    #line 8873 "./src/generator/c_gen.am"
     if (node == NULL) {
         return;
     }
-    #line 8860 "./src/generator/c_gen.am"
+    #line 8874 "./src/generator/c_gen.am"
     Amalgame_Compiler_NodeKind k = node->Kind;
-    #line 8861 "./src/generator/c_gen.am"
+    #line 8875 "./src/generator/c_gen.am"
     if (((k == Amalgame_Compiler_NodeKind_PARAM) || (k == Amalgame_Compiler_NodeKind_FOR_IN_STMT)) || (k == Amalgame_Compiler_NodeKind_TRY_STMT)) {
-        #line 8862 "./src/generator/c_gen.am"
+        #line 8876 "./src/generator/c_gen.am"
         if (Amalgame_Compiler_CNames_IsReserved(node->Name)) {
             Amalgame_Compiler_CNames_AddOnce(out, node->Name);
         }
     }
-    #line 8864 "./src/generator/c_gen.am"
+    #line 8878 "./src/generator/c_gen.am"
     if (k == Amalgame_Compiler_NodeKind_VAR_DECL) {
-        #line 8865 "./src/generator/c_gen.am"
+        #line 8879 "./src/generator/c_gen.am"
         if (Amalgame_Compiler_CNames_IsReserved(node->Name)) {
             Amalgame_Compiler_CNames_AddOnce(out, node->Name);
         }
-        #line 8866 "./src/generator/c_gen.am"
+        #line 8880 "./src/generator/c_gen.am"
         if (code_string_equals(node->Str, "__tuple_destructure__")) {
-            #line 8867 "./src/generator/c_gen.am"
+            #line 8881 "./src/generator/c_gen.am"
             i64 tc = AmalgameList_count(node->Children);
-            #line 8868 "./src/generator/c_gen.am"
+            #line 8882 "./src/generator/c_gen.am"
             for (i64 t = 0LL; t < tc; t++) {
-                #line 8869 "./src/generator/c_gen.am"
+                #line 8883 "./src/generator/c_gen.am"
                 Amalgame_Compiler_AstNode* tv = (Amalgame_Compiler_AstNode*)AmalgameList_get(node->Children, t);
-                #line 8870 "./src/generator/c_gen.am"
+                #line 8884 "./src/generator/c_gen.am"
                 if (Amalgame_Compiler_CNames_IsReserved(tv->Name)) {
                     Amalgame_Compiler_CNames_AddOnce(out, tv->Name);
                 }
             }
         }
     }
-    #line 8874 "./src/generator/c_gen.am"
+    #line 8888 "./src/generator/c_gen.am"
     if ((k == Amalgame_Compiler_NodeKind_IF_STMT) && (code_string_equals(node->Name, "__match__"))) {
-        #line 8875 "./src/generator/c_gen.am"
+        #line 8889 "./src/generator/c_gen.am"
         i64 ac = AmalgameList_count(node->Children);
-        #line 8876 "./src/generator/c_gen.am"
+        #line 8890 "./src/generator/c_gen.am"
         for (i64 a = 0LL; a < ac; a++) {
-            #line 8877 "./src/generator/c_gen.am"
+            #line 8891 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* arm = (Amalgame_Compiler_AstNode*)AmalgameList_get(node->Children, a);
-            #line 8878 "./src/generator/c_gen.am"
+            #line 8892 "./src/generator/c_gen.am"
             Amalgame_Compiler_AstNode* pat = arm->Left;
-            #line 8879 "./src/generator/c_gen.am"
+            #line 8893 "./src/generator/c_gen.am"
             if (pat == NULL) {
                 continue;
             }
-            #line 8880 "./src/generator/c_gen.am"
+            #line 8894 "./src/generator/c_gen.am"
             if ((pat->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) && Amalgame_Compiler_CNames_IsReserved(pat->Name)) {
                 Amalgame_Compiler_CNames_AddOnce(out, pat->Name);
             }
-            #line 8881 "./src/generator/c_gen.am"
+            #line 8895 "./src/generator/c_gen.am"
             if (pat->Kind == Amalgame_Compiler_NodeKind_CALL) {
-                #line 8882 "./src/generator/c_gen.am"
+                #line 8896 "./src/generator/c_gen.am"
                 i64 cc = AmalgameList_count(pat->Args);
-                #line 8883 "./src/generator/c_gen.am"
+                #line 8897 "./src/generator/c_gen.am"
                 for (i64 c = 0LL; c < cc; c++) {
-                    #line 8884 "./src/generator/c_gen.am"
+                    #line 8898 "./src/generator/c_gen.am"
                     Amalgame_Compiler_AstNode* cap = (Amalgame_Compiler_AstNode*)AmalgameList_get(pat->Args, c);
-                    #line 8885 "./src/generator/c_gen.am"
+                    #line 8899 "./src/generator/c_gen.am"
                     if ((cap->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) && Amalgame_Compiler_CNames_IsReserved(cap->Name)) {
                         Amalgame_Compiler_CNames_AddOnce(out, cap->Name);
                     }
@@ -21874,433 +21896,433 @@ static void Amalgame_Compiler_CNames_CollectLocals(Amalgame_Compiler_AstNode* no
             }
         }
     }
-    #line 8890 "./src/generator/c_gen.am"
+    #line 8904 "./src/generator/c_gen.am"
     if (node->Left != NULL) {
         Amalgame_Compiler_CNames_CollectLocals(node->Left, out);
     }
-    #line 8891 "./src/generator/c_gen.am"
+    #line 8905 "./src/generator/c_gen.am"
     if (node->Right != NULL) {
         Amalgame_Compiler_CNames_CollectLocals(node->Right, out);
     }
-    #line 8892 "./src/generator/c_gen.am"
+    #line 8906 "./src/generator/c_gen.am"
     if (node->Cond != NULL) {
         Amalgame_Compiler_CNames_CollectLocals(node->Cond, out);
     }
-    #line 8893 "./src/generator/c_gen.am"
+    #line 8907 "./src/generator/c_gen.am"
     if (node->Body != NULL) {
         Amalgame_Compiler_CNames_CollectLocals(node->Body, out);
     }
-    #line 8894 "./src/generator/c_gen.am"
+    #line 8908 "./src/generator/c_gen.am"
     if (node->Else != NULL) {
         Amalgame_Compiler_CNames_CollectLocals(node->Else, out);
     }
-    #line 8895 "./src/generator/c_gen.am"
+    #line 8909 "./src/generator/c_gen.am"
     i64 cn = AmalgameList_count(node->Children);
-    #line 8896 "./src/generator/c_gen.am"
+    #line 8910 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < cn; i++) {
         Amalgame_Compiler_CNames_CollectLocals((Amalgame_Compiler_AstNode*)AmalgameList_get(node->Children, i), out);
     }
-    #line 8897 "./src/generator/c_gen.am"
+    #line 8911 "./src/generator/c_gen.am"
     i64 pn = AmalgameList_count(node->Params);
-    #line 8898 "./src/generator/c_gen.am"
+    #line 8912 "./src/generator/c_gen.am"
     for (i64 j = 0LL; j < pn; j++) {
         Amalgame_Compiler_CNames_CollectLocals((Amalgame_Compiler_AstNode*)AmalgameList_get(node->Params, j), out);
     }
-    #line 8899 "./src/generator/c_gen.am"
+    #line 8913 "./src/generator/c_gen.am"
     i64 an = AmalgameList_count(node->Args);
-    #line 8900 "./src/generator/c_gen.am"
+    #line 8914 "./src/generator/c_gen.am"
     for (i64 l = 0LL; l < an; l++) {
         Amalgame_Compiler_CNames_CollectLocals((Amalgame_Compiler_AstNode*)AmalgameList_get(node->Args, l), out);
     }
 }
 
 static void Amalgame_Compiler_CNames_Walk(Amalgame_Compiler_AstNode* node, AmalgameList* locals, AmalgameList* own, AmalgameList* fields, code_bool isCallee) {
-    #line 8906 "./src/generator/c_gen.am"
+    #line 8920 "./src/generator/c_gen.am"
     if (node == NULL) {
         return;
     }
-    #line 8907 "./src/generator/c_gen.am"
+    #line 8921 "./src/generator/c_gen.am"
     Amalgame_Compiler_NodeKind k = node->Kind;
-    #line 8908 "./src/generator/c_gen.am"
+    #line 8922 "./src/generator/c_gen.am"
     if ((((k == Amalgame_Compiler_NodeKind_PARAM) || (k == Amalgame_Compiler_NodeKind_VAR_DECL)) || (k == Amalgame_Compiler_NodeKind_FOR_IN_STMT)) || (k == Amalgame_Compiler_NodeKind_TRY_STMT)) {
-        #line 8909 "./src/generator/c_gen.am"
+        #line 8923 "./src/generator/c_gen.am"
         if (Amalgame_Compiler_CNames_Has(locals, node->Name)) {
             node->Name = Amalgame_Compiler_CNames_Mangle(node->Name);
         }
     }
-    #line 8911 "./src/generator/c_gen.am"
+    #line 8925 "./src/generator/c_gen.am"
     if (k == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-        #line 8912 "./src/generator/c_gen.am"
+        #line 8926 "./src/generator/c_gen.am"
         if (Amalgame_Compiler_CNames_Has(locals, node->Name) || Amalgame_Compiler_CNames_Has(own, node->Name)) {
             node->Name = Amalgame_Compiler_CNames_Mangle(node->Name);
         }
     }
-    #line 8914 "./src/generator/c_gen.am"
+    #line 8928 "./src/generator/c_gen.am"
     if (((k == Amalgame_Compiler_NodeKind_MEMBER) && !isCallee) && Amalgame_Compiler_CNames_Has(fields, node->Name)) {
-        #line 8916 "./src/generator/c_gen.am"
+        #line 8930 "./src/generator/c_gen.am"
         code_bool isStatic = 0;
-        #line 8917 "./src/generator/c_gen.am"
+        #line 8931 "./src/generator/c_gen.am"
         if ((node->Left != NULL) && (node->Left->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER)) {
-            #line 8918 "./src/generator/c_gen.am"
+            #line 8932 "./src/generator/c_gen.am"
             code_string first = String_Substring(node->Left->Name, 0LL, 1LL);
-            #line 8919 "./src/generator/c_gen.am"
+            #line 8933 "./src/generator/c_gen.am"
             isStatic = (!code_string_equals(first, String_ToLower(first)));
         }
-        #line 8921 "./src/generator/c_gen.am"
+        #line 8935 "./src/generator/c_gen.am"
         if (!isStatic) {
             node->Name = Amalgame_Compiler_CNames_Mangle(node->Name);
         }
     }
-    #line 8923 "./src/generator/c_gen.am"
+    #line 8937 "./src/generator/c_gen.am"
     if ((k == Amalgame_Compiler_NodeKind_LITERAL_STRING) && String_Contains(node->Str, "{")) {
-        #line 8924 "./src/generator/c_gen.am"
+        #line 8938 "./src/generator/c_gen.am"
         node->Str = Amalgame_Compiler_CNames_RewriteInterp(node->Str, locals, own, fields);
     }
-    #line 8929 "./src/generator/c_gen.am"
+    #line 8943 "./src/generator/c_gen.am"
     if ((k == Amalgame_Compiler_NodeKind_INLINE_C) && (AmalgameList_count(locals) > 0LL)) {
-        #line 8930 "./src/generator/c_gen.am"
+        #line 8944 "./src/generator/c_gen.am"
         node->Str = Amalgame_Compiler_CNames_RewriteC(node->Str, locals);
     }
-    #line 8932 "./src/generator/c_gen.am"
+    #line 8946 "./src/generator/c_gen.am"
     if (node->Left != NULL) {
         Amalgame_Compiler_CNames_Walk(node->Left, locals, own, fields, k == Amalgame_Compiler_NodeKind_CALL);
     }
-    #line 8933 "./src/generator/c_gen.am"
+    #line 8947 "./src/generator/c_gen.am"
     if (node->Right != NULL) {
         Amalgame_Compiler_CNames_Walk(node->Right, locals, own, fields, 0);
     }
-    #line 8934 "./src/generator/c_gen.am"
+    #line 8948 "./src/generator/c_gen.am"
     if (node->Cond != NULL) {
         Amalgame_Compiler_CNames_Walk(node->Cond, locals, own, fields, 0);
     }
-    #line 8935 "./src/generator/c_gen.am"
+    #line 8949 "./src/generator/c_gen.am"
     if (node->Body != NULL) {
         Amalgame_Compiler_CNames_Walk(node->Body, locals, own, fields, 0);
     }
-    #line 8936 "./src/generator/c_gen.am"
+    #line 8950 "./src/generator/c_gen.am"
     if (node->Else != NULL) {
         Amalgame_Compiler_CNames_Walk(node->Else, locals, own, fields, 0);
     }
-    #line 8937 "./src/generator/c_gen.am"
+    #line 8951 "./src/generator/c_gen.am"
     i64 cn = AmalgameList_count(node->Children);
-    #line 8938 "./src/generator/c_gen.am"
+    #line 8952 "./src/generator/c_gen.am"
     for (i64 i = 0LL; i < cn; i++) {
         Amalgame_Compiler_CNames_Walk((Amalgame_Compiler_AstNode*)AmalgameList_get(node->Children, i), locals, own, fields, 0);
     }
-    #line 8939 "./src/generator/c_gen.am"
+    #line 8953 "./src/generator/c_gen.am"
     i64 pn = AmalgameList_count(node->Params);
-    #line 8940 "./src/generator/c_gen.am"
+    #line 8954 "./src/generator/c_gen.am"
     for (i64 j = 0LL; j < pn; j++) {
         Amalgame_Compiler_CNames_Walk((Amalgame_Compiler_AstNode*)AmalgameList_get(node->Params, j), locals, own, fields, 0);
     }
-    #line 8941 "./src/generator/c_gen.am"
+    #line 8955 "./src/generator/c_gen.am"
     i64 an = AmalgameList_count(node->Args);
-    #line 8942 "./src/generator/c_gen.am"
+    #line 8956 "./src/generator/c_gen.am"
     for (i64 l = 0LL; l < an; l++) {
         Amalgame_Compiler_CNames_Walk((Amalgame_Compiler_AstNode*)AmalgameList_get(node->Args, l), locals, own, fields, 0);
     }
 }
 
 static code_bool Amalgame_Compiler_CNames_IsInterp(code_string s) {
-    #line 8948 "./src/generator/c_gen.am"
+    #line 8962 "./src/generator/c_gen.am"
     i64 n = String_Length(s);
-    #line 8949 "./src/generator/c_gen.am"
+    #line 8963 "./src/generator/c_gen.am"
     if (n == 0LL) {
         return 0;
     }
-    #line 8950 "./src/generator/c_gen.am"
+    #line 8964 "./src/generator/c_gen.am"
     code_string identStart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_";
-    #line 8951 "./src/generator/c_gen.am"
+    #line 8965 "./src/generator/c_gen.am"
     if (!String_Contains(identStart, String_Substring(s, 0LL, 1LL))) {
         return 0;
     }
-    #line 8952 "./src/generator/c_gen.am"
+    #line 8966 "./src/generator/c_gen.am"
     code_string identCont = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.";
-    #line 8953 "./src/generator/c_gen.am"
+    #line 8967 "./src/generator/c_gen.am"
     i64 i = 1LL;
-    #line 8954 "./src/generator/c_gen.am"
+    #line 8968 "./src/generator/c_gen.am"
     while (i < n) {
-        #line 8955 "./src/generator/c_gen.am"
+        #line 8969 "./src/generator/c_gen.am"
         code_string ch = String_Substring(s, i, 1LL);
-        #line 8956 "./src/generator/c_gen.am"
+        #line 8970 "./src/generator/c_gen.am"
         if (code_string_equals(ch, "(")) {
             return code_string_equals(String_Substring(s, n - 1LL, 1LL), ")");
         }
-        #line 8957 "./src/generator/c_gen.am"
+        #line 8971 "./src/generator/c_gen.am"
         if (!String_Contains(identCont, ch)) {
             return 0;
         }
-        #line 8958 "./src/generator/c_gen.am"
+        #line 8972 "./src/generator/c_gen.am"
         i = (i + 1LL);
     }
-    #line 8960 "./src/generator/c_gen.am"
+    #line 8974 "./src/generator/c_gen.am"
     return 1;
 }
 
 static code_string Amalgame_Compiler_CNames_RewriteInterp(code_string raw, AmalgameList* locals, AmalgameList* own, AmalgameList* fields) {
-    #line 8967 "./src/generator/c_gen.am"
+    #line 8981 "./src/generator/c_gen.am"
     i64 len = String_Length(raw);
-    #line 8968 "./src/generator/c_gen.am"
+    #line 8982 "./src/generator/c_gen.am"
     code_string out = "";
-    #line 8969 "./src/generator/c_gen.am"
+    #line 8983 "./src/generator/c_gen.am"
     i64 seg = 0LL;
-    #line 8970 "./src/generator/c_gen.am"
+    #line 8984 "./src/generator/c_gen.am"
     i64 i = 0LL;
-    #line 8971 "./src/generator/c_gen.am"
+    #line 8985 "./src/generator/c_gen.am"
     while (i < len) {
-        #line 8972 "./src/generator/c_gen.am"
+        #line 8986 "./src/generator/c_gen.am"
         if (!code_string_equals(String_Substring(raw, i, 1LL), "{")) {
-            #line 8973 "./src/generator/c_gen.am"
+            #line 8987 "./src/generator/c_gen.am"
             i = (i + 1LL);
-            #line 8974 "./src/generator/c_gen.am"
+            #line 8988 "./src/generator/c_gen.am"
             continue;
         }
-        #line 8976 "./src/generator/c_gen.am"
+        #line 8990 "./src/generator/c_gen.am"
         code_string rest = String_Substring(raw, i + 1LL, (len - i) - 1LL);
-        #line 8977 "./src/generator/c_gen.am"
+        #line 8991 "./src/generator/c_gen.am"
         i64 close = String_IndexOf(rest, "}");
-        #line 8978 "./src/generator/c_gen.am"
+        #line 8992 "./src/generator/c_gen.am"
         if (close <= 0LL) {
-            #line 8979 "./src/generator/c_gen.am"
+            #line 8993 "./src/generator/c_gen.am"
             i = (i + 1LL);
-            #line 8980 "./src/generator/c_gen.am"
+            #line 8994 "./src/generator/c_gen.am"
             continue;
         }
-        #line 8982 "./src/generator/c_gen.am"
+        #line 8996 "./src/generator/c_gen.am"
         code_string inner = String_Substring(raw, i + 1LL, close);
-        #line 8983 "./src/generator/c_gen.am"
+        #line 8997 "./src/generator/c_gen.am"
         if (!Amalgame_Compiler_CNames_IsInterp(inner)) {
-            #line 8984 "./src/generator/c_gen.am"
+            #line 8998 "./src/generator/c_gen.am"
             i = (i + 1LL);
-            #line 8985 "./src/generator/c_gen.am"
+            #line 8999 "./src/generator/c_gen.am"
             continue;
         }
-        #line 8987 "./src/generator/c_gen.am"
+        #line 9001 "./src/generator/c_gen.am"
         out = (code_string_concat((({ code_string __cat_48 = (code_string_concat(out, String_Substring(raw, seg, (i + 1LL) - seg))); code_string_concat(__cat_48, Amalgame_Compiler_CNames_RewriteNames(inner, locals, own, fields)); })), "}"));
-        #line 8988 "./src/generator/c_gen.am"
+        #line 9002 "./src/generator/c_gen.am"
         seg = (((i + 1LL) + close) + 1LL);
-        #line 8989 "./src/generator/c_gen.am"
+        #line 9003 "./src/generator/c_gen.am"
         i = seg;
     }
-    #line 8991 "./src/generator/c_gen.am"
+    #line 9005 "./src/generator/c_gen.am"
     if (seg == 0LL) {
         return raw;
     }
-    #line 8992 "./src/generator/c_gen.am"
+    #line 9006 "./src/generator/c_gen.am"
     return code_string_concat(out, String_Substring(raw, seg, len - seg));
 }
 
 static code_string Amalgame_Compiler_CNames_RewriteC(code_string s, AmalgameList* locals) {
-    #line 9000 "./src/generator/c_gen.am"
+    #line 9014 "./src/generator/c_gen.am"
     i64 n = String_Length(s);
-    #line 9001 "./src/generator/c_gen.am"
+    #line 9015 "./src/generator/c_gen.am"
     code_string identStart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_";
-    #line 9002 "./src/generator/c_gen.am"
+    #line 9016 "./src/generator/c_gen.am"
     code_string identCont = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
-    #line 9003 "./src/generator/c_gen.am"
+    #line 9017 "./src/generator/c_gen.am"
     code_string digits = "0123456789";
-    #line 9004 "./src/generator/c_gen.am"
+    #line 9018 "./src/generator/c_gen.am"
     i64 depth = 0LL;
-    #line 9005 "./src/generator/c_gen.am"
+    #line 9019 "./src/generator/c_gen.am"
     code_bool aggPending = 0;
-    #line 9006 "./src/generator/c_gen.am"
+    #line 9020 "./src/generator/c_gen.am"
     AmalgameList* aggOpen = AmalgameList_new();
-    #line 9007 "./src/generator/c_gen.am"
+    #line 9021 "./src/generator/c_gen.am"
     code_string out = "";
-    #line 9008 "./src/generator/c_gen.am"
+    #line 9022 "./src/generator/c_gen.am"
     i64 seg = 0LL;
-    #line 9009 "./src/generator/c_gen.am"
+    #line 9023 "./src/generator/c_gen.am"
     i64 i = 0LL;
-    #line 9010 "./src/generator/c_gen.am"
+    #line 9024 "./src/generator/c_gen.am"
     while (i < n) {
-        #line 9011 "./src/generator/c_gen.am"
+        #line 9025 "./src/generator/c_gen.am"
         code_string ch = String_Substring(s, i, 1LL);
-        #line 9012 "./src/generator/c_gen.am"
+        #line 9026 "./src/generator/c_gen.am"
         if ((code_string_equals(ch, "\"")) || (code_string_equals(ch, "'"))) {
-            #line 9013 "./src/generator/c_gen.am"
+            #line 9027 "./src/generator/c_gen.am"
             i64 j = i + 1LL;
-            #line 9014 "./src/generator/c_gen.am"
+            #line 9028 "./src/generator/c_gen.am"
             while ((j < n) && (!code_string_equals(String_Substring(s, j, 1LL), ch))) {
-                #line 9015 "./src/generator/c_gen.am"
+                #line 9029 "./src/generator/c_gen.am"
                 if (code_string_equals(String_Substring(s, j, 1LL), "\\")) {
                     j = (j + 1LL);
                 }
-                #line 9016 "./src/generator/c_gen.am"
+                #line 9030 "./src/generator/c_gen.am"
                 j = (j + 1LL);
             }
-            #line 9018 "./src/generator/c_gen.am"
+            #line 9032 "./src/generator/c_gen.am"
             i = (j + 1LL);
-            #line 9019 "./src/generator/c_gen.am"
+            #line 9033 "./src/generator/c_gen.am"
             continue;
         }
-        #line 9021 "./src/generator/c_gen.am"
+        #line 9035 "./src/generator/c_gen.am"
         if (((code_string_equals(ch, "/")) && ((i + 1LL) < n)) && (code_string_equals(String_Substring(s, i + 1LL, 1LL), "*"))) {
-            #line 9022 "./src/generator/c_gen.am"
+            #line 9036 "./src/generator/c_gen.am"
             i64 j2 = i + 2LL;
-            #line 9023 "./src/generator/c_gen.am"
+            #line 9037 "./src/generator/c_gen.am"
             while (((j2 + 1LL) < n) && (!code_string_equals(String_Substring(s, j2, 2LL), "*/"))) {
                 j2 = (j2 + 1LL);
             }
-            #line 9024 "./src/generator/c_gen.am"
+            #line 9038 "./src/generator/c_gen.am"
             i = (j2 + 2LL);
-            #line 9025 "./src/generator/c_gen.am"
+            #line 9039 "./src/generator/c_gen.am"
             continue;
         }
-        #line 9027 "./src/generator/c_gen.am"
+        #line 9041 "./src/generator/c_gen.am"
         if (((code_string_equals(ch, "/")) && ((i + 1LL) < n)) && (code_string_equals(String_Substring(s, i + 1LL, 1LL), "/"))) {
-            #line 9028 "./src/generator/c_gen.am"
+            #line 9042 "./src/generator/c_gen.am"
             i64 j3 = i + 2LL;
-            #line 9029 "./src/generator/c_gen.am"
+            #line 9043 "./src/generator/c_gen.am"
             while ((j3 < n) && (!code_string_equals(String_Substring(s, j3, 1LL), "\n"))) {
                 j3 = (j3 + 1LL);
             }
-            #line 9030 "./src/generator/c_gen.am"
+            #line 9044 "./src/generator/c_gen.am"
             i = j3;
-            #line 9031 "./src/generator/c_gen.am"
+            #line 9045 "./src/generator/c_gen.am"
             continue;
         }
-        #line 9033 "./src/generator/c_gen.am"
+        #line 9047 "./src/generator/c_gen.am"
         if (String_Contains(digits, ch)) {
-            #line 9034 "./src/generator/c_gen.am"
+            #line 9048 "./src/generator/c_gen.am"
             i64 j4 = i + 1LL;
-            #line 9035 "./src/generator/c_gen.am"
+            #line 9049 "./src/generator/c_gen.am"
             while ((j4 < n) && (String_Contains(identCont, String_Substring(s, j4, 1LL)) || (code_string_equals(String_Substring(s, j4, 1LL), ".")))) {
                 j4 = (j4 + 1LL);
             }
-            #line 9036 "./src/generator/c_gen.am"
+            #line 9050 "./src/generator/c_gen.am"
             i = j4;
-            #line 9037 "./src/generator/c_gen.am"
+            #line 9051 "./src/generator/c_gen.am"
             continue;
         }
-        #line 9039 "./src/generator/c_gen.am"
+        #line 9053 "./src/generator/c_gen.am"
         if (!String_Contains(identStart, ch)) {
-            #line 9042 "./src/generator/c_gen.am"
+            #line 9056 "./src/generator/c_gen.am"
             if (code_string_equals(ch, "{")) {
-                #line 9043 "./src/generator/c_gen.am"
+                #line 9057 "./src/generator/c_gen.am"
                 depth = (depth + 1LL);
-                #line 9044 "./src/generator/c_gen.am"
+                #line 9058 "./src/generator/c_gen.am"
                 if (aggPending) {
                     AmalgameList_add(aggOpen, AMALGAME_BOX(depth));
                 }
-                #line 9045 "./src/generator/c_gen.am"
+                #line 9059 "./src/generator/c_gen.am"
                 aggPending = 0;
             }
-            #line 9047 "./src/generator/c_gen.am"
+            #line 9061 "./src/generator/c_gen.am"
             if (code_string_equals(ch, "}")) {
-                #line 9048 "./src/generator/c_gen.am"
+                #line 9062 "./src/generator/c_gen.am"
                 i64 ac = AmalgameList_count(aggOpen);
-                #line 9049 "./src/generator/c_gen.am"
+                #line 9063 "./src/generator/c_gen.am"
                 if ((ac > 0LL) && ((i64)(intptr_t)AmalgameList_get(aggOpen, ac - 1LL) == depth)) {
                     AmalgameList_removeAt(aggOpen, ac - 1LL);
                 }
-                #line 9050 "./src/generator/c_gen.am"
+                #line 9064 "./src/generator/c_gen.am"
                 depth = (depth - 1LL);
             }
-            #line 9052 "./src/generator/c_gen.am"
+            #line 9066 "./src/generator/c_gen.am"
             if (((((code_string_equals(ch, ";")) || (code_string_equals(ch, "("))) || (code_string_equals(ch, ")"))) || (code_string_equals(ch, "="))) || (code_string_equals(ch, ","))) {
                 aggPending = 0;
             }
-            #line 9053 "./src/generator/c_gen.am"
+            #line 9067 "./src/generator/c_gen.am"
             i = (i + 1LL);
-            #line 9054 "./src/generator/c_gen.am"
+            #line 9068 "./src/generator/c_gen.am"
             continue;
         }
-        #line 9056 "./src/generator/c_gen.am"
+        #line 9070 "./src/generator/c_gen.am"
         i64 j5 = i + 1LL;
-        #line 9057 "./src/generator/c_gen.am"
+        #line 9071 "./src/generator/c_gen.am"
         while ((j5 < n) && String_Contains(identCont, String_Substring(s, j5, 1LL))) {
             j5 = (j5 + 1LL);
         }
-        #line 9058 "./src/generator/c_gen.am"
+        #line 9072 "./src/generator/c_gen.am"
         code_string word = String_Substring(s, i, j5 - i);
-        #line 9059 "./src/generator/c_gen.am"
+        #line 9073 "./src/generator/c_gen.am"
         if ((code_string_equals(word, "struct")) || (code_string_equals(word, "union"))) {
             aggPending = 1;
         }
-        #line 9060 "./src/generator/c_gen.am"
+        #line 9074 "./src/generator/c_gen.am"
         code_bool member = AmalgameList_count(aggOpen) > 0LL;
-        #line 9061 "./src/generator/c_gen.am"
+        #line 9075 "./src/generator/c_gen.am"
         if ((i > 0LL) && (code_string_equals(String_Substring(s, i - 1LL, 1LL), "."))) {
             member = 1;
         }
-        #line 9062 "./src/generator/c_gen.am"
+        #line 9076 "./src/generator/c_gen.am"
         if ((i > 1LL) && (code_string_equals(String_Substring(s, i - 2LL, 2LL), "->"))) {
             member = 1;
         }
-        #line 9063 "./src/generator/c_gen.am"
+        #line 9077 "./src/generator/c_gen.am"
         if (!member && Amalgame_Compiler_CNames_Has(locals, word)) {
-            #line 9064 "./src/generator/c_gen.am"
+            #line 9078 "./src/generator/c_gen.am"
             out = (({ code_string __cat_49 = (code_string_concat(out, String_Substring(s, seg, i - seg))); code_string_concat(__cat_49, Amalgame_Compiler_CNames_Mangle(word)); }));
-            #line 9065 "./src/generator/c_gen.am"
+            #line 9079 "./src/generator/c_gen.am"
             seg = j5;
         }
-        #line 9067 "./src/generator/c_gen.am"
+        #line 9081 "./src/generator/c_gen.am"
         i = j5;
     }
-    #line 9069 "./src/generator/c_gen.am"
+    #line 9083 "./src/generator/c_gen.am"
     if (seg == 0LL) {
         return s;
     }
-    #line 9070 "./src/generator/c_gen.am"
+    #line 9084 "./src/generator/c_gen.am"
     return code_string_concat(out, String_Substring(s, seg, n - seg));
 }
 
 static code_string Amalgame_Compiler_CNames_RewriteNames(code_string s, AmalgameList* locals, AmalgameList* own, AmalgameList* fields) {
-    #line 9074 "./src/generator/c_gen.am"
+    #line 9088 "./src/generator/c_gen.am"
     i64 n = String_Length(s);
-    #line 9075 "./src/generator/c_gen.am"
+    #line 9089 "./src/generator/c_gen.am"
     code_string identStart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_";
-    #line 9076 "./src/generator/c_gen.am"
+    #line 9090 "./src/generator/c_gen.am"
     code_string identCont = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
-    #line 9077 "./src/generator/c_gen.am"
+    #line 9091 "./src/generator/c_gen.am"
     code_string out = "";
-    #line 9078 "./src/generator/c_gen.am"
+    #line 9092 "./src/generator/c_gen.am"
     i64 i = 0LL;
-    #line 9079 "./src/generator/c_gen.am"
+    #line 9093 "./src/generator/c_gen.am"
     while (i < n) {
-        #line 9080 "./src/generator/c_gen.am"
+        #line 9094 "./src/generator/c_gen.am"
         code_string ch = String_Substring(s, i, 1LL);
-        #line 9081 "./src/generator/c_gen.am"
+        #line 9095 "./src/generator/c_gen.am"
         if (!String_Contains(identStart, ch)) {
-            #line 9082 "./src/generator/c_gen.am"
+            #line 9096 "./src/generator/c_gen.am"
             out = (code_string_concat(out, ch));
-            #line 9083 "./src/generator/c_gen.am"
+            #line 9097 "./src/generator/c_gen.am"
             i = (i + 1LL);
-            #line 9084 "./src/generator/c_gen.am"
+            #line 9098 "./src/generator/c_gen.am"
             continue;
         }
-        #line 9086 "./src/generator/c_gen.am"
+        #line 9100 "./src/generator/c_gen.am"
         i64 j = i + 1LL;
-        #line 9087 "./src/generator/c_gen.am"
+        #line 9101 "./src/generator/c_gen.am"
         while ((j < n) && String_Contains(identCont, String_Substring(s, j, 1LL))) {
             j = (j + 1LL);
         }
-        #line 9088 "./src/generator/c_gen.am"
+        #line 9102 "./src/generator/c_gen.am"
         code_string word = String_Substring(s, i, j - i);
-        #line 9089 "./src/generator/c_gen.am"
+        #line 9103 "./src/generator/c_gen.am"
         code_bool afterDot = (i > 0LL) && (code_string_equals(String_Substring(s, i - 1LL, 1LL), "."));
-        #line 9090 "./src/generator/c_gen.am"
+        #line 9104 "./src/generator/c_gen.am"
         code_bool called = (j < n) && (code_string_equals(String_Substring(s, j, 1LL), "("));
-        #line 9091 "./src/generator/c_gen.am"
+        #line 9105 "./src/generator/c_gen.am"
         code_bool rename = 0;
-        #line 9092 "./src/generator/c_gen.am"
+        #line 9106 "./src/generator/c_gen.am"
         if (afterDot) {
-            #line 9093 "./src/generator/c_gen.am"
+            #line 9107 "./src/generator/c_gen.am"
             rename = (!called && Amalgame_Compiler_CNames_Has(fields, word));
         } else {
-            #line 9095 "./src/generator/c_gen.am"
+            #line 9109 "./src/generator/c_gen.am"
             rename = (Amalgame_Compiler_CNames_Has(locals, word) || Amalgame_Compiler_CNames_Has(own, word));
         }
-        #line 9097 "./src/generator/c_gen.am"
+        #line 9111 "./src/generator/c_gen.am"
         if (rename) {
             out = (code_string_concat(out, Amalgame_Compiler_CNames_Mangle(word)));
         } else {
             out = (code_string_concat(out, word));
         }
-        #line 9098 "./src/generator/c_gen.am"
+        #line 9112 "./src/generator/c_gen.am"
         i = j;
     }
-    #line 9100 "./src/generator/c_gen.am"
+    #line 9114 "./src/generator/c_gen.am"
     return out;
 }
 
@@ -33911,12 +33933,12 @@ Amalgame_Compiler_BuildInfo* Amalgame_Compiler_BuildInfo_new() {
 
 code_string Amalgame_Compiler_BuildInfo_GitRev() {
     #line 26 "./src/stdlib/amc_buildinfo.am"
-    return "0e8148b4";
+    return "5c9cca83";
 }
 
 code_string Amalgame_Compiler_BuildInfo_BuildDate() {
     #line 30 "./src/stdlib/amc_buildinfo.am"
-    return "2026-12-29T17:55:54Z";
+    return "2026-12-29T21:32:37Z";
 }
 
 struct _Amalgame_Compiler_LspServer {
