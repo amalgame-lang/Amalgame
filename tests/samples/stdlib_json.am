@@ -345,5 +345,100 @@ class Program {
         } else {
             Console.WriteLine("[FAIL] long strings parse and encode")
         }
+
+        // ── String and number scanning (rewritten over the source bytes) ──
+        // A surrogate pair is one code point (4 UTF-8 bytes); a high
+        // surrogate not followed by a low one is kept as is, \u0000 adds
+        // nothing.
+        let rSp = Json.Parse("[\"\\uD83D\\uDE00\",\"\\uD83D\\u0041\",\"\\uD83D\",\"a\\u0000b\"]")
+        let vSp = rSp.Value
+        let sp0: JsonValue = vSp.At(0)
+        let sp1: JsonValue = vSp.At(1)
+        let sp2: JsonValue = vSp.At(2)
+        let sp3: JsonValue = vSp.At(3)
+        if (rSp.Ok && sp0.AsString() == String_FromCodepoint(128512)
+            && sp1.AsString() == String_FromCodepoint(55357) + "A"
+            && sp2.AsString() == String_FromCodepoint(55357)
+            && sp3.AsString() == "ab") {
+            Console.WriteLine("[PASS] parse surrogates and u0000")
+        } else {
+            Console.WriteLine("[FAIL] parse surrogates and u0000")
+        }
+
+        let rMix = Json.Parse("{\"k\\u00e9\":\"x\\u00e9y\\t\\/\\\\\\\"z\"}")
+        let vMix = rMix.Value
+        let mixKeys: List<string> = vMix.Keys()
+        let mixVal: JsonValue = vMix.Get("k" + String_FromCodepoint(233))
+        if (rMix.Ok && mixKeys.Count() == 1
+            && mixVal.AsString() == "x" + String_FromCodepoint(233) + "y\t/\\\"z") {
+            Console.WriteLine("[PASS] parse mixed escapes")
+        } else {
+            Console.WriteLine("[FAIL] parse mixed escapes")
+        }
+
+        // Integers past the int64 range saturate (strtoll), as before.
+        let rBn = Json.Parse("[123456789012345678901234567890,-9223372036854775808,-0.25e2]")
+        let vBn = rBn.Value
+        let bn0: JsonValue = vBn.At(0)
+        let bn1: JsonValue = vBn.At(1)
+        let bn2: JsonValue = vBn.At(2)
+        if (rBn.Ok && String_FromInt(bn0.AsInt()) == "9223372036854775807"
+            && String_FromInt(bn1.AsInt()) == "-9223372036854775808"
+            && bn2.IsFloat() && bn2.AsFloat() == -25.0) {
+            Console.WriteLine("[PASS] parse big numbers")
+        } else {
+            Console.WriteLine("[FAIL] parse big numbers")
+        }
+
+        // Error messages and line:column are unchanged.
+        var posOk: bool = true
+        let errSrcs: List<string> = new List<string>()
+        let errWant: List<string> = new List<string>()
+        errSrcs.Add("[1,\n \"x\\q\"]")
+        errWant.Add("invalid escape '\\q' 2:6")
+        errSrcs.Add("\"\\u12G4\"")
+        errWant.Add("invalid hex digit 'G' in \\u escape 1:7")
+        errSrcs.Add("\"\\u12")
+        errWant.Add("incomplete \\u escape 1:6")
+        errSrcs.Add("\"ab\ncd\"")
+        errWant.Add("unescaped newline in string 1:4")
+        errSrcs.Add("\"\\")
+        errWant.Add("unterminated escape in string 1:3")
+        errSrcs.Add("[\"abc")
+        errWant.Add("unterminated string 1:6")
+        errSrcs.Add("[-]")
+        errWant.Add("expected digit in number 1:3")
+        errSrcs.Add("1.")
+        errWant.Add("expected digit after '.' 1:3")
+        errSrcs.Add("{\"a\":1e+}")
+        errWant.Add("expected digit in exponent 1:9")
+        let errN: int = errSrcs.Count()
+        for ei in 0..errN {
+            let er = Json.Parse(errSrcs.Get(ei))
+            let ee = er.Error
+            let got: string = ee.Message + " " + String_FromInt(ee.Line) + ":" + String_FromInt(ee.Column)
+            if (er.Ok || got != errWant.Get(ei)) {
+                posOk = false
+                Console.WriteLine("  got: " + got)
+            }
+        }
+        if (posOk) {
+            Console.WriteLine("[PASS] error messages and positions")
+        } else {
+            Console.WriteLine("[FAIL] error messages and positions")
+        }
+
+        // Many numbers: cutting each one out measured the whole document
+        // (strlen), O(n²) in the number of numbers.
+        let numParts = new List<string>()
+        for ni in 0..200000 { numParts.Add(String_FromInt(10000 + ni % 90000)) }
+        let rNums = Json.Parse("[" + String_Join(numParts, ",") + "]")
+        let vNums = rNums.Value
+        let nLast: JsonValue = vNums.At(199999)
+        if (rNums.Ok && vNums.Length() == 200000 && nLast.AsInt() == 10000 + 199999 % 90000) {
+            Console.WriteLine("[PASS] many numbers parse")
+        } else {
+            Console.WriteLine("[FAIL] many numbers parse")
+        }
     }
 }

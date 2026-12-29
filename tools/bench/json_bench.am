@@ -1,0 +1,114 @@
+// Json.Parse benchmark: time and GC allocation per input byte.
+//
+//   tools/bench/json_bench.sh [amc]      (builds and runs this file)
+//
+// Parses three generated documents (about 1 KB, 64 KB and 1 MB: an
+// array of records with nested objects, arrays, numbers, literals and
+// strings with escapes, \u escapes and surrogate pairs) N times each and
+// prints, per size: time per parse, throughput, and bytes the GC
+// allocated per input byte (GC_get_total_bytes). The documents are the
+// same on every run, so two compilers can be compared line by line; the
+// last column (time per byte relative to the 1 KB document) shows how
+// parsing scales with the document size (1.0 everywhere = linear).
+
+import Amalgame.Formats.Json
+
+class Program {
+    // One record; `i` makes every record different.
+    public static string Record(int i) {
+        let parts = new List<string>()
+        parts.Add("{\"id\":")
+        parts.Add(String_FromInt(i))
+        parts.Add(",\"name\":\"Station \\\"")
+        parts.Add(String_FromInt(i * 7))
+        parts.Add("\\\" \\u00e9t\\u00e9\\n\",\"evse_uid\":\"FR*ABC*E")
+        parts.Add(String_FromInt(100000 + i))
+        parts.Add("*1\",\"power\":")
+        parts.Add(String_FromInt(i % 350))
+        parts.Add(".5,\"price\":-0.")
+        parts.Add(String_FromInt(1000 + i % 9000))
+        parts.Add("e-2,\"active\":true,\"parking\":null,\"emoji\":\"\\ud83d\\ude00 ok\",")
+        parts.Add("\"connectors\":[{\"standard\":\"IEC_62196_T2\",\"format\":\"SOCKET\",\"max_voltage\":400,\"max_amperage\":32},")
+        parts.Add("{\"standard\":\"CHADEMO\",\"format\":\"CABLE\",\"max_voltage\":500,\"max_amperage\":125}],")
+        parts.Add("\"coordinates\":{\"latitude\":\"45.")
+        parts.Add(String_FromInt(i * 37 % 1000000))
+        parts.Add("\",\"longitude\":\"-0.")
+        parts.Add(String_FromInt(i * 91 % 1000000))
+        parts.Add("\"},\"path\":\"a\\/b\\\\c\\td\",\"tags\":[1,2,3,4,5,6,7,8],\"last_updated\":\"2026-12-29T10:00:00Z\"}")
+        return String_Join(parts, "")
+    }
+
+    // An array of records, at least `size` bytes long.
+    public static string Document(int size) {
+        let parts = new List<string>()
+        var total: int = 2
+        var i: int = 0
+        while (total < size) {
+            let r: string = Program.Record(i)
+            parts.Add(r)
+            total = total + String_Length(r) + 1
+            i = i + 1
+        }
+        return "[" + String_Join(parts, ",\n ") + "]"
+    }
+
+    public static int NowNs() {
+        @c {
+            struct timespec ts;
+            clock_gettime(CLOCK_MONOTONIC, &ts);
+            return (i64) ts.tv_sec * 1000000000LL + (i64) ts.tv_nsec;
+        }
+    }
+
+    public static int GcTotal() {
+        @c {
+            return (i64) GC_get_total_bytes();
+        }
+    }
+
+    // Parses `doc` `n` times; prints one result line. Returns ns per byte * 1000.
+    public static int Run(string label, string doc, int n, int basePsPerByte) {
+        let len: int = String_Length(doc)
+        // One warm-up parse, also checks the document is valid.
+        let w = Json.Parse(doc)
+        if (!w.Ok) {
+            let e = w.Error
+            Console.WriteLine("invalid benchmark document: " + e.Message)
+            return 0
+        }
+        let g0: int = Program.GcTotal()
+        let t0: int = Program.NowNs()
+        var count: int = 0
+        for k in 0..n {
+            let r = Json.Parse(doc)
+            let v = r.Value
+            count = count + v.Length()
+        }
+        let t1: int = Program.NowNs()
+        let g1: int = Program.GcTotal()
+        let ns: int = t1 - t0
+        let alloc: int = g1 - g0
+        let psPerByte: int = (ns * 1000) / (len * n)
+        var base: int = basePsPerByte
+        if (base == 0) { base = psPerByte }
+        @c {
+            double ms = (double) ns / 1e6 / (double) n;
+            double mbs = ((double) len * (double) n) / ((double) ns / 1e9) / 1e6;
+            double perByte = (double) alloc / ((double) len * (double) n);
+            printf("%-6s %9lld bytes x %5lld  %10.3f ms/parse  %8.2f MB/s  %8.1f alloc B/byte  scaling x%.2f  (%lld items)\n",
+                   label, (long long) len, (long long) n, ms, mbs, perByte,
+                   (double) psPerByte / (double) base, (long long) (count / n));
+            fflush(stdout);
+        }
+        return psPerByte
+    }
+
+    public static void Main() {
+        let small: string  = Program.Document(1024)
+        let medium: string = Program.Document(65536)
+        let large: string  = Program.Document(1048576)
+        let base: int = Program.Run("1KB", small, 2000, 0)
+        Program.Run("64KB", medium, 40, base)
+        Program.Run("1MB", large, 3, base)
+    }
+}
