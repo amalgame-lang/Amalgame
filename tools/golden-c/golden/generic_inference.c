@@ -43,7 +43,7 @@ void Tests_Program_Main(code_string* args) {
     #line 20 "tests/samples/generic_inference.am"
     AmalgameList_add(names, AMALGAME_BOX("Bastien"));
     #line 21 "tests/samples/generic_inference.am"
-    code_string combined = code_string_concat((code_string_concat((code_string)AmalgameList_get(names, 0LL), " et ")), (code_string)AmalgameList_get(names, 1LL));
+    code_string combined = ({ code_string __cat_1 = (code_string_concat((code_string)AmalgameList_get(names, 0LL), " et ")); code_string_concat(__cat_1, (code_string)AmalgameList_get(names, 1LL)); });
     #line 22 "tests/samples/generic_inference.am"
     Console_WriteLine(code_string_concat(code_string_concat("", "combined: "), (combined ? combined : "")));
 }

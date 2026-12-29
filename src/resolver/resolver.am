@@ -869,6 +869,12 @@ public class FullResolver {
         this.AddCapture(this.LambdaInProgress, name, typeName, line, col)
     }
 
+    // Typed-parameter helper for the nested-lambda capture propagation
+    // (a chained `.Get(i).Name` erases to void* in the emitted C).
+    private void PropagateCapture(AstNode cap) {
+        this.TryCaptureLocalByName(cap.Name, cap.Line, cap.Column)
+    }
+
     // Walk the inside of a `{…}` interpolation segment and trigger
     // capture analysis on every identifier-shaped token. TryCapture
     // is a no-op for non-locals so spurious tokens (field names,
@@ -1802,6 +1808,18 @@ public class FullResolver {
             this.PopScope()
             this.LambdaInProgress = prevLam
             this.LambdaBoundary   = prevBoundary
+            // A local of an enclosing scope that only this (inner)
+            // lambda uses must also be captured by the enclosing lambda,
+            // which copies it into the inner one's env when it builds
+            // the inner closure. TryCaptureLocalByName applies the outer
+            // boundary, so a local declared inside the outer lambda is
+            // left alone.
+            if (prevLam != null) {
+                let capn: int = expr.Args.Count()
+                for ci in 0..capn {
+                    this.PropagateCapture(expr.Args.Get(ci))
+                }
+            }
             return
         }
         NodeKind.LITERAL_STRING => {
