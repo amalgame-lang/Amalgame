@@ -7,6 +7,30 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.8] — 2026-12-29
+
+`Json.Parse` is 7 to 40 times faster and allocates 20 times less memory; parsing time now grows linearly with the document size.
+
+### Performance
+- `Json.Parse` lit les octets de la source directement : une chaîne
+  sans échappement est copiée en une fois, une chaîne avec
+  échappements est décodée dans un seul tampon, un nombre est converti
+  sans découper la source (le découpage mesurait toute la source à
+  chaque nombre : coût quadratique). Les listes d'une `JsonValue`
+  démarrent à une place au lieu de 64 (trois listes de 528 octets par
+  valeur). Mesuré (`tools/bench/json_bench.sh`) : 1,4 Ko ×7,8,
+  66 Ko ×12, 1 Mo ×40 ; de ~300 à ~15 octets alloués par octet lu.
+  Un serveur OCPI sous charge passe de 113 à 259 requêtes/s (1 eMSP)
+  et de 28 à 118 (10 eMSPs) (#798).
+- API, valeurs, messages et positions d'erreur inchangés (comparaison
+  différentielle sur 150 000 documents) ; aucune déclaration C
+  publique ne change.
+
+### Tests
+- 5 nouveaux cas `stdlib_json` (surrogates, `\u0000`, échappements
+  mélangés, grands nombres, positions d'erreur) ; banc
+  `tools/bench/json_bench.am`.
+
 ## [v0.9.7] — 2026-12-29
 
 A `try` now catches a `throw` across the program / package boundary, strings concatenate left to right, and twelve code-generation and resolver bugs are fixed (match patterns, tuple literals, lambda captures, `T[]` locals, `let k = -3`, reserved names in `@c` blocks, temporary package objects).
@@ -6220,3 +6244,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.9.5]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.5
 [v0.9.6]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.6
 [v0.9.7]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.7
+[v0.9.8]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.8
