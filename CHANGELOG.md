@@ -7,6 +7,22 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.9] — 2026-12-29
+
+A lambda that takes no parameter can be called through its local or field.
+
+### Fixed
+- Appeler une lambda sans paramètre via sa variable locale (`f()`) ou
+  un champ (`o.Make()`, `this.Make()`) générait un appel C du pointeur
+  de closure, qui ne compilait pas. L'appel passe maintenant par la
+  fonction de la lambda avec son environnement, et le résultat est
+  converti comme pour les appels à 1, 2 ou 3 arguments ; le receveur
+  d'un champ n'est lu qu'une fois (#792, #800).
+
+### Tests
+- `closure_zero_arg.am` (5 cas : locale, résultat chaîne, corps en
+  bloc, champs `Closure<int>` et `Closure<string>`).
+
 ## [v0.9.8] — 2026-12-29
 
 `Json.Parse` is 7 to 40 times faster and allocates 20 times less memory; parsing time now grows linearly with the document size.
@@ -6245,3 +6261,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.9.6]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.6
 [v0.9.7]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.7
 [v0.9.8]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.8
+[v0.9.9]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.9
