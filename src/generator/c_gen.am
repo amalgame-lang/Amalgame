@@ -8923,6 +8923,12 @@ public class CNames {
         if (k == NodeKind.LITERAL_STRING && String_Contains(node.Str, "{")) {
             node.Str = CNames.RewriteInterp(node.Str, locals, own, fields)
         }
+        // `@c { … }` inside the method: the C names a renamed local by
+        // its Amalgame name (`(const char*) self`), as it did before the
+        // rename.
+        if (k == NodeKind.INLINE_C && locals.Count() > 0) {
+            node.Str = CNames.RewriteC(node.Str, locals)
+        }
         if (node.Left  != null) { CNames.Walk(node.Left, locals, own, fields, k == NodeKind.CALL) }
         if (node.Right != null) { CNames.Walk(node.Right, locals, own, fields, false) }
         if (node.Cond  != null) { CNames.Walk(node.Cond, locals, own, fields, false) }
@@ -8984,6 +8990,84 @@ public class CNames {
         }
         if (seg == 0) { return raw }
         return out + String_Substring(raw, seg, len - seg)
+    }
+
+    // Rename the reserved locals of the method in the body of an `@c`
+    // block: identifiers only, not after `.` or `->` (a C member), not in
+    // the body of a struct / union (member declarations), not in C string
+    // or character literals, comments or numbers.
+    private static string RewriteC(string s, List<string> locals) {
+        let n: int = String_Length(s)
+        let identStart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+        let identCont = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+        let digits = "0123456789"
+        var depth: int = 0
+        var aggPending: bool = false
+        let aggOpen: List<int> = new List<int>()
+        var out: string = ""
+        var seg: int = 0
+        var i: int = 0
+        while (i < n) {
+            let ch: string = String_Substring(s, i, 1)
+            if (ch == "\"" || ch == "'") {
+                var j: int = i + 1
+                while (j < n && String_Substring(s, j, 1) != ch) {
+                    if (String_Substring(s, j, 1) == "\\") { j = j + 1 }
+                    j = j + 1
+                }
+                i = j + 1
+                continue
+            }
+            if (ch == "/" && i + 1 < n && String_Substring(s, i + 1, 1) == "*") {
+                var j2: int = i + 2
+                while (j2 + 1 < n && String_Substring(s, j2, 2) != "*/") { j2 = j2 + 1 }
+                i = j2 + 2
+                continue
+            }
+            if (ch == "/" && i + 1 < n && String_Substring(s, i + 1, 1) == "/") {
+                var j3: int = i + 2
+                while (j3 < n && String_Substring(s, j3, 1) != "\n") { j3 = j3 + 1 }
+                i = j3
+                continue
+            }
+            if (String_Contains(digits, ch)) {
+                var j4: int = i + 1
+                while (j4 < n && (String_Contains(identCont, String_Substring(s, j4, 1)) || String_Substring(s, j4, 1) == ".")) { j4 = j4 + 1 }
+                i = j4
+                continue
+            }
+            if (!String_Contains(identStart, ch)) {
+                // Braces: the body of a struct / union declares members,
+                // whatever their names.
+                if (ch == "{") {
+                    depth = depth + 1
+                    if (aggPending) { aggOpen.Add(depth) }
+                    aggPending = false
+                }
+                if (ch == "}") {
+                    let ac: int = aggOpen.Count()
+                    if (ac > 0 && aggOpen.Get(ac - 1) == depth) { aggOpen.RemoveAt(ac - 1) }
+                    depth = depth - 1
+                }
+                if (ch == ";" || ch == "(" || ch == ")" || ch == "=" || ch == ",") { aggPending = false }
+                i = i + 1
+                continue
+            }
+            var j5: int = i + 1
+            while (j5 < n && String_Contains(identCont, String_Substring(s, j5, 1))) { j5 = j5 + 1 }
+            let word: string = String_Substring(s, i, j5 - i)
+            if (word == "struct" || word == "union") { aggPending = true }
+            var member: bool = aggOpen.Count() > 0
+            if (i > 0 && String_Substring(s, i - 1, 1) == ".") { member = true }
+            if (i > 1 && String_Substring(s, i - 2, 2) == "->") { member = true }
+            if (!member && CNames.Has(locals, word)) {
+                out = out + String_Substring(s, seg, i - seg) + CNames.Mangle(word)
+                seg = j5
+            }
+            i = j5
+        }
+        if (seg == 0) { return s }
+        return out + String_Substring(s, seg, n - seg)
     }
 
     private static string RewriteNames(string s, List<string> locals, List<string> own, List<string> fields) {
