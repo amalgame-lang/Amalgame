@@ -47,9 +47,34 @@ public class JsonValue {
         this.I       = 0
         this.F       = 0.0
         this.S       = ""
-        this.Items   = new List<JsonValue>()
-        this.ObjKeys = new List<string>()
-        this.ObjVals = new List<JsonValue>()
+        this.Items   = JsonValue.NewValueList()
+        this.ObjKeys = JsonValue.NewKeyList()
+        this.ObjVals = JsonValue.NewValueList()
+    }
+
+    // Empty lists with room for one entry, in a single allocation, that
+    // grow by doubling like any List. `new List<T>()` reserves 64 slots
+    // (528 bytes): with three per value, most of them never used, that
+    // was over 1.6 KB per parsed value, and most of Json.Parse's time
+    // went to the garbage collector.
+    private static List<JsonValue> NewValueList() {
+        @c {
+            AmalgameList* l = (AmalgameList*) GC_MALLOC(sizeof(AmalgameList) + sizeof(void*));
+            l->data     = (void**) (l + 1);
+            l->size     = 0;
+            l->capacity = 1;
+            return l;
+        }
+    }
+
+    private static List<string> NewKeyList() {
+        @c {
+            AmalgameList* l = (AmalgameList*) GC_MALLOC(sizeof(AmalgameList) + sizeof(void*));
+            l->data     = (void**) (l + 1);
+            l->size     = 0;
+            l->capacity = 1;
+            return l;
+        }
     }
 
     // ── Kind guards ──────────────────────────────────
@@ -308,12 +333,41 @@ public class JsonParser {
         return ch
     }
 
+    // Moves Pos forward to `target` (at most SourceLen), keeping Line and
+    // Column exactly as calling Advance once per byte would. Strings and
+    // numbers are scanned over the source bytes in C, then the position
+    // is moved once with this.
+    private void AdvanceTo(int target) {
+        @c {
+            const char* src = self->Source;
+            i64 ln = self->Line;
+            i64 col = self->Column;
+            for (i64 k = self->Pos; k < target; k++) {
+                if (src[k] == '\n') { ln++; col = 1; } else { col++; }
+            }
+            if (target > self->Pos) { self->Pos = target; }
+            self->Line = ln;
+            self->Column = col;
+        }
+    }
+
     private void SkipWs() {
-        while (!this.AtEnd()) {
-            let c: string = this.Peek()
-            if (c == " " || c == "\t" || c == "\n" || c == "\r") {
-                this.Advance()
-            } else { return }
+        @c {
+            const char* src = self->Source;
+            i64 k = self->Pos;
+            i64 n = self->SourceLen;
+            i64 ln = self->Line;
+            i64 col = self->Column;
+            while (k < n) {
+                char ch = src[k];
+                if (ch == '\n') { ln++; col = 1; }
+                else if (ch == ' ' || ch == '\t' || ch == '\r') { col++; }
+                else { break; }
+                k++;
+            }
+            self->Pos = k;
+            self->Line = ln;
+            self->Column = col;
         }
     }
 
@@ -362,10 +416,14 @@ public class JsonParser {
                 return new JsonValue()
             }
             this.Depth = this.Depth + 1
-            var nested: JsonValue = new JsonValue()
-            if (c == "{") { nested = this.ParseObject() } else { nested = this.ParseArray() }
+            if (c == "{") {
+                let obj: JsonValue = this.ParseObject()
+                this.Depth = this.Depth - 1
+                return obj
+            }
+            let arr: JsonValue = this.ParseArray()
             this.Depth = this.Depth - 1
-            return nested
+            return arr
         }
         if (c == "\"") { return this.ParseString() }
         if (c == "t" || c == "f") { return this.ParseBool() }
@@ -387,10 +445,9 @@ public class JsonParser {
 
     private JsonValue ParseObject() {
         this.Advance() // consume '{'
+        // The new value's own (empty) key and value lists hold the entries.
         let out = new JsonValue()
-        let keys = new List<string>()
-        let vals = new List<JsonValue>()
-        out.SetObject(keys, vals)
+        out.SetObject(out.Keys(), out.Values())
         this.SkipWs()
         if (this.Peek() == "}") { this.Advance(); return out }
         while (true) {
@@ -399,9 +456,8 @@ public class JsonParser {
                 this.Fail("expected string key in object")
                 return new JsonValue()
             }
-            let keyVal: JsonValue = this.ParseString()
+            let key: string = this.ParseStringText()
             if (this.Failed) { return new JsonValue() }
-            let key: string = keyVal.AsString()
             this.SkipWs()
             if (this.Peek() != ":") {
                 this.Fail("expected ':' after object key")
@@ -424,8 +480,7 @@ public class JsonParser {
     private JsonValue ParseArray() {
         this.Advance() // consume '['
         let out = new JsonValue()
-        let xs = new List<JsonValue>()
-        out.SetArray(xs)
+        out.SetArray(out.AsArray())
         this.SkipWs()
         if (this.Peek() == "]") { this.Advance(); return out }
         while (true) {
@@ -443,80 +498,147 @@ public class JsonParser {
     }
 
     private JsonValue ParseString() {
-        this.Advance() // consume opening '"'
-        // Pieces joined once at the end: `out = out + c` per character
-        // copied the whole prefix each time — O(n²): a 256 KiB string
-        // took 8 s to parse, a 1 MiB one over 2 minutes (found by fuzzing).
-        let out = new List<string>()
-        while (!this.AtEnd()) {
-            let c: string = this.Peek()
-            if (c == "\"") {
-                this.Advance()
-                let v = new JsonValue()
-                v.SetString(String_Join(out, ""))
-                return v
-            }
-            if (c == "\\") {
-                this.Advance()
-                if (this.AtEnd()) {
-                    this.Fail("unterminated escape in string")
-                    return new JsonValue()
-                }
-                let esc: string = this.Advance()
-                if      (esc == "\"") { out.Add("\"") }
-                else if (esc == "\\") { out.Add("\\") }
-                else if (esc == "/")  { out.Add("/") }
-                else if (esc == "b")  { out.Add(JsonParser.Bs()) }
-                else if (esc == "f")  { out.Add(JsonParser.Ff()) }
-                else if (esc == "n")  { out.Add("\n") }
-                else if (esc == "r")  { out.Add("\r") }
-                else if (esc == "t")  { out.Add("\t") }
-                else if (esc == "u")  {
-                    let cp: int = this.ParseHex4()
-                    if (this.Failed) { return new JsonValue() }
-                    // Surrogate pair handling: a high surrogate must
-                    // be followed by `\uXXXX` low surrogate. We decode
-                    // the pair into a single code point so the caller
-                    // sees the intended character (e.g. emoji).
-                    if (cp >= 55296 && cp <= 56319) {
-                        if (this.Peek() == "\\" && this.PeekAt(1) == "u") {
-                            this.Advance()
-                            this.Advance()
-                            let lo: int = this.ParseHex4()
-                            if (this.Failed) { return new JsonValue() }
-                            if (lo >= 56320 && lo <= 57343) {
-                                let combined: int = 65536 + ((cp - 55296) * 1024) + (lo - 56320)
-                                out.Add(String_FromCodepoint(combined))
-                            } else {
-                                // Lone high + non-low: emit each as-is
-                                // and let the caller deal with it (most
-                                // consumers tolerate broken surrogates
-                                // better than a parse error here).
-                                out.Add(String_FromCodepoint(cp))
-                                out.Add(String_FromCodepoint(lo))
-                            }
-                        } else {
-                            out.Add(String_FromCodepoint(cp))
-                        }
-                    } else {
-                        out.Add(String_FromCodepoint(cp))
-                    }
-                }
-                else {
-                    this.Fail("invalid escape '\\" + esc + "'")
-                    return new JsonValue()
-                }
-            } else if (c == "\n") {
-                this.Fail("unescaped newline in string")
-                return new JsonValue()
-            } else {
-                out.Add(this.Advance())
-            }
-        }
-        this.Fail("unterminated string")
-        return new JsonValue()
+        let text: string = this.ParseStringText()
+        if (this.Failed) { return new JsonValue() }
+        let v = new JsonValue()
+        v.SetString(text)
+        return v
     }
 
+    // Decodes the string literal whose opening quote is at Pos and moves
+    // past its closing quote; on an error, Fails (at the byte where the
+    // error is found) and returns "".
+    //
+    // Scanned in C over the source bytes. A string without escapes (the
+    // usual case) is one copy of its bytes; one with escapes is decoded
+    // into a single buffer (decoded text is never longer than the source
+    // span up to the closing quote). It used to be one List entry per
+    // byte, joined at the end. Accepted and rejected strings, the decoded
+    // bytes and the error messages and positions are those of the
+    // per-character reader it replaces: escapes \" \\ \/ \b \f \n \r \t
+    // and \uXXXX (UTF-8; a high surrogate followed by a low one is one
+    // code point, a lone or mismatched surrogate is encoded as is, \u0000
+    // adds nothing), any other byte copied as is except a raw newline.
+    private string ParseStringText() {
+        var text: string = ""
+        var stopAt: int = 0
+        // 0 ok; 1 unterminated escape; 2 invalid escape; 3 incomplete \u;
+        // 4 invalid hex digit; 5 unescaped newline; 6 unterminated string.
+        var errKind: int = 0
+        @c {
+            const unsigned char* src = (const unsigned char*) self->Source;
+            i64 n = self->SourceLen;
+            i64 b = self->Pos + 1;
+            i64 q = b;
+            while (q < n && src[q] != '"' && src[q] != '\\' && src[q] != '\n') q++;
+            if (q < n && src[q] == '"') {
+                char* r = (char*) GC_MALLOC_ATOMIC((size_t) (q - b + 1));
+                memcpy(r, src + b, (size_t) (q - b));
+                r[q - b] = 0;
+                text = (code_string) r;
+                q++;
+            } else if (q < n && src[q] == '\\') {
+                /* Bound the decoded size: the span to the first quote or
+                 * newline that is not the byte after a backslash. */
+                i64 e = q;
+                while (e < n && src[e] != '"' && src[e] != '\n') e += (src[e] == '\\') ? 2 : 1;
+                if (e > n) e = n;
+                char* buf = (char*) GC_MALLOC_ATOMIC((size_t) (e - b + 1));
+                char* o = buf;
+                memcpy(o, src + b, (size_t) (q - b));
+                o += q - b;
+                for (;;) {
+                    if (q >= n) { errKind = 6; break; }
+                    unsigned char ch = src[q];
+                    if (ch == '"') { q++; break; }
+                    if (ch == '\n') { errKind = 5; break; }
+                    if (ch != '\\') { *o++ = (char) ch; q++; continue; }
+                    q++;
+                    if (q >= n) { errKind = 1; break; }
+                    unsigned char es = src[q++];
+                    if (es == '"' || es == '\\' || es == '/') { *o++ = (char) es; continue; }
+                    if (es == 'b') { *o++ = 8;  continue; }
+                    if (es == 'f') { *o++ = 12; continue; }
+                    if (es == 'n') { *o++ = 10; continue; }
+                    if (es == 'r') { *o++ = 13; continue; }
+                    if (es == 't') { *o++ = 9;  continue; }
+                    if (es != 'u') { errKind = 2; break; }
+                    /* \uXXXX, then for a high surrogate an optional \uXXXX */
+                    i64 cps[2] = { 0, 0 };
+                    int ncp = 0;
+                    for (int part = 0; part < 2 && errKind == 0; part++) {
+                        if (part == 1) {
+                            if (!(cps[0] >= 0xD800 && cps[0] <= 0xDBFF)) break;
+                            if (!(q + 1 < n && src[q] == '\\' && src[q + 1] == 'u')) break;
+                            q += 2;
+                        }
+                        i64 cp = 0;
+                        for (int h = 0; h < 4; h++) {
+                            if (q >= n) { errKind = 3; break; }
+                            unsigned char hc = src[q++];
+                            int d = -1;
+                            if (hc >= '0' && hc <= '9') d = hc - '0';
+                            else if (hc >= 'a' && hc <= 'f') d = hc - 'a' + 10;
+                            else if (hc >= 'A' && hc <= 'F') d = hc - 'A' + 10;
+                            if (d < 0) { errKind = 4; break; }
+                            cp = cp * 16 + d;
+                        }
+                        cps[ncp++] = cp;
+                    }
+                    if (errKind != 0) break;
+                    if (ncp == 2 && cps[1] >= 0xDC00 && cps[1] <= 0xDFFF) {
+                        cps[0] = 0x10000 + ((cps[0] - 0xD800) << 10) + (cps[1] - 0xDC00);
+                        ncp = 1;
+                    }
+                    for (int c = 0; c < ncp; c++) {
+                        i64 cp = cps[c];
+                        if (cp == 0) { }
+                        else if (cp < 0x80) { *o++ = (char) cp; }
+                        else if (cp < 0x800) {
+                            *o++ = (char) (0xC0 | (cp >> 6));
+                            *o++ = (char) (0x80 | (cp & 0x3F));
+                        } else if (cp < 0x10000) {
+                            *o++ = (char) (0xE0 | (cp >> 12));
+                            *o++ = (char) (0x80 | ((cp >> 6) & 0x3F));
+                            *o++ = (char) (0x80 | (cp & 0x3F));
+                        } else {
+                            *o++ = (char) (0xF0 | (cp >> 18));
+                            *o++ = (char) (0x80 | ((cp >> 12) & 0x3F));
+                            *o++ = (char) (0x80 | ((cp >> 6) & 0x3F));
+                            *o++ = (char) (0x80 | (cp & 0x3F));
+                        }
+                    }
+                }
+                *o = 0;
+                if (errKind == 0) text = (code_string) buf;
+            } else if (q < n) {
+                errKind = 5;
+            } else {
+                errKind = 6;
+            }
+            stopAt = q;
+        }
+        this.AdvanceTo(stopAt)
+        if (errKind == 0) { return text }
+        if (errKind == 1) {
+            this.Fail("unterminated escape in string")
+        } else if (errKind == 2) {
+            this.Fail("invalid escape '\\" + String_CharAtUnchecked(this.Source, stopAt - 1) + "'")
+        } else if (errKind == 3) {
+            this.Fail("incomplete \\u escape")
+        } else if (errKind == 4) {
+            this.Fail("invalid hex digit '" + String_CharAtUnchecked(this.Source, stopAt - 1) + "' in \\u escape")
+        } else if (errKind == 5) {
+            this.Fail("unescaped newline in string")
+        } else {
+            this.Fail("unterminated string")
+        }
+        return ""
+    }
+
+    // The per-character \u reader. ParseStringText decodes \u escapes
+    // itself now; these helpers are kept so the C declarations generated
+    // for this class stay the same.
     private int ParseHex4() {
         var n: int = 0
         for i in 0..4 {
@@ -552,66 +674,74 @@ public class JsonParser {
     private static string Bs() { return String_FromCodepoint(8) }
     private static string Ff() { return String_FromCodepoint(12) }
 
+    // Scanned in C like strings; same grammar, values (strtoll / strtod
+    // of the number's text) and error positions as the per-character
+    // reader it replaces. The number's text used to be cut out with
+    // String_Substring, which measures the whole source each time: a
+    // document with many numbers parsed in O(n²).
     private JsonValue ParseNumber() {
-        let start: int = this.Pos
+        var stopAt: int = 0
+        // 0 ok; 1 no digit after the sign; 2 none after '.'; 3 none in the exponent.
+        var errKind: int = 0
         var isFloat: bool = false
-        if (this.Peek() == "-") { this.Advance() }
-        // Integer part
-        if (this.Peek() == "0") {
-            this.Advance()
-        } else {
-            let c: string = this.Peek()
-            if (!JsonParser.IsDigit(c) || c == "0") {
-                // c == "0" handled above; reaching here with c == "0"
-                // shouldn't happen, but guard anyway for clarity.
-                this.Fail("expected digit in number")
-                return new JsonValue()
-            }
-            while (true) {
-                let d: string = this.Peek()
-                if (JsonParser.IsDigit(d)) { this.Advance() }
-                else                        { break }
-            }
+        var iv: int = 0
+        var fv: float = 0.0
+        @c {
+            const unsigned char* src = (const unsigned char*) self->Source;
+            i64 n = self->SourceLen;
+            i64 b = self->Pos;
+            i64 q = b;
+            do {
+                if (q < n && src[q] == '-') q++;
+                if (q < n && src[q] == '0') {
+                    q++;
+                } else {
+                    if (!(q < n && src[q] >= '0' && src[q] <= '9')) { errKind = 1; break; }
+                    while (q < n && src[q] >= '0' && src[q] <= '9') q++;
+                }
+                if (q < n && src[q] == '.') {
+                    isFloat = 1;
+                    q++;
+                    if (!(q < n && src[q] >= '0' && src[q] <= '9')) { errKind = 2; break; }
+                    while (q < n && src[q] >= '0' && src[q] <= '9') q++;
+                }
+                if (q < n && (src[q] == 'e' || src[q] == 'E')) {
+                    isFloat = 1;
+                    q++;
+                    if (q < n && (src[q] == '+' || src[q] == '-')) q++;
+                    if (!(q < n && src[q] >= '0' && src[q] <= '9')) { errKind = 3; break; }
+                    while (q < n && src[q] >= '0' && src[q] <= '9') q++;
+                }
+                /* The number's text on its own, as String_ToInt and
+                 * String_ToFloat read it. */
+                char small[64];
+                size_t len = (size_t) (q - b);
+                char* raw = len < sizeof small ? small : (char*) GC_MALLOC_ATOMIC(len + 1);
+                memcpy(raw, src + b, len);
+                raw[len] = 0;
+                if (isFloat) fv = strtod(raw, NULL);
+                else iv = (i64) strtoll(raw, NULL, 10);
+            } while (0);
+            stopAt = q;
         }
-        // Fractional part
-        if (this.Peek() == ".") {
-            isFloat = true
-            this.Advance()
-            let c: string = this.Peek()
-            if (!JsonParser.IsDigit(c)) {
-                this.Fail("expected digit after '.'")
-                return new JsonValue()
-            }
-            while (true) {
-                let d: string = this.Peek()
-                if (JsonParser.IsDigit(d)) { this.Advance() }
-                else                        { break }
-            }
+        this.AdvanceTo(stopAt)
+        if (errKind == 1) {
+            this.Fail("expected digit in number")
+            return new JsonValue()
         }
-        // Exponent part
-        let e: string = this.Peek()
-        if (e == "e" || e == "E") {
-            isFloat = true
-            this.Advance()
-            let s: string = this.Peek()
-            if (s == "+" || s == "-") { this.Advance() }
-            let c2: string = this.Peek()
-            if (!JsonParser.IsDigit(c2)) {
-                this.Fail("expected digit in exponent")
-                return new JsonValue()
-            }
-            while (true) {
-                let d: string = this.Peek()
-                if (JsonParser.IsDigit(d)) { this.Advance() }
-                else                        { break }
-            }
+        if (errKind == 2) {
+            this.Fail("expected digit after '.'")
+            return new JsonValue()
         }
-        let raw: string = String_Substring(this.Source, start, this.Pos - start)
+        if (errKind == 3) {
+            this.Fail("expected digit in exponent")
+            return new JsonValue()
+        }
         let out = new JsonValue()
         if (isFloat) {
-            out.SetFloat(String_ToFloat(raw))
+            out.SetFloat(fv)
         } else {
-            out.SetInt(String_ToInt(raw))
+            out.SetInt(iv)
         }
         return out
     }
