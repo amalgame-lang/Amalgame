@@ -1,0 +1,55 @@
+// #792: calling a lambda that takes no parameter, through a local or
+// through a field.
+namespace Tests
+
+public class Holder {
+    public Make: Closure<int>
+    public Label: Closure<string>
+
+    public Holder(base: int) {
+        this.Make = () => base * 2
+        this.Label = () => "holder-" + String_FromInt(base)
+    }
+
+    public int Twice() { return this.Make() + this.Make() }
+}
+
+public class Program {
+    public static void Main() {
+        let n: int = 3
+        let f = () => n + 1
+        if (f() == 4) {
+            Console.WriteLine("[PASS] zero-arg lambda local")
+        } else {
+            Console.WriteLine("[FAIL] zero-arg lambda local got=" + String_FromInt(f()))
+        }
+
+        let name: string = "amc"
+        let g = () => "hello " + name
+        if (g() == "hello amc") {
+            Console.WriteLine("[PASS] zero-arg lambda returning a string")
+        } else {
+            Console.WriteLine("[FAIL] zero-arg lambda returning a string got=" + g())
+        }
+
+        let h = () => { return 7 }
+        if (h() + f() == 11) {
+            Console.WriteLine("[PASS] zero-arg block lambda in an expression")
+        } else {
+            Console.WriteLine("[FAIL] zero-arg block lambda in an expression")
+        }
+
+        let o: Holder = new Holder(5)
+        if (o.Make() == 10 && o.Twice() == 20) {
+            Console.WriteLine("[PASS] zero-arg closure field")
+        } else {
+            Console.WriteLine("[FAIL] zero-arg closure field")
+        }
+
+        if (o.Label() == "holder-5") {
+            Console.WriteLine("[PASS] zero-arg closure field returning a string")
+        } else {
+            Console.WriteLine("[FAIL] zero-arg closure field returning a string got=" + o.Label())
+        }
+    }
+}
