@@ -6605,6 +6605,13 @@ public class CGen {
                             let retC0: string = this.ListElemGet(recvCls + "__closure_ret__", mem.Name)
                             var retC: string = retC0
                             if (String_Length(retC) == 0) { retC = "i64" }
+                            // No argument (#792): the lambda is emitted as
+                            // `void* fn(void* env)`; the receiver is read once.
+                            if (argc == 0) {
+                                let callC = "({ AmalgameClosure* __cl0 = " + calleeName + "; ((void* (*)(void*)) __cl0->fn)(__cl0->env); })"
+                                if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
+                                return this.UnboxScalar(retC, callC)
+                            }
                             if (argc == 1) {
                                 let arg0 = this.EmitExprStr(expr.Args.Get(0))
                                 let callC = "AmalgameClosure_call1(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC(recvCls, mem.Name, 0), arg0) + ")"
@@ -6679,6 +6686,13 @@ public class CGen {
                     let retC0 = this.ListElemGet("__closure_ret__", calleeName)
                     var retC: string = retC0
                     if (String_Length(retC) == 0) { retC = "i64" }
+                    // No argument (#792): the lambda is emitted as
+                    // `void* fn(void* env)`, called directly.
+                    if (argc == 0) {
+                        let callC = "((void* (*)(void*)) " + calleeName + "->fn)(" + calleeName + "->env)"
+                        if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
+                        return this.UnboxScalar(retC, callC)
+                    }
                     if (argc == 1) {
                         let arg0 = this.EmitExprStr(expr.Args.Get(0))
                         let callC = "AmalgameClosure_call1(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC("__local_closure__", calleeName, 0), arg0) + ")"

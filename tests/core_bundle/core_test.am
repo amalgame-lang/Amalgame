@@ -946,6 +946,15 @@ class Program {
         g_unary_ls.Add(new CoreCase("unary: minus and complement", "[PASS] let with unary minus and complement"))
         Program.RunGroup("./tests/samples/unary_lambda_static.am", "unary_lambda_static", g_unary_ls)
 
+        // ── closure_zero_arg (5 cases): #792 ──
+        let g_zero_arg: List<CoreCase> = new List<CoreCase>()
+        g_zero_arg.Add(new CoreCase("zero-arg closure: local", "[PASS] zero-arg lambda local"))
+        g_zero_arg.Add(new CoreCase("zero-arg closure: string result", "[PASS] zero-arg lambda returning a string"))
+        g_zero_arg.Add(new CoreCase("zero-arg closure: block body", "[PASS] zero-arg block lambda in an expression"))
+        g_zero_arg.Add(new CoreCase("zero-arg closure: field", "[PASS] zero-arg closure field"))
+        g_zero_arg.Add(new CoreCase("zero-arg closure: string field", "[PASS] zero-arg closure field returning a string"))
+        Program.RunGroup("./tests/samples/closure_zero_arg.am", "closure_zero_arg", g_zero_arg)
+
         // ── eval_order_arrays_captures (6 cases): #788, #789, #790, #791 ──
         let g_eoac: List<CoreCase> = new List<CoreCase>()
         g_eoac.Add(new CoreCase("eval order: concatenation", "[PASS] concatenation left to right"))
