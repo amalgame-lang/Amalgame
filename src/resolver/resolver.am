@@ -854,6 +854,11 @@ public class FullResolver {
         let idx = this.IndexOfLocal(name)
         if (idx == -1) { return }
         if (idx >= this.LambdaBoundary) { return }
+        // #777: names of the class scope (methods, fields, the
+        // constructor, which is named like the class) are not locals of
+        // the method: `Box.Twice(x)` in a lambda of class Box must not
+        // capture `Box`.
+        if (idx < this.MethodScopeStart) { return }
         var typeName = this.LocalTypes.Get(idx)
         if (String_Length(typeName) == 0 || typeName == "?") {
             typeName = this.LocalCapHints.Get(idx)
@@ -862,6 +867,12 @@ public class FullResolver {
             typeName = "int"
         }
         this.AddCapture(this.LambdaInProgress, name, typeName, line, col)
+    }
+
+    // Typed-parameter helper for the nested-lambda capture propagation
+    // (a chained `.Get(i).Name` erases to void* in the emitted C).
+    private void PropagateCapture(AstNode cap) {
+        this.TryCaptureLocalByName(cap.Name, cap.Line, cap.Column)
     }
 
     // Walk the inside of a `{…}` interpolation segment and trigger
@@ -1223,6 +1234,13 @@ public class FullResolver {
                 return
             }
             NodeKind.IF_STMT => {
+                // A match statement reuses IF_STMT (Name="__match__"):
+                // its subject and arms live in Left / Children, not in
+                // Cond / Body.
+                if (stmt.Name == "__match__") {
+                    this.ResolveMatch(stmt)
+                    return
+                }
                 this.ResolveIf(stmt)
                 return
             }
@@ -1405,6 +1423,15 @@ public class FullResolver {
     // binder from the callee's tuple return type.
     private void DeclareTupleBinders(AstNode stmt, bool isLet) {
         let nc = stmt.Children.Count()
+        // A tuple literal on the right (`let (a, b) = (1, "x")`) must
+        // have exactly one element per binder.
+        let rhs = stmt.Left
+        if (rhs != null && rhs.Kind == NodeKind.CALL && rhs.Name == "__tuple_literal__") {
+            let ec = rhs.Args.Count()
+            if (ec != nc) {
+                this.Error("Tuple destructuring binds " + String_FromInt(nc) + " names but the tuple literal has " + String_FromInt(ec) + " elements", stmt)
+            }
+        }
         for i in 0..nc {
             let vnode: AstNode = stmt.Children.Get(i)
             this.DeclareCurrent(vnode.Name, "?", isLet)
@@ -1781,6 +1808,18 @@ public class FullResolver {
             this.PopScope()
             this.LambdaInProgress = prevLam
             this.LambdaBoundary   = prevBoundary
+            // A local of an enclosing scope that only this (inner)
+            // lambda uses must also be captured by the enclosing lambda,
+            // which copies it into the inner one's env when it builds
+            // the inner closure. TryCaptureLocalByName applies the outer
+            // boundary, so a local declared inside the outer lambda is
+            // left alone.
+            if (prevLam != null) {
+                let capn: int = expr.Args.Count()
+                for ci in 0..capn {
+                    this.PropagateCapture(expr.Args.Get(ci))
+                }
+            }
             return
         }
         NodeKind.LITERAL_STRING => {

@@ -7,6 +7,76 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.7] — 2026-12-29
+
+A `try` now catches a `throw` across the program / package boundary, strings concatenate left to right, and twelve code-generation and resolver bugs are fixed (match patterns, tuple literals, lambda captures, `T[]` locals, `let k = -3`, reserved names in `@c` blocks, temporary package objects).
+
+### Changed
+- Exceptions entre programme et paquets : un `try` d'un paquet attrape
+  un `throw` du programme, et un `try` du programme attrape un `throw`
+  d'un paquet (ce cas plantait). Le gestionnaire courant est
+  maintenant partagé par toutes les unités C, un par thread
+  (`_am_ex_top`) ; une exception non attrapée d'un paquet atteint
+  `Unhandled exception: …` (#776, #786).
+- Le `main()` généré gagne trois lignes (`AM_EX_TOP_DEFINE` et
+  `_am_ex_top = &_am_ex;`). `_am_ex`, `_am_throw` et la disposition
+  de `AmalgameException` sont inchangés ; le C compilé par un amc
+  précédent continue de fonctionner. **Windows uniquement** : un objet
+  `--lib` qui contient `try`/`throw`, lié à la main dans un programme
+  dont amc n'a pas généré le `main()`, doit écrire `AM_EX_TOP_DEFINE`
+  une fois. Le C écrit à la main qui sauvegarde la cible d'un `catch`
+  (changement de fibre) peut tester `AM_EX_SHARED` ; amalgame-async
+  v0.5.2 le fait (#786).
+- Concaténation de chaînes : `a + b` évalue `a` avant `b` quand les
+  deux côtés appellent une méthode (le C n'impose pas d'ordre aux
+  arguments, et gcc évaluait de droite à gauche) ; idem pour chaque
+  segment d'une chaîne interpolée (#788, #793).
+
+### Fixed
+- `Shape.Circle(r) =>` : un motif de variante qualifié par son enum
+  nomme la variante (#778, #784).
+- `let (a, b) = (1, "x")` : un tuple littéral à droite d'une
+  déstructuration ; `(b, a)` échange. Une arité différente est une
+  erreur du résolveur (#779, #784).
+- Une instruction `match` résout son sujet et ses branches : un nom
+  inconnu dans une branche est une erreur du résolveur, plus du
+  compilateur C (#780, #784).
+- Une variante sans contenu d'un enum algébrique (`Shape.Empty`) se
+  construit comme valeur et se teste comme motif (#782, #784).
+- Une lambda qui appelle une méthode statique de sa propre classe ne
+  capture plus le nom de la classe (#777, #787).
+- `let k = -3` était déclaré `void*` (#781, #787).
+- L'exemple « Language at a glance » du README compile tel quel
+  (#783, #787).
+- `amc build` : les objets temporaires des paquets ont une clé (dossier
+  du paquet et dossier courant) ; deux projets qui utilisent deux
+  copies d'un paquet avec la même classe ne lient plus l'objet de
+  l'autre (#785, #787).
+- Une variable locale `string[]` / `int[]` est une liste (`for … in`,
+  `.Get(i)`, capture). Les champs, paramètres et retours `T[]` gardent
+  leur déclaration C (#789, #793).
+- Une lambda imbriquée qui capture une variable de la méthode
+  englobante (#790, #793).
+- `l.Get(i).Field` et `l.Get(i)?.Field` généraient du C invalide
+  (#791, #793).
+- Régression v0.9.6 : un bloc `@c` qui nomme une variable locale au
+  nom réservé C (`self`, `stdout`…) ne compilait plus, ou utilisait en
+  silence le nom de la bibliothèque C ; le bloc reçoit le nom renommé
+  (#794, #795).
+- docs/VERSIONING.md décrit le cache des paquets par version d'amc
+  (#793).
+- `build_amc.sh` s'arrête quand amc refuse ses propres sources (il
+  reprenait le `gen_test.c` de l'étape précédente) ; une variable
+  `let` réaffectée dans le générateur, que la v0.9.6 laissait passer
+  (#797).
+
+### Tests
+- `match_patterns.am` (7 cas), `unary_lambda_static.am` (5 cas),
+  `eval_order_arrays_captures.am` (6 cas), nouveau cas « reserved
+  locals in @c blocks » dans `c_reserved_names.am`, fixtures
+  `pm-exceptions` (6 cas) et `RunPmVolatileE2E`, cas d'erreur
+  `match_stmt_unknown_bad.am` et `tuple_literal_arity_bad.am`.
+
 ## [v0.9.6] — 2026-12-27
 
 A method redefined by a subclass now runs the subclass version through a base-class reference (virtual dispatch), three-level hierarchies with fields compile, and nine code-generation and resolver bugs are fixed (tuple and match bindings, C keywords as names, classes declared later, `String.CharAt`, JSON control characters).
@@ -6149,3 +6219,4 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.9.4]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.4
 [v0.9.5]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.5
 [v0.9.6]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.6
+[v0.9.7]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.7

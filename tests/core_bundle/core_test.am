@@ -902,6 +902,18 @@ class Program {
         g_binders.Add(new CoreCase("binders: match expression on a call subject", "[PASS] match expression on a call subject"))
         Program.RunGroup("./tests/samples/binders.am", "binders", g_binders)
 
+        // ── match_patterns (7 cases): qualified and payload-less variant
+        // patterns, tuple literal destructuring, match statement binders ──
+        let g_match_patterns: List<CoreCase> = new List<CoreCase>()
+        g_match_patterns.Add(new CoreCase("match patterns: qualified variants in a match expression", "[PASS] qualified variant patterns in a match expression"))
+        g_match_patterns.Add(new CoreCase("match patterns: qualified variants in a match statement", "[PASS] qualified variant patterns in a match statement"))
+        g_match_patterns.Add(new CoreCase("match patterns: tuple literal destructuring", "[PASS] tuple literal destructuring"))
+        g_match_patterns.Add(new CoreCase("match patterns: payload-less variant value", "[PASS] payload-less variant value"))
+        g_match_patterns.Add(new CoreCase("match patterns: payload-less variant patterns", "[PASS] payload-less variant patterns"))
+        g_match_patterns.Add(new CoreCase("match patterns: payload-less variant in a match statement", "[PASS] payload-less variant in a match statement"))
+        g_match_patterns.Add(new CoreCase("match patterns: match statement binders", "[PASS] match statement binders"))
+        Program.RunGroup("./tests/samples/match_patterns.am", "match_patterns", g_match_patterns)
+
         // ── static_fields (7 cases): static fields (#746) ──
         let g_static_fields: List<CoreCase> = new List<CoreCase>()
         g_static_fields.Add(new CoreCase("static fields: read and write", "[PASS] read and write"))
@@ -913,7 +925,7 @@ class Program {
         g_static_fields.Add(new CoreCase("static fields: assign a new value", "[PASS] assign a new value"))
         Program.RunGroup("./tests/samples/static_fields.am", "static_fields", g_static_fields)
 
-        // ── c_reserved_names (6 cases): names that are C keywords or
+        // ── c_reserved_names (7 cases): names that are C keywords or
         //    prelude names get a C-safe name (#765) ──
         let g_c_reserved: List<CoreCase> = new List<CoreCase>()
         g_c_reserved.Add(new CoreCase("c reserved: locals", "[PASS] reserved locals"))
@@ -922,7 +934,27 @@ class Program {
         g_c_reserved.Add(new CoreCase("c reserved: fields", "[PASS] reserved fields"))
         g_c_reserved.Add(new CoreCase("c reserved: interpolations", "[PASS] reserved names in interpolations"))
         g_c_reserved.Add(new CoreCase("c reserved: catch and match", "[PASS] reserved catch and match binders"))
+        g_c_reserved.Add(new CoreCase("c reserved: @c blocks", "[PASS] reserved locals in @c blocks"))
         Program.RunGroup("./tests/samples/c_reserved_names.am", "c_reserved_names", g_c_reserved)
+
+        // ── unary_lambda_static (5 cases): #777, #781 ──
+        let g_unary_ls: List<CoreCase> = new List<CoreCase>()
+        g_unary_ls.Add(new CoreCase("lambda static: own class", "[PASS] lambda calls a static method of its class"))
+        g_unary_ls.Add(new CoreCase("lambda static: with a capture", "[PASS] lambda static call next to a capture"))
+        g_unary_ls.Add(new CoreCase("unary: negative int literal", "[PASS] let with a negative int literal"))
+        g_unary_ls.Add(new CoreCase("unary: negative float literal", "[PASS] let with a negative float literal"))
+        g_unary_ls.Add(new CoreCase("unary: minus and complement", "[PASS] let with unary minus and complement"))
+        Program.RunGroup("./tests/samples/unary_lambda_static.am", "unary_lambda_static", g_unary_ls)
+
+        // ── eval_order_arrays_captures (6 cases): #788, #789, #790, #791 ──
+        let g_eoac: List<CoreCase> = new List<CoreCase>()
+        g_eoac.Add(new CoreCase("eval order: concatenation", "[PASS] concatenation left to right"))
+        g_eoac.Add(new CoreCase("eval order: interpolation", "[PASS] interpolation left to right"))
+        g_eoac.Add(new CoreCase("arrays: string[] local", "[PASS] string[] local from a list literal"))
+        g_eoac.Add(new CoreCase("arrays: int[] local", "[PASS] int[] local, passed as a list and captured"))
+        g_eoac.Add(new CoreCase("captures: nested lambda", "[PASS] nested lambda capture through the outer lambda"))
+        g_eoac.Add(new CoreCase("list element field", "[PASS] field of a list element"))
+        Program.RunGroup("./tests/samples/eval_order_arrays_captures.am", "eval_order_arrays_captures", g_eoac)
 
         // ── lambda_v25_nonint (4 cases) ──
         let g_lambda_v25_nonint: List<CoreCase> = new List<CoreCase>()
@@ -1409,6 +1441,14 @@ class Program {
         Program.RunCheckFail("redefined method through an intermediate class rejected",
             "./tests/samples/subclass_dispatch_bad.am",
             "Polygon.Area() is called through a 'Polygon' reference, but Square redefines Area")
+        // #780: match statement arms are resolved.
+        Program.RunCheckFail("unknown symbol in a match statement arm rejected",
+            "./tests/samples/match_stmt_unknown_bad.am",
+            "Unknown symbol 'undefinedThing'")
+        // #779: tuple literal destructured into the wrong number of names.
+        Program.RunCheckFail("tuple literal arity mismatch rejected",
+            "./tests/samples/tuple_literal_arity_bad.am",
+            "Tuple destructuring binds 2 names but the tuple literal has 3 elements")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

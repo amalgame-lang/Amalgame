@@ -45,9 +45,23 @@ package directory:
 (see `PackageRegistry.PrecompileCacheDir` in
 [`src/package_registry.am`](../src/package_registry.am)).
 
-**This cache is not keyed by the amc version.** After a user upgrades
-amc, their next `amc build` links objects that an *older* amc produced.
-So, between any two 0.x releases:
+**This cache is keyed by the amc version** (since v0.9.6, #761):
+`amc package add` / `amc package update` write the version of the amc
+that produced the objects to `<pkgDir>/build/<os>-<arch>/amc-version`,
+and `amc build` / `amc test` link the cached objects only when that
+stamp matches the running amc (`PackageRegistry.PrecompileCacheCurrent`).
+Otherwise the package is compiled into temporary objects whose names
+carry the amc version (`amc-pkg-<version>-…` under the temp directory),
+reused only while they are newer than the amc binary, the package
+sources and the project's `amalgame.lock`. An upgraded amc therefore
+never links objects that an older amc produced.
+
+The C declarations must still stay stable between 0.x releases,
+because packages are written against them: package C sources, `@c`
+blocks and stub headers call runtime functions and the names amc emits
+for Amalgame code directly, and a package tag must keep building with
+every amc its `required-amalgame` range accepts. So, between any two
+0.x releases:
 
 - The **C declarations in `runtime/` headers** (`_runtime.h`,
   `Amalgame_*.h`) must not change: no change to a function signature,
@@ -65,10 +79,10 @@ So, between any two 0.x releases:
   new field appended in a way that existing code never reads, a new
   macro.
 
-When an incompatible change is truly needed, it must come with a way
-to invalidate the cache (for example a new cache directory) and be
-announced as a breaking change. Until a versioned C ABI exists (see
-1.0 below), treat it as forbidden.
+When an incompatible change is truly needed, it must be announced as a
+breaking change: the version stamp keeps stale objects out of the link,
+but it does not fix package sources that use the old declarations.
+Until a versioned C ABI exists (see 1.0 below), treat it as forbidden.
 
 ### How it is checked
 
@@ -117,9 +131,11 @@ These are **plans**, not commitments with a date. 1.0 is planned once:
   version;
 - the **standard library surface is stable** and documented, with the
   deprecation policy above applied to every change;
-- packages have a **versioned C ABI**: precompiled package objects are
-  tied to an ABI version, so an incompatible runtime change invalidates
-  them instead of failing at link time;
+- packages have a **versioned C ABI**: packages declare the ABI version
+  they are written against, so an incompatible runtime change is
+  reported when a package is added instead of failing at compile or
+  link time (precompiled objects are already tied to the amc version,
+  see above);
 - a **published benchmark** tracks compiler and runtime performance
   release over release;
 - the **security process** in [`SECURITY.md`](../SECURITY.md) has been

@@ -1,0 +1,113 @@
+namespace Demo
+
+// Match patterns: qualified variant patterns with binders
+// (`Shape.Circle(r)`), payload-less variants (`Shape.Empty`, `Empty`)
+// as values and patterns, tuple literals on the right of a tuple
+// destructuring, and match statements whose arms bind names.
+
+public enum Shape {
+    Circle(int)
+    Rect(int, int)
+    Label(string)
+    Empty
+}
+
+public class Program {
+    public static int Area(Shape s) {
+        return match s {
+            Shape.Circle(r) => r * 3,
+            Shape.Rect(w, h) => w * h,
+            _ => 0
+        }
+    }
+
+    public static string Name(Shape s) {
+        return match s {
+            Circle(r) => "circle {r}",
+            Shape.Label(t) => "label " + t,
+            Empty => "empty",
+            _ => "other"
+        }
+    }
+
+    public static string NameQualified(Shape s) {
+        return match s {
+            Shape.Empty => "empty",
+            Shape.Circle(_) => "circle",
+            other => "other"
+        }
+    }
+
+    public static string Stmt(Shape s) {
+        var out = ""
+        match s {
+            Shape.Circle(r) => { out = "circle " + String.FromInt(r + 1) }
+            Shape.Rect(w, _) => { out = "rect " + String.FromInt(w) }
+            Shape.Label(t) => { out = "label " + t + "!" }
+            Shape.Empty => { out = "empty" }
+        }
+        return out
+    }
+
+    public static string StmtBare(Shape s) {
+        var out = ""
+        match s {
+            Empty => { out = "empty" }
+            Circle(r) => { out = "circle {r}" }
+            other => { out = "other" }
+        }
+        return out
+    }
+
+    public static string StmtInt(int n) {
+        var out = ""
+        match n {
+            0 => { out = "zero" }
+            k if k > 10 => { out = "big " + String.FromInt(k * 2) }
+            k => { out = "small " + String.FromInt(k + 1) }
+        }
+        return out
+    }
+
+    public static void Check(string label, bool ok) {
+        if (ok) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label)
+        }
+    }
+
+    public static void Main(string[] args) {
+        // #778: qualified variant patterns with binders.
+        Program.Check("qualified variant patterns in a match expression",
+            Program.Area(Shape.Circle(2)) == 6 && Program.Area(Shape.Rect(3, 4)) == 12 && Program.Area(Shape.Empty) == 0)
+        Program.Check("qualified variant patterns in a match statement",
+            Program.Stmt(Shape.Circle(4)) == "circle 5" && Program.Stmt(Shape.Rect(7, 1)) == "rect 7"
+            && Program.Stmt(Shape.Label("x")) == "label x!")
+
+        // #779: tuple literal on the right of a destructuring.
+        let (a, b) = (1, "x")
+        let n: int = a + 1
+        var (p, q) = (10, 20)
+        let (q2, p2) = (p, q)
+        p = p + q2
+        Program.Check("tuple literal destructuring",
+            n == 2 && b + "y" == "xy" && p == 20 && q2 == 10 && p2 == 20)
+
+        // #782: payload-less variants as values and patterns.
+        let e = Shape.Empty
+        let e2 = Shape.Empty()
+        Program.Check("payload-less variant value",
+            Program.Name(e) == "empty" && Program.Name(e2) == "empty" && Program.Name(Shape.Circle(4)) == "circle 4")
+        Program.Check("payload-less variant patterns",
+            Program.NameQualified(e) == "empty" && Program.NameQualified(Shape.Circle(1)) == "circle"
+            && Program.NameQualified(Shape.Rect(1, 1)) == "other" && Program.Name(Shape.Label("z")) == "label z")
+        Program.Check("payload-less variant in a match statement",
+            Program.Stmt(e) == "empty" && Program.StmtBare(e) == "empty"
+            && Program.StmtBare(Shape.Circle(3)) == "circle 3" && Program.StmtBare(Shape.Rect(1, 2)) == "other")
+
+        // #780: match statement arms bind names visible to guard and body.
+        Program.Check("match statement binders",
+            Program.StmtInt(0) == "zero" && Program.StmtInt(12) == "big 24" && Program.StmtInt(3) == "small 4")
+    }
+}

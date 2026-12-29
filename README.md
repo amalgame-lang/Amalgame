@@ -66,6 +66,18 @@ public enum Shape {
     Rect(int, int)
 }
 
+public class Greeter {
+    public Name: string
+
+    public Greeter(string name) {
+        this.Name = name
+    }
+
+    public string Hello() {
+        return "Hello, {this.Name}!"
+    }
+}
+
 public class Program {
     public static void Main(string[] args) {
         // Match as expression with arm guards and ranges

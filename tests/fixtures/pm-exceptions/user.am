@@ -1,0 +1,50 @@
+namespace UserApp
+
+import Amalgame.Fake.Guard
+
+public class Program {
+    public static void Main() {
+        // throw in the program, try in the package
+        let r1: int = Guard.Run((x: int) => {
+            throw "from the program"
+            return 0
+        })
+        Console.WriteLine("package caught: " + String_FromInt(r1))
+
+        // throw in the package, try in the program
+        var c2: int = 0
+        try {
+            Guard.Boom()
+        } catch e {
+            c2 = 1
+        }
+        Console.WriteLine("program caught: " + String_FromInt(c2))
+
+        // program try -> package try/finally -> program throw
+        var c3: int = 0
+        try {
+            Guard.Through((x: int) => {
+                throw "through the package"
+                return 0
+            })
+        } catch e {
+            c3 = 1
+        }
+        Console.WriteLine("caught through: " + String_FromInt(c3))
+
+        // a try left normally hands the handler back: the next throw
+        // in the package reaches the program again
+        let r4: int = Guard.Run((x: int) => { return 0 })
+        var c4: int = 0
+        try {
+            Guard.Boom()
+        } catch e {
+            c4 = 1
+        }
+        Console.WriteLine("after: " + String_FromInt(r4) + String_FromInt(c4))
+
+        // not caught anywhere: the program's unhandled-exception handler
+        Guard.Boom()
+        Console.WriteLine("not reached")
+    }
+}

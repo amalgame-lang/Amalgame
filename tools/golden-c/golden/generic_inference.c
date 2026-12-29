@@ -43,15 +43,18 @@ void Tests_Program_Main(code_string* args) {
     #line 20 "tests/samples/generic_inference.am"
     AmalgameList_add(names, AMALGAME_BOX("Bastien"));
     #line 21 "tests/samples/generic_inference.am"
-    code_string combined = code_string_concat((code_string_concat((code_string)AmalgameList_get(names, 0LL), " et ")), (code_string)AmalgameList_get(names, 1LL));
+    code_string combined = ({ code_string __cat_1 = (code_string_concat((code_string)AmalgameList_get(names, 0LL), " et ")); code_string_concat(__cat_1, (code_string)AmalgameList_get(names, 1LL)); });
     #line 22 "tests/samples/generic_inference.am"
     Console_WriteLine(code_string_concat(code_string_concat("", "combined: "), (combined ? combined : "")));
 }
 
 
+AM_EX_TOP_DEFINE
+
 int main(int argc, char** argv) {
     GC_INIT();
     code_runtime_init_args(argc, argv);
+    _am_ex_top = &_am_ex;
     if (setjmp(_am_ex.env) != 0) {
         fflush(stdout);
         fprintf(stderr, "Unhandled exception: %s: %s\n", _am_ex.type, _am_ex.message);

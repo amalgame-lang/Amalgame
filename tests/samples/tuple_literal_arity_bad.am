@@ -1,0 +1,9 @@
+namespace Demo
+
+// #779: a tuple literal destructured into a different number of names.
+public class Program {
+    public static void Main(string[] args) {
+        let (a, b) = (1, "x", true)
+        Console.WriteLine("{a} {b}")
+    }
+}

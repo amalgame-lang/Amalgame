@@ -3,6 +3,10 @@ namespace Demo
 // Locals, parameters and fields named like a C keyword or a name of the
 // C prelude get a C-safe name in the generated C (#765).
 
+@c {
+    #include <string.h>
+}
+
 public enum Shape {
     Circle(int)
     Square(int)
@@ -25,6 +29,23 @@ public class Boom {
 }
 
 public class Program {
+    // An @c block names a renamed local by its Amalgame name; a C member,
+    // a C string and a comment with the same name are left alone.
+    public static string CBlocks(int i64) {
+        let self: string = "me"
+        let stdout: string = "out"
+        var r: int = 0
+        var text: string = ""
+        @c {
+            /* self in a comment */
+            struct { long self; } p; p.self = 40;
+            const char* lit = "self";
+            r = p.self + i64 + (strcmp((const char*) self, "me") == 0 ? 1 : 0) + (strcmp(lit, "self") == 0 ? 1 : 0);
+            text = (code_string) stdout;
+        }
+        return text + "-" + String_FromInt(r)
+    }
+
     public static int Plus(int signed, int unsigned) { return signed + unsigned }
 
     public static int Area(Shape s) {
@@ -91,6 +112,13 @@ public class Program {
             Console.WriteLine("[PASS] reserved catch and match binders")
         } else {
             Console.WriteLine("[FAIL] reserved catch and match binders")
+        }
+
+        let cb: string = Program.CBlocks(2)
+        if (cb == "out-44") {
+            Console.WriteLine("[PASS] reserved locals in @c blocks")
+        } else {
+            Console.WriteLine("[FAIL] reserved locals in @c blocks got=" + cb)
         }
     }
 }

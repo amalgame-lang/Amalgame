@@ -411,6 +411,51 @@ class Program {
         Program.ShellExit("rm -rf '" + tmp + "'")
     }
 
+    // #785: two projects that use two copies of a package with the same
+    // class name must not share the temporary precompiled object. Both
+    // copies' sources are older than the object the first build writes,
+    // as in a package cache.
+    public static void RunPmVolatileE2E() {
+        let tmp = Program.ShellRead("mktemp -d '" + Program.TempDir() + "/pm-volatile-e2e-XXXXXX'")
+        if (String_Length(tmp) == 0) {
+            Console.WriteLine("[FAIL] volatile e2e: mktemp failed")
+            return
+        }
+        let amcAbs = Program.ShellRead(Program.RealpathCmd("./amc"))
+        Program.ShellExit("mkdir -p '" + tmp + "/t'")
+        let projects: List<string> = new List<string>()
+        projects.Add("alpha")
+        projects.Add("beta")
+        let np: int = projects.Count()
+        for i in 0..np {
+            let label: string = projects.Get(i)
+            let proj: string = tmp + "/" + label
+            let pkg: string = proj + "/cache/example.com/fake/fake-tag/v0.1.0_deadbeef"
+            Program.ShellExit("mkdir -p '" + pkg + "'")
+            File.WriteAll(pkg + "/amalgame.toml", "[package]\nname = \"fake-tag\"\nversion = \"0.1.0\"\nlicense = \"Apache-2.0\"\nschema-version = 1\n\n[stdlib]\nclasses = [\"Tag\"]\nheader = \"tag-stub.h\"\nnamespace = \"Amalgame.Fake.Tag\"\nsources = [\"tag.am\"]\n")
+            File.WriteAll(pkg + "/tag-stub.h", "/* empty */\n")
+            File.WriteAll(pkg + "/tag.am", "namespace Amalgame.Fake.Tag\n\npublic class Tag {\n    public Tag() {}\n    public static string Name() { return \"" + label + "\" }\n}\n")
+            File.WriteAll(proj + "/amalgame.toml", "[package]\nname = \"user\"\nversion = \"0.0.1\"\n\n[dependencies]\nfake-tag = { git = \"example.com/fake/fake-tag\", tag = \"v0.1.0\" }\n")
+            File.WriteAll(proj + "/amalgame.lock", "[[package]]\nname = \"fake-tag\"\ngit  = \"example.com/fake/fake-tag\"\ntag  = \"v0.1.0\"\nrev  = \"deadbeefcafebabe0000000000000000000000ab\"\n")
+            File.WriteAll(proj + "/user.am", "namespace UserApp\n\nimport Amalgame.Fake.Tag\n\npublic class Program {\n    public static void Main() {\n        Console.WriteLine(\"tag=\" + Tag.Name())\n    }\n}\n")
+            Program.ShellExit("touch -t 202601010000 '" + pkg + "/tag.am' '" + proj + "/amalgame.lock'")
+        }
+        var got: string = ""
+        for j in 0..np {
+            let label2: string = projects.Get(j)
+            let proj2: string = tmp + "/" + label2
+            let env: string = "TMPDIR='" + tmp + "/t' TEMP='" + tmp + "/t' AMALGAME_PACKAGES_DIR='" + proj2 + "/cache'"
+            Program.ShellExit("(cd '" + proj2 + "' && " + env + " '" + amcAbs + "' build -o out user.am) > '" + proj2 + "/build.log' 2>&1")
+            got = got + Program.ShellRead("cd '" + proj2 + "' && ./out 2>&1") + ";"
+        }
+        if (got == "tag=alpha;tag=beta;") {
+            Console.WriteLine("[PASS] volatile e2e: two projects keep their own package object")
+        } else {
+            Console.WriteLine("[FAIL] volatile e2e: two projects keep their own package object (got: " + got + ")")
+        }
+        Program.ShellExit("rm -rf '" + tmp + "'")
+    }
+
     // #748: user classes extending package classes. The fake-virtual
     // facade is precompiled into an archive like `amc package add` does;
     // a consumer class extends the package's Greeter (which has a vtable
@@ -471,6 +516,71 @@ class Program {
             Console.WriteLine("[PASS] virtual e2e: override of a package class without vtable rejected")
         } else {
             Console.WriteLine("[FAIL] virtual e2e: override of a package class without vtable rejected (exit=" + String_FromInt(bc) + ")")
+        }
+
+        Program.ShellExit("rm -rf '" + tmp + "'")
+    }
+
+    // #776: try/catch across the boundary between the program and a
+    // package. The fake-guard facade is precompiled into its own object,
+    // like `amc package add` does, so the package and the program are
+    // separate C units, each with its own static `_am_ex`.
+    public static void RunPmExceptionsE2E() {
+        let tmp = Program.ShellRead("mktemp -d '" + Program.TempDir() + "/pm-exceptions-e2e-XXXXXX'")
+        if (String_Length(tmp) == 0) {
+            Console.WriteLine("[FAIL] exceptions e2e: mktemp failed")
+            return
+        }
+        Program.ShellExit("cp -r tests/fixtures/pm-exceptions/cache '" + tmp + "/cache'")
+        Program.ShellExit("cp tests/fixtures/pm-exceptions/amalgame.lock tests/fixtures/pm-exceptions/user.am '" + tmp + "/'")
+        let pkgDir = tmp + "/cache/example.com/fake/fake-guard/v0.1.0_deadbeef"
+        let buildDir = pkgDir + "/build/" + Program.PlatformTag()
+        Program.ShellExit("mkdir -p '" + buildDir + "'")
+        let amcAbs = Program.ShellRead(Program.RealpathCmd("./amc"))
+        let runtimeAbs = Program.ShellRead(Program.RealpathCmd("runtime"))
+        let cacheAbs = tmp + "/cache"
+        let base = buildDir + "/Guard-facade"
+        let archive = buildDir + "/libamalgame-pkg-Guard.a"
+
+        let pc = Program.ShellExit("(cd '" + tmp + "' && AMALGAME_PACKAGES_DIR='" + cacheAbs + "' '" + amcAbs + "' --lib --quiet '" + pkgDir + "/facade.am' -o '" + base + "') > '" + tmp + "/precompile.log' 2>&1")
+        let gc = Program.ShellExit("gcc -O2 -I'" + runtimeAbs + "' -w -c '" + base + ".c' -o '" + base + ".o'")
+        let ar = Program.ShellExit("ar rcs '" + archive + "' '" + base + ".o'")
+        if (pc == 0 && gc == 0 && ar == 0) {
+            Console.WriteLine("[PASS] exceptions e2e: package precompiled")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: package precompiled")
+            Program.ShellExit("rm -rf '" + tmp + "'")
+            return
+        }
+
+        let uc = Program.ShellExit("(cd '" + tmp + "' && AMALGAME_PACKAGES_DIR='" + cacheAbs + "' '" + amcAbs + "' -o out user.am --quiet) > '" + tmp + "/usercompile.log' 2>&1")
+        Program.ShellExit("gcc -O2 -I'" + runtimeAbs + "' '" + tmp + "/out.c' '" + archive + "' -lgc -lm -lz -ldl -lpthread -o '" + tmp + "/out' 2> '" + tmp + "/link.log'")
+        let runOut = Program.ShellRead("'" + tmp + "/out' 2>&1; echo \"exit=$?\"")
+        if (uc == 0 && String_Contains(runOut, "package caught: 1")) {
+            Console.WriteLine("[PASS] exceptions e2e: package catches a throw from the program")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: package catches a throw from the program (exit=" + String_FromInt(uc) + ", got: " + runOut + ")")
+        }
+        if (String_Contains(runOut, "program caught: 1")) {
+            Console.WriteLine("[PASS] exceptions e2e: program catches a throw from the package")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: program catches a throw from the package (got: " + runOut + ")")
+        }
+        // Two checks, not one "a\nb": Windows output has CRLF line ends.
+        if (String_Contains(runOut, "package finally") && String_Contains(runOut, "caught through: 1")) {
+            Console.WriteLine("[PASS] exceptions e2e: throw through a package finally")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: throw through a package finally (got: " + runOut + ")")
+        }
+        if (String_Contains(runOut, "after: 01")) {
+            Console.WriteLine("[PASS] exceptions e2e: handler restored after a package try")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: handler restored after a package try (got: " + runOut + ")")
+        }
+        if (String_Contains(runOut, "Unhandled exception: Error") && String_Contains(runOut, "exit=1") && !String_Contains(runOut, "not reached")) {
+            Console.WriteLine("[PASS] exceptions e2e: uncaught package throw reaches the program's handler")
+        } else {
+            Console.WriteLine("[FAIL] exceptions e2e: uncaught package throw reaches the program's handler (got: " + runOut + ")")
         }
 
         Program.ShellExit("rm -rf '" + tmp + "'")
@@ -746,8 +856,14 @@ class Program {
         // ── PackageManager facade e2e (project F follow-up) ──
         Program.RunPmFacadeE2E()
 
+        // ── temporary package objects of two projects (#785) ──
+        Program.RunPmVolatileE2E()
+
         // ── Package classes extended by user code (#748) ──
         Program.RunPmVirtualE2E()
+
+        // ── try/catch across the program / package boundary (#776) ──
+        Program.RunPmExceptionsE2E()
 
         // ── UDP (v0.8.52: ReceiveFrom + ephemeral BoundPort fix) ──
         let g_udp: List<StdlibCase> = new List<StdlibCase>()

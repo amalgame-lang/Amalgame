@@ -1,0 +1,83 @@
+// #788: string concatenation and interpolation evaluate left to right.
+// #789: a `T[]` local holds a list literal (it is a List<T>).
+// #790: a local used only by a nested lambda is captured by the outer one.
+// #791: `l.Get(i).Field` reads and assigns the element's field.
+namespace Tests
+
+public class Counter {
+    public N: int
+    public Counter() { this.N = 0 }
+    public int Bump() { this.N = this.N + 1; return this.N }
+}
+
+public class Item {
+    public Id: string
+    public N: int
+    public Item(string id) { this.Id = id; this.N = 0 }
+}
+
+public class Bag {
+    public Items: List<Item>
+    public Bag() { this.Items = new List<Item>() }
+}
+
+public class Box {
+    public V: int
+    public Box() { this.V = 0 }
+}
+
+public class Program {
+    public static int Sum(List<int> xs) {
+        var s = 0
+        for x in xs { s = s + x }
+        return s
+    }
+
+    public static void Check(string name, bool ok) {
+        if (ok) { Console.WriteLine("[PASS] " + name) } else { Console.WriteLine("[FAIL] " + name) }
+    }
+
+    public static void Main() {
+        let c = new Counter()
+        let s1 = "before=" + String_FromInt(c.N) + " bump=" + String_FromInt(c.Bump()) + " after=" + String_FromInt(c.N)
+        Program.Check("concatenation left to right", s1 == "before=0 bump=1 after=1")
+        let s2 = "{c.N} {c.Bump()} {c.N}"
+        Program.Check("interpolation left to right", s2 == "1 2 2")
+
+        let names: string[] = ["a", "b", "c"]
+        var joined = ""
+        for n in names { joined = joined + n }
+        Program.Check("string[] local from a list literal", joined == "abc" && names.Count() == 3 && names.Get(1) == "b")
+        let nums: int[] = [1, 2, 3]
+        var e: int[] = []
+        e.Add(7)
+        let sizeOf = (k: int) => names.Count() + k
+        Program.Check("int[] local, passed as a list and captured", Program.Sum(nums) == 6
+            && e.Get(0) + e.Count() == 8 && sizeOf(1) == 4)
+
+        let b = new Box()
+        let outer = (x: int) => {
+            let inner = (y: int) => {
+                b.V = b.V + y
+                return 0
+            }
+            inner(x)
+            return 0
+        }
+        outer(5)
+        let k: int = 10
+        let outer2 = (x: int) => {
+            let m: int = 2
+            let inner2 = (y: int) => { return y * m + k }
+            return inner2(x)
+        }
+        Program.Check("nested lambda capture through the outer lambda", b.V == 5 && outer2(3) == 16)
+
+        let l = new List<Item>()
+        l.Add(new Item("x"))
+        l.Get(0).N = 9
+        let bag = new Bag()
+        bag.Items.Add(new Item("y"))
+        Program.Check("field of a list element", l.Get(0).Id == "x" && l.Get(0).N + 1 == 10 && bag.Items.Get(0).Id == "y")
+    }
+}
