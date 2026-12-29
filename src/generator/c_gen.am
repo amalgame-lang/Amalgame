@@ -5750,7 +5750,7 @@ public class CGen {
                         // param has no annotation already, so the user
                         // can override per-param if they want).
                         let argCount: int = pc - 1
-                        let toPatch: int = argCount
+                        var toPatch: int = argCount
                         if (toPatch > pn) { toPatch = pn }
                         for ai in 0..toPatch {
                             let p = lam.Params.Get(ai)

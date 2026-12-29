@@ -109,6 +109,10 @@ fi
 # added but the running amc was compiled before it was registered). Accept
 # that as long as the .c file was produced, then proceed to GCC which is
 # the real correctness gate.
+# The gen_test.c of an earlier build is removed first: when amc rejected
+# its own sources, the check below found that stale file and the build
+# went on with the previous stage's C.
+rm -f gen_test.c
 $AMC $AMC_SOURCES \
      src/generator/gen_test.am \
      -o gen_test || true
