@@ -154,6 +154,8 @@ public class CGen {
     private TryFinals: List<AstNode>
     private LoopTryBase: List<int>
     private TryCounter: int
+    // Temporaries of the left-to-right string concatenation (ConcatC).
+    private ConcatCounter: int
     // Locals assigned inside a try / catch / finally of the function
     // being emitted (see CollectTryAssigned): declared volatile.
     private TryAssigned: List<string>
@@ -362,6 +364,7 @@ public class CGen {
         this.MethodVariadicNames = new List<string>()
         this.MethodVariadicArity = new List<int>()
         this.LambdaCounter     = 0
+        this.ConcatCounter     = 0
         this.InLambdaBody      = false
         this.PkgClasses        = new List<string>()
         this.PkgFuncs          = new List<string>()
@@ -1376,7 +1379,7 @@ public class CGen {
         } else {
             for i in 0..cn {
                 let cap = lam.Args.Get(i)
-                let ct  = this.TypeToC(cap.Str)
+                let ct  = this.TypeToC(this.ArrayAsList(cap.Str))
                 if (String_Length(ct) == 0 || ct == "void") {
                     this.Out.EmitLine("void* _" + cap.Name + ";")
                 } else {
@@ -1439,7 +1442,7 @@ public class CGen {
         // Unpack captures into local C vars so the body emits naturally.
         for i in 0..cn {
             let cap = lam.Args.Get(i)
-            let ct  = this.TypeToC(cap.Str)
+            let ct  = this.TypeToC(this.ArrayAsList(cap.Str))
             if (String_Length(ct) == 0 || ct == "void") {
                 this.Out.EmitLine("void* " + cap.Name + " = __env->_" + cap.Name + ";")
             } else {
@@ -1990,6 +1993,17 @@ public class CGen {
         let key = className + "::" + methodName
         this.MethodRetRawNames.Add(key)
         this.MethodRetRawTypes.Add(rawType)
+    }
+
+    // #789: a `T[]` local (`let xs: string[] = ["a"]`) holds a list
+    // literal, so it is declared and tracked as `List<T>`. Fields,
+    // parameters and returns keep their historical C array type (C
+    // declarations stay unchanged), and `Main(string[] args)` its argv.
+    private string ArrayAsList(string raw) {
+        if (String_EndsWith(raw, "[]")) {
+            return "List<" + String_Substring(raw, 0, String_Length(raw) - 2) + ">"
+        }
+        return raw
     }
 
     private string MethodRetRawGet(string className, string methodName) {
@@ -2767,8 +2781,13 @@ public class CGen {
             let escaped = this.EscapeStringForC(raw)
             return "\"" + escaped + "\""
         }
-        // Build interpolated expression
+        // Build interpolated expression. As for `a + b` (ConcatC), a
+        // segment is evaluated after the text before it: when either may
+        // call something and neither is made of literals and locals
+        // only, the text so far goes into a temporary first.
         var result = "\"\""
+        var resStable: bool = true
+        var resCall: bool = false
         var i = 0
         var segStart = 0
         while (i < len) {
@@ -2785,7 +2804,18 @@ public class CGen {
                             result = "code_string_concat(" + result + ", \"" + esc + "\")"
                         }
                         let cExpr = this.InterpExprToC(expr)
-                        result = "code_string_concat(" + result + ", " + cExpr + ")"
+                        let xCall: bool = String_Contains(expr, "(")
+                        let xTrim: string = String_Trim(expr)
+                        let xStable: bool = !xCall && !String_Contains(xTrim, ".") && String_Length(this.LocalTypeGet(xTrim)) > 0
+                        if (!resStable && !xStable && (resCall || xCall)) {
+                            this.ConcatCounter = this.ConcatCounter + 1
+                            let itmp: string = "__cat_" + String_FromInt(this.ConcatCounter)
+                            result = "({ code_string " + itmp + " = " + result + "; code_string_concat(" + itmp + ", " + cExpr + "); })"
+                        } else {
+                            result = "code_string_concat(" + result + ", " + cExpr + ")"
+                        }
+                        if (!xStable) { resStable = false }
+                        if (xCall) { resCall = true }
                         segStart = i + 1 + close2 + 1
                         i = segStart
                     } else {
@@ -5754,7 +5784,9 @@ public class CGen {
                 }
                 return
             }
-            var t = this.TypeToC(stmt.Str)
+            // #789: a `T[]` local holds a list literal: it is a List<T>.
+            let declRaw: string = this.ArrayAsList(stmt.Str)
+            var t = this.TypeToC(declRaw)
             // If no explicit type annotation, infer from RHS
             if (String_Length(t) == 0 || t == "void") {
                 t = this.InferTypeFromExpr(stmt.Left)
@@ -5771,7 +5803,7 @@ public class CGen {
             //   3. Method-call return type: `let xs = Program.MakeList()`
             //      where MakeList is declared `List<int>`.
             if (String_Length(stmt.Str) > 0) {
-                this.TrackGenericLocal(stmt.Name, stmt.Str)
+                this.TrackGenericLocal(stmt.Name, declRaw)
             }
             if (stmt.Left != null && stmt.Left.Kind == NodeKind.NEW_EXPR) {
                 if (String_Length(stmt.Left.Str2) > 0) {
@@ -6090,6 +6122,89 @@ public class CGen {
 
     // ── Expression emission ───────────────────────────
 
+    // `l.Get(0).Id`: the receiver lowers to a cast call
+    // `(App_Item*)AmalgameList_get(l, 0LL)`, and `->` binds tighter than
+    // the cast, so the field access must wrap it. Only a receiver whose
+    // leading `(` does not enclose the whole text is wrapped (a cast
+    // prefix); the C of every other receiver is unchanged.
+    private string ArrowOperand(string c) {
+        if (!String_StartsWith(c, "(")) { return c }
+        let n: int = String_Length(c)
+        var depth: int = 0
+        var i: int = 0
+        while (i < n) {
+            let ch: string = String_Substring(c, i, 1)
+            if (ch == "(") { depth = depth + 1 }
+            if (ch == ")") {
+                depth = depth - 1
+                if (depth == 0) {
+                    if (i == n - 1) { return c }
+                    return "(" + c + ")"
+                }
+            }
+            if (ch == "\"") {
+                // Skip a string literal (its parentheses do not count).
+                i = i + 1
+                while (i < n && String_Substring(c, i, 1) != "\"") {
+                    if (String_Substring(c, i, 1) == "\\") { i = i + 1 }
+                    i = i + 1
+                }
+            }
+            i = i + 1
+        }
+        return c
+    }
+
+    // `a + b` on strings. The operands of a C call are evaluated in an
+    // unspecified order (right to left with gcc on x86-64), so when one
+    // operand may have a side effect (a call) and the other may observe
+    // it, the left operand is evaluated first into a temporary:
+    // `({ code_string __cat_N = a; code_string_concat(__cat_N, b); })`.
+    // Operands made only of literals and locals cannot be changed by a
+    // call, so their C stays the plain `code_string_concat(a, b)`.
+    private string ConcatC(AstNode expr, string l, string r) {
+        let plain: string = "code_string_concat(" + l + ", " + r + ")"
+        if (this.IsStableOperand(expr.Left) || this.IsStableOperand(expr.Right)) { return plain }
+        if (this.IsReadOnlyExpr(expr.Left) && this.IsReadOnlyExpr(expr.Right)) { return plain }
+        this.ConcatCounter = this.ConcatCounter + 1
+        let tmp: string = "__cat_" + String_FromInt(this.ConcatCounter)
+        return "({ code_string " + tmp + " = " + l + "; code_string_concat(" + tmp + ", " + r + "); })"
+    }
+
+    // An operand no call can change: literals (not interpolated) and
+    // locals, combined with non-assigning operators.
+    private bool IsStableOperand(AstNode? e) {
+        if (e == null) { return true }
+        let k = e.Kind
+        if (k == NodeKind.LITERAL_INT || k == NodeKind.LITERAL_FLOAT || k == NodeKind.LITERAL_BOOL || k == NodeKind.LITERAL_NULL) { return true }
+        if (k == NodeKind.LITERAL_STRING) { return !String_Contains(e.Str, "{") }
+        if (k == NodeKind.THIS_EXPR) { return true }
+        if (k == NodeKind.IDENTIFIER) { return String_Length(this.LocalTypeGet(e.Name)) > 0 }
+        if (k == NodeKind.UNARY) { return e.Str != "await" && e.Str != "++" && e.Str != "--" && this.IsStableOperand(e.Left) }
+        if (k == NodeKind.BINARY) {
+            if (this.IsAssignOp(e.Str)) { return false }
+            return this.IsStableOperand(e.Left) && this.IsStableOperand(e.Right)
+        }
+        return false
+    }
+
+    // An operand without side effects of its own: no call, `new`,
+    // assignment or interpolation (which may call), only reads.
+    private bool IsReadOnlyExpr(AstNode? e) {
+        if (e == null) { return true }
+        if (this.IsStableOperand(e)) { return true }
+        let k = e.Kind
+        if (k == NodeKind.IDENTIFIER) { return true }
+        if (k == NodeKind.MEMBER) { return this.IsReadOnlyExpr(e.Left) }
+        if (k == NodeKind.INDEX_EXPR) { return this.IsReadOnlyExpr(e.Left) && this.IsReadOnlyExpr(e.Right) }
+        if (k == NodeKind.UNARY) { return e.Str != "await" && e.Str != "++" && e.Str != "--" && this.IsReadOnlyExpr(e.Left) }
+        if (k == NodeKind.BINARY) {
+            if (this.IsAssignOp(e.Str)) { return false }
+            return this.IsReadOnlyExpr(e.Left) && this.IsReadOnlyExpr(e.Right)
+        }
+        return false
+    }
+
     private string EmitExprStr(AstNode expr) {
         if (expr == null) { return "NULL" }
         let k = expr.Kind
@@ -6189,7 +6304,7 @@ public class CGen {
             // Note: assumes `obj` has no side effects (we evaluate it twice).
             // Use a let-binding for complex receivers.
             if (expr.Flag) {
-                let target = this.EmitExprStr(expr.Left)
+                let target = this.ArrowOperand(this.EmitExprStr(expr.Left))
                 if (this.StructPendingN > 0) { this.NoteFieldRead(this.InferTypeFromExpr(expr.Left)) }
                 return "(" + target + " ? " + target + "->" + expr.Name + " : NULL)"
             }
@@ -6230,7 +6345,7 @@ public class CGen {
                     return tname + "->" + expr.Name
                 }
             }
-            let target = this.EmitExprStr(expr.Left)
+            let target = this.ArrowOperand(this.EmitExprStr(expr.Left))
             if (this.StructPendingN > 0) { this.NoteFieldRead(this.InferTypeFromExpr(expr.Left)) }
             return target + "->" + expr.Name
         }
@@ -6382,7 +6497,7 @@ public class CGen {
                     let rtype4 = this.InferTypeFromExpr(expr.Right)
                     if (ltype4 == "void*") { lcast = "(code_string)(" + left + ")" }
                     if (rtype4 == "void*") { rcast = "(code_string)(" + right + ")" }
-                    return "code_string_concat(" + lcast + ", " + rcast + ")"
+                    return this.ConcatC(expr, lcast, rcast)
                 }
             }
             return left + " " + op + " " + right
