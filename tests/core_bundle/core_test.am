@@ -1458,6 +1458,25 @@ class Program {
         Program.RunCheckFail("tuple literal arity mismatch rejected",
             "./tests/samples/tuple_literal_arity_bad.am",
             "Tuple destructuring binds 2 names but the tuple literal has 3 elements")
+        // #789: a list where a C array `T[]` (field, parameter, return) is expected.
+        Program.RunCheckFail("list into a T[] field initialiser rejected",
+            "./tests/samples/array_list_bad.am",
+            "field 'Tags' is 'string[]', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<string>' instead")
+        Program.RunCheckFail("list assigned to a T[] field rejected",
+            "./tests/samples/array_list_bad.am",
+            "field 'Tags' is 'string[]', a C array")
+        Program.RunCheckFail("list returned as T[] rejected",
+            "./tests/samples/array_list_bad.am",
+            "the return type is 'string[]', a C array")
+        Program.RunCheckFail("T[] local passed to a T[] parameter rejected",
+            "./tests/samples/array_list_bad.am",
+            "parameter 'xs' of Bag.First is 'int[]', a C array")
+        Program.RunCheckFail("List passed to a T[] parameter (unqualified call) rejected",
+            "./tests/samples/array_list_bad.am",
+            "parameter 'xs' of Bag.Show is 'int[]', a C array")
+        Program.RunCheckFail("list literal passed to a T[] constructor parameter rejected",
+            "./tests/samples/array_list_bad.am",
+            "parameter 'counts' of new Bag is 'int[]', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<int>' instead")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

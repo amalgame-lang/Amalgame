@@ -34,7 +34,11 @@ déclarez-la avec `var`. Modifier un objet via une liaison `let`
 de boucle `for` restent affectables.
 
 Types primitifs : `int` (i64), `float` / `double`, `bool`, `string`
-(C `char*`), `void`. Les types tableau utilisent `T[]` (ex. `string[]`).
+(C `char*`), `void`. Pour une collection, utilisez `List<T>` (littéral `[1, 2, 3]`).
+`T[]` (ex. `string[]`) est un tableau C, pour l'interop avec le C : une
+variable locale déclarée `T[]` contient une liste, mais un champ, un
+paramètre ou un type de retour `T[]` est un pointeur C (`T*`), et amc y
+refuse une liste.
 Les types nullables utilisent `T?` (ex. `User?`).
 
 Les littéraux entiers acceptent trois bases (v0.8.46+) :
