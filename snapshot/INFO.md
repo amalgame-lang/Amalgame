@@ -1,9 +1,9 @@
 # Amalgame compiler snapshot
 
-Captured: 2026-12-29T22:33:31+01:00
-Git rev:  5c9cca83c322c3370f505ae7c049aa993c020142
-Branch:   release/v0.9.9
-Tests:    901 passed
+Captured: 2026-12-30T19:53:53+01:00
+Git rev:  b09c8fa3e1bcfed35620dd2293fbeae7b7056c28
+Branch:   release/v0.9.10
+Tests:    913 passed
 
 This snapshot is the canonical bootstrap binary. `build_amc.sh` uses
 `./amc` if present, otherwise falls back to `./snapshot/amc`. From a
