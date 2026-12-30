@@ -1,0 +1,38 @@
+// Assignments are type-checked like `let` and `return` (#804): each
+// assignment below is a typechecker error. Widening (int → float), null
+// into a nullable, and a subclass into a base-class slot stay accepted.
+namespace Samples.AssignTypeBad
+
+public class Shape {
+    public Name: string = "shape"
+}
+
+public class Circle extends Shape {
+    public Radius: float = 1.0
+}
+
+public class Bag {
+    public Name: string
+    public Count: int
+    public Ratio: float
+    public Items: List<string> = new List<string>()
+    public Last: Shape? = null
+
+    public void Set() {
+        this.Name = 3
+        this.Count = 1.5
+        this.Items = new Map<string, int>()
+        this.Ratio = 2
+        this.Last = new Circle()
+        this.Last = null
+    }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        let b = new Bag()
+        b.Name = 4
+        var n = 1
+        n = "one"
+    }
+}

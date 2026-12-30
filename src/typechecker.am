@@ -946,7 +946,12 @@ public class TypeChecker {
                     this.Error("Parameter '" + p.Name + "' is '" + p.Str + "' but default is '" + defType + "'", p.Left)
                 }
             }
-            this.DeclareLocal(p.Name, p.Str)
+            // A variadic parameter `...xs: T` is a List<T> in the body.
+            if (p.Flag) {
+                this.DeclareLocal(p.Name, "List<" + p.Str + ">")
+            } else {
+                this.DeclareLocal(p.Name, p.Str)
+            }
         }
 
         // Check body
@@ -1386,10 +1391,14 @@ public class TypeChecker {
             this.Error("arena value escapes into persistent state (it dies at the next loop tick) — wrap it with persist(...)", expr)
         }
         // #789: a list stored into a C array `T[]` (a field or a parameter;
-        // a `T[]` local is a List<T> and accepts it). Only this check runs
-        // on assignments: their general type check is not done here.
-        if (op == "=" && expr.Left != null) {
-            this.CheckListToCArray(lt, expr.Right, this.TargetLabel(expr.Left))
+        // a `T[]` local is a List<T> and accepts it).
+        // #804: then the general check, as for `let` and `return`
+        // (assignments are BINARY "=", never NodeKind.ASSIGN).
+        if (op == "=" && expr.Left != null && expr.Right != null) {
+            let listErr: bool = this.CheckListToCArray(lt, expr.Right, this.TargetLabel(expr.Left))
+            if (!listErr && !this.IsAssignable(lt, rt)) {
+                this.Error("Cannot assign '" + rt + "' to " + this.TargetLabel(expr.Left) + " of type '" + lt + "'", expr)
+            }
         }
 
         // Logical operators require bool operands

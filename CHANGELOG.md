@@ -7,6 +7,25 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.11] — 2026-12-31
+
+Assignments are now type-checked, like `let` and `return`.
+
+### Fixed
+- Les affectations (`this.Name = 3`, `n = "one"`) n'étaient jamais
+  vérifiées par le typechecker : le C généré échouait ou se comportait
+  mal. Elles passent maintenant par la même vérification que `let` et
+  `return` (« Cannot assign 'int' to field 'Name' of type 'string' ») ;
+  l'élargissement `int` → `float`, `null` dans un type nullable et une
+  sous-classe à la place de sa classe de base restent acceptés. Les
+  affectations composées (`+=`, …) ne sont pas encore vérifiées (#804,
+  #807).
+- Dans le corps d'une fonction, un paramètre variadique `...xs: T` est
+  typé `List<T>` (il était typé `T`) (#807).
+
+### Tests
+- `assign_type_bad.am` et 4 cas d'erreur dans `core_test.am`.
+
 ## [v0.9.10] — 2026-12-30
 
 Instance field initialisers now run in the constructor, and a list stored where a C array `T[]` is expected is a compile error.
