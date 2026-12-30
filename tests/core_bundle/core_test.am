@@ -1300,6 +1300,14 @@ class Program {
         g_finit.Add(new CoreCase("finit: generic class", "[PASS] initialisers of a generic class"))
         Program.RunGroup("./tests/samples/field_initialisers.am", "field_initialisers", g_finit)
 
+        // ── mixed_float_let (4 cases): an unannotated let of a float/int mix is a double (#809) ──
+        let g_mfl: List<CoreCase> = new List<CoreCase>()
+        g_mfl.Add(new CoreCase("mixed float let: literals", "[PASS] float and int literals"))
+        g_mfl.Add(new CoreCase("mixed float let: locals", "[PASS] float and int locals"))
+        g_mfl.Add(new CoreCase("mixed float let: nested", "[PASS] nested int expression times a float"))
+        g_mfl.Add(new CoreCase("mixed float let: int stays int", "[PASS] int expressions stay int"))
+        Program.RunGroup("./tests/samples/mixed_float_let.am", "mixed_float_let", g_mfl)
+
         // ── virtual_dispatch (13 cases): overrides dispatch on the runtime type (#748) ──
         let g_vdisp: List<CoreCase> = new List<CoreCase>()
         g_vdisp.Add(new CoreCase("vdispatch: through a base reference", "[PASS] dispatch through a base reference"))
