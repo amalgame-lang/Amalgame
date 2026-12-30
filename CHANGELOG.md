@@ -7,6 +7,33 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.10] — 2026-12-30
+
+Instance field initialisers now run in the constructor, and a list stored where a C array `T[]` is expected is a compile error.
+
+### Fixed
+- Les valeurs initiales des champs d'instance (`public N: int = 8`,
+  `public Items: List<string> = ["a"]`) étaient ignorées : le
+  constructeur généré ne faisait que l'allocation, donc le champ gardait
+  0 ou `null`, et le premier usage d'une liste plantait. Le constructeur
+  les affecte maintenant juste après l'allocation, avant son corps,
+  celles des classes parentes d'abord. Les valeurs nulles (`0`, `0.0`,
+  `false`, `null`) ne génèrent rien, la mémoire allouée étant déjà à
+  zéro ; un champ `string` initialisé à `""` vaut maintenant `""` et non
+  plus `null` (#803, #805).
+- Une liste (littéral, compréhension ou valeur `List<T>`) placée dans un
+  `T[]` (champ, paramètre, valeur par défaut, retour, affectation,
+  argument d'appel ou de `new`) compilait en C invalide ou plantait.
+  C'est maintenant une erreur de compilation qui explique que `T[]` est
+  un tableau C, réservé à l'interopérabilité, et propose `List<T>` ;
+  le guide présente `List<T>` comme la collection du langage (#789,
+  #802).
+
+### Tests
+- `field_initialisers.am` (6 cas : scalaires, chaînes, liste et map,
+  constructeur explicite, héritage sur trois niveaux, classe générique).
+- `array_list_bad.am` et 6 cas d'erreur dans `core_test.am`.
+
 ## [v0.9.9] — 2026-12-29
 
 A lambda that takes no parameter can be called through its local or field.
