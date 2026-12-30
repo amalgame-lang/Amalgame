@@ -8,13 +8,14 @@ namespace Demo
 public class Bag {
     public Tags: string[] = ["a", "b"]
     public Counts: int[]
+    public Labels: string[]
 
     public Bag(counts: int[]) {
         this.Counts = counts
     }
 
     public void SetTags() {
-        this.Tags = ["c"]
+        this.Labels = ["c"]
     }
 
     public static int First(xs: int[]) {

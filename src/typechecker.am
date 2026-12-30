@@ -1231,9 +1231,7 @@ public class TypeChecker {
         if (stmt.Left != null && stmt.Right != null) {
             let targetType = this.GetType(stmt.Left)
             let valueType  = this.GetType(stmt.Right)
-            if (this.CheckListToCArray(targetType, stmt.Right, this.TargetLabel(stmt.Left))) {
-                // reported (#789)
-            } else if (!this.IsAssignable(targetType, valueType)) {
+            if (!this.IsAssignable(targetType, valueType)) {
                 this.Error("Cannot assign '" + valueType + "' to '" + targetType + "'", stmt)
             }
             // MCU §6.4: storing an arena value into a field of a persistent
@@ -1386,6 +1384,12 @@ public class TypeChecker {
             && expr.Left.Left != null && this.IsPersistOrigin(expr.Left.Left)
             && this.IsArenaOrigin(expr.Right) && !this.IsPersistOrigin(expr.Right)) {
             this.Error("arena value escapes into persistent state (it dies at the next loop tick) — wrap it with persist(...)", expr)
+        }
+        // #789: a list stored into a C array `T[]` (a field or a parameter;
+        // a `T[]` local is a List<T> and accepts it). Only this check runs
+        // on assignments: their general type check is not done here.
+        if (op == "=" && expr.Left != null) {
+            this.CheckListToCArray(lt, expr.Right, this.TargetLabel(expr.Left))
         }
 
         // Logical operators require bool operands

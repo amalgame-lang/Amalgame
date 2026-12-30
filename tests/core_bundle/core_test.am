@@ -1464,7 +1464,7 @@ class Program {
             "field 'Tags' is 'string[]', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<string>' instead")
         Program.RunCheckFail("list assigned to a T[] field rejected",
             "./tests/samples/array_list_bad.am",
-            "field 'Tags' is 'string[]', a C array")
+            "field 'Labels' is 'string[]', a C array")
         Program.RunCheckFail("list returned as T[] rejected",
             "./tests/samples/array_list_bad.am",
             "the return type is 'string[]', a C array")
