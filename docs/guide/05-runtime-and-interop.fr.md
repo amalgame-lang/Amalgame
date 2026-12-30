@@ -39,7 +39,7 @@ Implications :
 | `string`             | `code_string` (alias de `char*`)                 |
 | `void`               | `void`                                           |
 | `T?`                 | `T*` (pointeur nullable)                         |
-| `T[]`                | `T*` (le tableau se dégrade en pointeur ; taille fournie par l'appelant) |
+| `T[]`                | `T*` (le tableau se dégrade en pointeur ; taille fournie par l'appelant ; une liste ne peut pas y aller : utilisez `List<T>`) |
 | `List<T>`            | `AmalgameList*`                                  |
 | `Map<K,V>`           | `AmalgameMap*`                                   |
 | `Set<T>`             | `AmalgameSet*`                                   |
