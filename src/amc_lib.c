@@ -8721,7 +8721,7 @@ code_string Amalgame_Compiler_PackageRegistry_AmalgameTypeFromC(code_string cTyp
 
 code_string Amalgame_Compiler_PackageRegistry_AmcVersion() {
     #line 716 "./src/package_registry.am"
-    return "0.9.10";
+    return "0.9.11";
 }
 
 i64 Amalgame_Compiler_PackageRegistry_SupportedManifestSchema() {
@@ -30092,1017 +30092,1028 @@ static void Amalgame_Compiler_TypeChecker_CheckMethod(Amalgame_Compiler_TypeChec
                 Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("Parameter '", p->Name)), "' is '")), p->Str)), "' but default is '")), defType)), "'"), p->Left);
             }
         }
-        #line 949 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_DeclareLocal(self, p->Name, p->Str);
+        #line 950 "./src/typechecker.am"
+        if (p->Flag) {
+            #line 951 "./src/typechecker.am"
+            Amalgame_Compiler_TypeChecker_DeclareLocal(self, p->Name, code_string_concat((code_string_concat("List<", p->Str)), ">"));
+        } else {
+            #line 953 "./src/typechecker.am"
+            Amalgame_Compiler_TypeChecker_DeclareLocal(self, p->Name, p->Str);
+        }
     }
-    #line 953 "./src/typechecker.am"
+    #line 958 "./src/typechecker.am"
     if (method->Body != NULL) {
-        #line 954 "./src/typechecker.am"
+        #line 959 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckBlock(self, method->Body);
     }
-    #line 963 "./src/typechecker.am"
+    #line 968 "./src/typechecker.am"
     if ((self->Embedded && (method->Body != NULL)) && Amalgame_Compiler_TypeChecker_HasDecorator(self, method->Str2, "isr")) {
-        #line 965 "./src/typechecker.am"
+        #line 970 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_IsrCheckNoAlloc(self, method->Body);
     }
-    #line 968 "./src/typechecker.am"
+    #line 973 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_PopScope(self);
-    #line 969 "./src/typechecker.am"
+    #line 974 "./src/typechecker.am"
     self->CurrentReturn = prevReturn;
 }
 
 static code_bool Amalgame_Compiler_TypeChecker_HasDecorator(Amalgame_Compiler_TypeChecker* self, code_string list, code_string name) {
-    #line 974 "./src/typechecker.am"
+    #line 979 "./src/typechecker.am"
     if (String_Length(list) == 0LL) {
         return 0;
     }
-    #line 975 "./src/typechecker.am"
+    #line 980 "./src/typechecker.am"
     AmalgameList* parts = String_Split(list, ",");
-    #line 976 "./src/typechecker.am"
+    #line 981 "./src/typechecker.am"
     i64 n = AmalgameList_count(parts);
-    #line 977 "./src/typechecker.am"
+    #line 982 "./src/typechecker.am"
     for (i64 i = 0LL; i < n; i++) {
-        #line 978 "./src/typechecker.am"
+        #line 983 "./src/typechecker.am"
         if (code_string_equals((code_string)AmalgameList_get(parts, i), name)) {
             return 1;
         }
     }
-    #line 980 "./src/typechecker.am"
+    #line 985 "./src/typechecker.am"
     return 0;
 }
 
 static void Amalgame_Compiler_TypeChecker_IsrCheckNoAlloc(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* node) {
-    #line 987 "./src/typechecker.am"
+    #line 992 "./src/typechecker.am"
     if (node == NULL) {
         return;
     }
-    #line 988 "./src/typechecker.am"
+    #line 993 "./src/typechecker.am"
     Amalgame_Compiler_NodeKind k = node->Kind;
-    #line 989 "./src/typechecker.am"
+    #line 994 "./src/typechecker.am"
     if (k == Amalgame_Compiler_NodeKind_NEW_EXPR) {
-        #line 990 "./src/typechecker.am"
+        #line 995 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_Error(self, "@isr handler must be allocation-free: 'new' allocates on the arena (keep ISR state persistent/static)", node);
     }
-    #line 992 "./src/typechecker.am"
+    #line 997 "./src/typechecker.am"
     if ((k == Amalgame_Compiler_NodeKind_LIST_LITERAL) || (k == Amalgame_Compiler_NodeKind_LIST_COMP)) {
-        #line 993 "./src/typechecker.am"
+        #line 998 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_Error(self, "@isr handler must be allocation-free: list literal allocates", node);
     }
-    #line 995 "./src/typechecker.am"
+    #line 1000 "./src/typechecker.am"
     if ((k == Amalgame_Compiler_NodeKind_BINARY) && (code_string_equals(Amalgame_Compiler_TypeChecker_GetType(self, node), "code_string"))) {
-        #line 996 "./src/typechecker.am"
+        #line 1001 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_Error(self, "@isr handler must be allocation-free: string concatenation allocates", node);
     }
-    #line 998 "./src/typechecker.am"
+    #line 1003 "./src/typechecker.am"
     if (node->Left != NULL) {
         Amalgame_Compiler_TypeChecker_IsrCheckNoAlloc(self, node->Left);
     }
-    #line 999 "./src/typechecker.am"
+    #line 1004 "./src/typechecker.am"
     if (node->Right != NULL) {
         Amalgame_Compiler_TypeChecker_IsrCheckNoAlloc(self, node->Right);
     }
-    #line 1000 "./src/typechecker.am"
+    #line 1005 "./src/typechecker.am"
     if (node->Cond != NULL) {
         Amalgame_Compiler_TypeChecker_IsrCheckNoAlloc(self, node->Cond);
     }
-    #line 1001 "./src/typechecker.am"
+    #line 1006 "./src/typechecker.am"
     if (node->Body != NULL) {
         Amalgame_Compiler_TypeChecker_IsrCheckNoAlloc(self, node->Body);
     }
-    #line 1002 "./src/typechecker.am"
+    #line 1007 "./src/typechecker.am"
     if (node->Else != NULL) {
         Amalgame_Compiler_TypeChecker_IsrCheckNoAlloc(self, node->Else);
     }
-    #line 1003 "./src/typechecker.am"
+    #line 1008 "./src/typechecker.am"
     i64 na = AmalgameList_count(node->Args);
-    #line 1004 "./src/typechecker.am"
+    #line 1009 "./src/typechecker.am"
     for (i64 ai = 0LL; ai < na; ai++) {
         Amalgame_Compiler_TypeChecker_IsrCheckNoAlloc(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(node->Args, ai));
     }
-    #line 1005 "./src/typechecker.am"
+    #line 1010 "./src/typechecker.am"
     i64 nc = AmalgameList_count(node->Children);
-    #line 1006 "./src/typechecker.am"
+    #line 1011 "./src/typechecker.am"
     for (i64 ci = 0LL; ci < nc; ci++) {
         Amalgame_Compiler_TypeChecker_IsrCheckNoAlloc(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(node->Children, ci));
     }
 }
 
 static code_bool Amalgame_Compiler_TypeChecker_NameIn(Amalgame_Compiler_TypeChecker* self, AmalgameList* xs, code_string n) {
-    #line 1016 "./src/typechecker.am"
+    #line 1021 "./src/typechecker.am"
     i64 c = AmalgameList_count(xs);
-    #line 1017 "./src/typechecker.am"
+    #line 1022 "./src/typechecker.am"
     for (i64 i = 0LL; i < c; i++) {
         if (code_string_equals((code_string)AmalgameList_get(xs, i), n)) {
             return 1;
         }
     }
-    #line 1018 "./src/typechecker.am"
+    #line 1023 "./src/typechecker.am"
     return 0;
 }
 
 static code_bool Amalgame_Compiler_TypeChecker_IsArenaOrigin(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* e) {
-    #line 1026 "./src/typechecker.am"
+    #line 1031 "./src/typechecker.am"
     if (e == NULL) {
         return 0;
     }
-    #line 1027 "./src/typechecker.am"
+    #line 1032 "./src/typechecker.am"
     Amalgame_Compiler_NodeKind k = e->Kind;
-    #line 1028 "./src/typechecker.am"
+    #line 1033 "./src/typechecker.am"
     if (k == Amalgame_Compiler_NodeKind_NEW_EXPR) {
         return 1;
     }
-    #line 1029 "./src/typechecker.am"
+    #line 1034 "./src/typechecker.am"
     if ((k == Amalgame_Compiler_NodeKind_LIST_LITERAL) || (k == Amalgame_Compiler_NodeKind_LIST_COMP)) {
         return 1;
     }
-    #line 1030 "./src/typechecker.am"
+    #line 1035 "./src/typechecker.am"
     if ((k == Amalgame_Compiler_NodeKind_BINARY) && (code_string_equals(Amalgame_Compiler_TypeChecker_GetType(self, e), "code_string"))) {
         return 1;
     }
-    #line 1031 "./src/typechecker.am"
+    #line 1036 "./src/typechecker.am"
     if (k == Amalgame_Compiler_NodeKind_IDENTIFIER) {
         return Amalgame_Compiler_TypeChecker_NameIn(self, self->ArenaLocals, e->Name);
     }
-    #line 1032 "./src/typechecker.am"
+    #line 1037 "./src/typechecker.am"
     return 0;
 }
 
 static code_bool Amalgame_Compiler_TypeChecker_IsPersistOrigin(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* e) {
-    #line 1038 "./src/typechecker.am"
+    #line 1043 "./src/typechecker.am"
     if (e == NULL) {
         return 0;
     }
-    #line 1039 "./src/typechecker.am"
+    #line 1044 "./src/typechecker.am"
     Amalgame_Compiler_NodeKind k = e->Kind;
-    #line 1040 "./src/typechecker.am"
+    #line 1045 "./src/typechecker.am"
     if ((((k == Amalgame_Compiler_NodeKind_CALL) && (e->Left != NULL)) && (e->Left->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER)) && (code_string_equals(e->Left->Name, "persist"))) {
-        #line 1042 "./src/typechecker.am"
+        #line 1047 "./src/typechecker.am"
         return 1;
     }
-    #line 1044 "./src/typechecker.am"
+    #line 1049 "./src/typechecker.am"
     if (k == Amalgame_Compiler_NodeKind_IDENTIFIER) {
         return Amalgame_Compiler_TypeChecker_NameIn(self, self->PersistLocals, e->Name);
     }
-    #line 1045 "./src/typechecker.am"
+    #line 1050 "./src/typechecker.am"
     return 0;
 }
 
 static void Amalgame_Compiler_TypeChecker_TrackLocalOrigin(Amalgame_Compiler_TypeChecker* self, code_string name, Amalgame_Compiler_AstNode* init) {
-    #line 1050 "./src/typechecker.am"
+    #line 1055 "./src/typechecker.am"
     if (!self->Embedded || (init == NULL)) {
         return;
     }
-    #line 1051 "./src/typechecker.am"
+    #line 1056 "./src/typechecker.am"
     if (Amalgame_Compiler_TypeChecker_IsPersistOrigin(self, init)) {
         AmalgameList_add(self->PersistLocals, AMALGAME_BOX(name));
     } else if ((self->PersistDepth == 0LL) && Amalgame_Compiler_TypeChecker_IsArenaOrigin(self, init)) {
-        #line 1052 "./src/typechecker.am"
+        #line 1057 "./src/typechecker.am"
         AmalgameList_add(self->ArenaLocals, AMALGAME_BOX(name));
     }
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckBlock(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* block) {
-    #line 1058 "./src/typechecker.am"
+    #line 1063 "./src/typechecker.am"
     i64 stmts = AmalgameList_count(block->Children);
-    #line 1059 "./src/typechecker.am"
+    #line 1064 "./src/typechecker.am"
     for (i64 i = 0LL; i < stmts; i++) {
-        #line 1060 "./src/typechecker.am"
+        #line 1065 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckStmt(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(block->Children, i));
     }
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckStmt(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* stmt) {
-    #line 1065 "./src/typechecker.am"
-    Amalgame_Compiler_NodeKind k = stmt->Kind;
-    #line 1066 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_VAR_DECL) {
-        #line 1067 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckVarDecl(self, stmt);
-        #line 1068 "./src/typechecker.am"
-        return;
-    }
     #line 1070 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_RETURN_STMT) {
-        #line 1071 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckReturn(self, stmt);
+    Amalgame_Compiler_NodeKind k = stmt->Kind;
+    #line 1071 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_VAR_DECL) {
         #line 1072 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckVarDecl(self, stmt);
+        #line 1073 "./src/typechecker.am"
         return;
     }
-    #line 1074 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_IF_STMT) {
-        #line 1075 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckIf(self, stmt);
+    #line 1075 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_RETURN_STMT) {
         #line 1076 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckReturn(self, stmt);
+        #line 1077 "./src/typechecker.am"
         return;
     }
-    #line 1078 "./src/typechecker.am"
+    #line 1079 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_IF_STMT) {
+        #line 1080 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckIf(self, stmt);
+        #line 1081 "./src/typechecker.am"
+        return;
+    }
+    #line 1083 "./src/typechecker.am"
     if (k == Amalgame_Compiler_NodeKind_WHILE_STMT) {
-        #line 1079 "./src/typechecker.am"
+        #line 1084 "./src/typechecker.am"
         if (stmt->Cond != NULL) {
-            #line 1080 "./src/typechecker.am"
+            #line 1085 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Cond);
-            #line 1081 "./src/typechecker.am"
+            #line 1086 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_CheckBool(self, stmt->Cond, "while condition");
         }
-        #line 1083 "./src/typechecker.am"
+        #line 1088 "./src/typechecker.am"
         if (stmt->Body != NULL) {
             Amalgame_Compiler_TypeChecker_CheckBlock(self, stmt->Body);
         }
-        #line 1084 "./src/typechecker.am"
-        return;
-    }
-    #line 1086 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_FOR_IN_STMT) {
-        #line 1087 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckForIn(self, stmt);
-        #line 1088 "./src/typechecker.am"
-        return;
-    }
-    #line 1090 "./src/typechecker.am"
-    if ((k == Amalgame_Compiler_NodeKind_BREAK_STMT) || (k == Amalgame_Compiler_NodeKind_CONTINUE_STMT)) {
+        #line 1089 "./src/typechecker.am"
         return;
     }
     #line 1091 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_FOR_IN_STMT) {
+        #line 1092 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckForIn(self, stmt);
+        #line 1093 "./src/typechecker.am"
+        return;
+    }
+    #line 1095 "./src/typechecker.am"
+    if ((k == Amalgame_Compiler_NodeKind_BREAK_STMT) || (k == Amalgame_Compiler_NodeKind_CONTINUE_STMT)) {
+        return;
+    }
+    #line 1096 "./src/typechecker.am"
     if (k == Amalgame_Compiler_NodeKind_INLINE_C) {
-        #line 1095 "./src/typechecker.am"
+        #line 1100 "./src/typechecker.am"
         if (self->Embedded) {
-            #line 1096 "./src/typechecker.am"
+            #line 1101 "./src/typechecker.am"
             if (String_Contains(stmt->Str, "amc_persist_begin")) {
                 self->PersistDepth = (self->PersistDepth + 1LL);
             }
-            #line 1097 "./src/typechecker.am"
+            #line 1102 "./src/typechecker.am"
             if (String_Contains(stmt->Str, "amc_persist_end")) {
                 self->PersistDepth = (self->PersistDepth - 1LL);
             }
         }
-        #line 1099 "./src/typechecker.am"
+        #line 1104 "./src/typechecker.am"
         return;
     }
-    #line 1101 "./src/typechecker.am"
+    #line 1106 "./src/typechecker.am"
     if (k == Amalgame_Compiler_NodeKind_TRY_STMT) {
-        #line 1102 "./src/typechecker.am"
+        #line 1107 "./src/typechecker.am"
         if (stmt->Body != NULL) {
             Amalgame_Compiler_TypeChecker_CheckBlock(self, stmt->Body);
         }
-        #line 1103 "./src/typechecker.am"
+        #line 1108 "./src/typechecker.am"
         if (stmt->Else != NULL) {
-            #line 1104 "./src/typechecker.am"
+            #line 1109 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_PushScope(self);
-            #line 1105 "./src/typechecker.am"
+            #line 1110 "./src/typechecker.am"
             if (String_Length(stmt->Name) > 0LL) {
-                #line 1106 "./src/typechecker.am"
+                #line 1111 "./src/typechecker.am"
                 Amalgame_Compiler_TypeChecker_DeclareLocal(self, stmt->Name, "void*");
             }
-            #line 1108 "./src/typechecker.am"
+            #line 1113 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_CheckBlock(self, stmt->Else);
-            #line 1109 "./src/typechecker.am"
+            #line 1114 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_PopScope(self);
         }
-        #line 1111 "./src/typechecker.am"
+        #line 1116 "./src/typechecker.am"
         if (stmt->Cond != NULL) {
             Amalgame_Compiler_TypeChecker_CheckBlock(self, stmt->Cond);
         }
-        #line 1112 "./src/typechecker.am"
-        return;
-    }
-    #line 1114 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_THROW_STMT) {
-        #line 1115 "./src/typechecker.am"
-        if (stmt->Left != NULL) {
-            Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Left);
-        }
-        #line 1116 "./src/typechecker.am"
+        #line 1117 "./src/typechecker.am"
         return;
     }
     #line 1119 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_ASSIGN) {
+    if (k == Amalgame_Compiler_NodeKind_THROW_STMT) {
         #line 1120 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckAssign(self, stmt);
+        if (stmt->Left != NULL) {
+            Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Left);
+        }
         #line 1121 "./src/typechecker.am"
         return;
     }
     #line 1124 "./src/typechecker.am"
-    if (code_string_equals(stmt->Name, "__match__")) {
+    if (k == Amalgame_Compiler_NodeKind_ASSIGN) {
         #line 1125 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckMatch(self, stmt);
+        Amalgame_Compiler_TypeChecker_CheckAssign(self, stmt);
         #line 1126 "./src/typechecker.am"
         return;
     }
     #line 1129 "./src/typechecker.am"
+    if (code_string_equals(stmt->Name, "__match__")) {
+        #line 1130 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckMatch(self, stmt);
+        #line 1131 "./src/typechecker.am"
+        return;
+    }
+    #line 1134 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt);
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckVarDecl(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* stmt) {
-    #line 1133 "./src/typechecker.am"
+    #line 1138 "./src/typechecker.am"
     code_string declaredType = stmt->Str;
-    #line 1134 "./src/typechecker.am"
+    #line 1139 "./src/typechecker.am"
     code_string inferredType = "?";
-    #line 1135 "./src/typechecker.am"
+    #line 1140 "./src/typechecker.am"
     if (stmt->Left != NULL) {
-        #line 1136 "./src/typechecker.am"
+        #line 1141 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Left);
-        #line 1137 "./src/typechecker.am"
+        #line 1142 "./src/typechecker.am"
         inferredType = Amalgame_Compiler_TypeChecker_GetType(self, stmt->Left);
     }
-    #line 1143 "./src/typechecker.am"
+    #line 1148 "./src/typechecker.am"
     if (code_string_equals(declaredType, "__tuple_destructure__")) {
-        #line 1144 "./src/typechecker.am"
+        #line 1149 "./src/typechecker.am"
         return;
     }
-    #line 1146 "./src/typechecker.am"
+    #line 1151 "./src/typechecker.am"
     code_string finalType = (String_Length(declaredType) > 0LL ? declaredType : inferredType);
-    #line 1147 "./src/typechecker.am"
+    #line 1152 "./src/typechecker.am"
     if ((String_Length(declaredType) > 0LL) && (!code_string_equals(inferredType, "?"))) {
-        #line 1148 "./src/typechecker.am"
+        #line 1153 "./src/typechecker.am"
         if (!Amalgame_Compiler_TypeChecker_IsAssignable(self, declaredType, inferredType)) {
-            #line 1149 "./src/typechecker.am"
+            #line 1154 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("Cannot assign '", inferredType)), "' to '")), stmt->Name)), "' of type '")), declaredType)), "'"), stmt);
         }
     }
-    #line 1155 "./src/typechecker.am"
+    #line 1160 "./src/typechecker.am"
     code_string localType = finalType;
-    #line 1156 "./src/typechecker.am"
+    #line 1161 "./src/typechecker.am"
     if (String_EndsWith(declaredType, "[]")) {
-        #line 1157 "./src/typechecker.am"
+        #line 1162 "./src/typechecker.am"
         localType = (code_string_concat((code_string_concat("List<", String_Substring(declaredType, 0LL, String_Length(declaredType) - 2LL))), ">"));
     }
-    #line 1159 "./src/typechecker.am"
+    #line 1164 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_DeclareLocal(self, stmt->Name, localType);
-    #line 1162 "./src/typechecker.am"
+    #line 1167 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_TrackLocalOrigin(self, stmt->Name, stmt->Left);
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckReturn(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* stmt) {
-    #line 1169 "./src/typechecker.am"
+    #line 1174 "./src/typechecker.am"
     code_bool isBare = stmt->Left == NULL;
-    #line 1170 "./src/typechecker.am"
+    #line 1175 "./src/typechecker.am"
     if (!isBare && (stmt->Left != NULL)) {
-        #line 1171 "./src/typechecker.am"
+        #line 1176 "./src/typechecker.am"
         if ((stmt->Left->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) && (code_string_equals(stmt->Left->Name, "_unknown_"))) {
-            #line 1172 "./src/typechecker.am"
+            #line 1177 "./src/typechecker.am"
             isBare = 1;
         }
     }
-    #line 1175 "./src/typechecker.am"
+    #line 1180 "./src/typechecker.am"
     if (isBare) {
-        #line 1177 "./src/typechecker.am"
+        #line 1182 "./src/typechecker.am"
         if ((!code_string_equals(self->CurrentReturn, "void")) && (!code_string_equals(self->CurrentReturn, "?"))) {
-            #line 1178 "./src/typechecker.am"
+            #line 1183 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat("Empty return in method expecting '", self->CurrentReturn)), "'"), stmt);
         }
-        #line 1180 "./src/typechecker.am"
+        #line 1185 "./src/typechecker.am"
         return;
     }
-    #line 1182 "./src/typechecker.am"
+    #line 1187 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Left);
-    #line 1183 "./src/typechecker.am"
+    #line 1188 "./src/typechecker.am"
     code_string valType = Amalgame_Compiler_TypeChecker_GetType(self, stmt->Left);
-    #line 1184 "./src/typechecker.am"
+    #line 1189 "./src/typechecker.am"
     if (code_string_equals(self->CurrentReturn, "void")) {
-        #line 1185 "./src/typechecker.am"
+        #line 1190 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_Error(self, "Cannot return a value from a void method", stmt);
     } else if (Amalgame_Compiler_TypeChecker_CheckListToCArray(self, self->CurrentReturn, stmt->Left, "the return type")) {
     } else if (!Amalgame_Compiler_TypeChecker_IsAssignable(self, self->CurrentReturn, valType)) {
-        #line 1189 "./src/typechecker.am"
+        #line 1194 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Return type mismatch: expected '", self->CurrentReturn)), "', got '")), valType)), "'"), stmt);
     }
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckIf(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* stmt) {
-    #line 1194 "./src/typechecker.am"
+    #line 1199 "./src/typechecker.am"
     if (stmt->Cond != NULL) {
-        #line 1195 "./src/typechecker.am"
+        #line 1200 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Cond);
-        #line 1196 "./src/typechecker.am"
+        #line 1201 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckBool(self, stmt->Cond, "if condition");
     }
-    #line 1198 "./src/typechecker.am"
+    #line 1203 "./src/typechecker.am"
     if (stmt->Body != NULL) {
         Amalgame_Compiler_TypeChecker_CheckBlock(self, stmt->Body);
     }
-    #line 1199 "./src/typechecker.am"
+    #line 1204 "./src/typechecker.am"
     if (stmt->Else != NULL) {
-        #line 1200 "./src/typechecker.am"
+        #line 1205 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckElseBranch(self, stmt->Else);
     }
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckElseBranch(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* branch) {
-    #line 1205 "./src/typechecker.am"
+    #line 1210 "./src/typechecker.am"
     if (branch == NULL) {
         return;
     }
-    #line 1206 "./src/typechecker.am"
+    #line 1211 "./src/typechecker.am"
     Amalgame_Compiler_NodeKind bk = branch->Kind;
-    #line 1207 "./src/typechecker.am"
+    #line 1212 "./src/typechecker.am"
     if (bk == Amalgame_Compiler_NodeKind_IF_STMT) {
-        #line 1208 "./src/typechecker.am"
+        #line 1213 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckIf(self, branch);
     } else {
-        #line 1210 "./src/typechecker.am"
+        #line 1215 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckBlock(self, branch);
     }
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckForIn(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* stmt) {
-    #line 1217 "./src/typechecker.am"
+    #line 1222 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_PushScope(self);
-    #line 1218 "./src/typechecker.am"
+    #line 1223 "./src/typechecker.am"
     if (stmt->Left != NULL) {
-        #line 1219 "./src/typechecker.am"
+        #line 1224 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Left);
-        #line 1220 "./src/typechecker.am"
+        #line 1225 "./src/typechecker.am"
         code_string colType = Amalgame_Compiler_TypeChecker_GetType(self, stmt->Left);
-        #line 1221 "./src/typechecker.am"
+        #line 1226 "./src/typechecker.am"
         code_string elemType = Amalgame_Compiler_TypeChecker_CollectionElementType(self, colType);
-        #line 1222 "./src/typechecker.am"
+        #line 1227 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_DeclareLocal(self, stmt->Name, elemType);
     }
-    #line 1224 "./src/typechecker.am"
+    #line 1229 "./src/typechecker.am"
     if (stmt->Body != NULL) {
         Amalgame_Compiler_TypeChecker_CheckBlock(self, stmt->Body);
     }
-    #line 1225 "./src/typechecker.am"
+    #line 1230 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_PopScope(self);
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckAssign(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* stmt) {
-    #line 1229 "./src/typechecker.am"
+    #line 1234 "./src/typechecker.am"
     if (stmt->Left != NULL) {
         Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Left);
     }
-    #line 1230 "./src/typechecker.am"
+    #line 1235 "./src/typechecker.am"
     if (stmt->Right != NULL) {
         Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Right);
     }
-    #line 1231 "./src/typechecker.am"
+    #line 1236 "./src/typechecker.am"
     if ((stmt->Left != NULL) && (stmt->Right != NULL)) {
-        #line 1232 "./src/typechecker.am"
+        #line 1237 "./src/typechecker.am"
         code_string targetType = Amalgame_Compiler_TypeChecker_GetType(self, stmt->Left);
-        #line 1233 "./src/typechecker.am"
+        #line 1238 "./src/typechecker.am"
         code_string valueType = Amalgame_Compiler_TypeChecker_GetType(self, stmt->Right);
-        #line 1234 "./src/typechecker.am"
+        #line 1239 "./src/typechecker.am"
         if (!Amalgame_Compiler_TypeChecker_IsAssignable(self, targetType, valueType)) {
-            #line 1235 "./src/typechecker.am"
+            #line 1240 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Cannot assign '", valueType)), "' to '")), targetType)), "'"), stmt);
         }
-        #line 1240 "./src/typechecker.am"
+        #line 1245 "./src/typechecker.am"
         if ((((((self->Embedded && (self->PersistDepth == 0LL)) && (stmt->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER)) && (stmt->Left->Left != NULL)) && Amalgame_Compiler_TypeChecker_IsPersistOrigin(self, stmt->Left->Left)) && Amalgame_Compiler_TypeChecker_IsArenaOrigin(self, stmt->Right)) && !Amalgame_Compiler_TypeChecker_IsPersistOrigin(self, stmt->Right)) {
-            #line 1244 "./src/typechecker.am"
+            #line 1249 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_Error(self, "arena value escapes into persistent state (it dies at the next loop tick) — wrap it with persist(...)", stmt);
         }
     }
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckMatch(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* stmt) {
-    #line 1251 "./src/typechecker.am"
+    #line 1256 "./src/typechecker.am"
     if (stmt->Left != NULL) {
-        #line 1252 "./src/typechecker.am"
+        #line 1257 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckExpr(self, stmt->Left);
     }
-    #line 1254 "./src/typechecker.am"
+    #line 1259 "./src/typechecker.am"
     i64 armCount = AmalgameList_count(stmt->Children);
-    #line 1255 "./src/typechecker.am"
+    #line 1260 "./src/typechecker.am"
     for (i64 i = 0LL; i < armCount; i++) {
-        #line 1256 "./src/typechecker.am"
+        #line 1261 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckMatchArm(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(stmt->Children, i));
     }
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckMatchArm(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* arm) {
-    #line 1263 "./src/typechecker.am"
+    #line 1268 "./src/typechecker.am"
     if (arm == NULL) {
         return;
     }
-    #line 1264 "./src/typechecker.am"
+    #line 1269 "./src/typechecker.am"
     Amalgame_Compiler_AstNode* body = arm->Right;
-    #line 1265 "./src/typechecker.am"
+    #line 1270 "./src/typechecker.am"
     if (body == NULL) {
         return;
     }
-    #line 1266 "./src/typechecker.am"
+    #line 1271 "./src/typechecker.am"
     Amalgame_Compiler_NodeKind bk = body->Kind;
-    #line 1267 "./src/typechecker.am"
+    #line 1272 "./src/typechecker.am"
     if (bk == Amalgame_Compiler_NodeKind_BLOCK) {
-        #line 1268 "./src/typechecker.am"
+        #line 1273 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckBlock(self, body);
     } else {
-        #line 1270 "./src/typechecker.am"
+        #line 1275 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckStmt(self, body);
     }
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckExpr(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* expr) {
-    #line 1275 "./src/typechecker.am"
+    #line 1280 "./src/typechecker.am"
     if (expr == NULL) {
         return;
     }
-    #line 1276 "./src/typechecker.am"
+    #line 1281 "./src/typechecker.am"
     Amalgame_Compiler_NodeKind k = expr->Kind;
-    #line 1278 "./src/typechecker.am"
+    #line 1283 "./src/typechecker.am"
     if (k == Amalgame_Compiler_NodeKind_LITERAL_INT) {
-        #line 1279 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_SetType(self, expr, "int");
-        #line 1280 "./src/typechecker.am"
-        return;
-    }
-    #line 1282 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_LITERAL_FLOAT) {
-        #line 1283 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_SetType(self, expr, "float");
         #line 1284 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_SetType(self, expr, "int");
+        #line 1285 "./src/typechecker.am"
         return;
     }
-    #line 1286 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_LITERAL_STRING) {
-        #line 1287 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_SetType(self, expr, "string");
+    #line 1287 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_LITERAL_FLOAT) {
         #line 1288 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_SetType(self, expr, "float");
+        #line 1289 "./src/typechecker.am"
         return;
     }
-    #line 1290 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_LITERAL_BOOL) {
-        #line 1291 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_SetType(self, expr, "bool");
+    #line 1291 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_LITERAL_STRING) {
         #line 1292 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_SetType(self, expr, "string");
+        #line 1293 "./src/typechecker.am"
         return;
     }
-    #line 1294 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_LITERAL_NULL) {
-        #line 1295 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_SetType(self, expr, "null");
+    #line 1295 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_LITERAL_BOOL) {
         #line 1296 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_SetType(self, expr, "bool");
+        #line 1297 "./src/typechecker.am"
         return;
     }
-    #line 1298 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_THIS_EXPR) {
-        #line 1299 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_SetType(self, expr, self->CurrentClass);
+    #line 1299 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_LITERAL_NULL) {
         #line 1300 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_SetType(self, expr, "null");
+        #line 1301 "./src/typechecker.am"
         return;
     }
-    #line 1302 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_IDENTIFIER) {
+    #line 1303 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_THIS_EXPR) {
         #line 1304 "./src/typechecker.am"
-        code_string t = Amalgame_Compiler_TypeChecker_LookupLocal(self, expr->Name);
+        Amalgame_Compiler_TypeChecker_SetType(self, expr, self->CurrentClass);
         #line 1305 "./src/typechecker.am"
+        return;
+    }
+    #line 1307 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_IDENTIFIER) {
+        #line 1309 "./src/typechecker.am"
+        code_string t = Amalgame_Compiler_TypeChecker_LookupLocal(self, expr->Name);
+        #line 1310 "./src/typechecker.am"
         if (String_Length(t) == 0LL) {
-            #line 1306 "./src/typechecker.am"
+            #line 1311 "./src/typechecker.am"
             t = Amalgame_Compiler_TypeChecker_SymbolTypeName(self, expr->Name);
         }
-        #line 1308 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_SetType(self, expr, t);
-        #line 1309 "./src/typechecker.am"
-        return;
-    }
-    #line 1311 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_BINARY) {
-        #line 1312 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckBinaryExpr(self, expr);
         #line 1313 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_SetType(self, expr, t);
+        #line 1314 "./src/typechecker.am"
         return;
     }
-    #line 1315 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_UNARY) {
-        #line 1316 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckUnaryExpr(self, expr);
+    #line 1316 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_BINARY) {
         #line 1317 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckBinaryExpr(self, expr);
+        #line 1318 "./src/typechecker.am"
         return;
     }
-    #line 1319 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_MEMBER) {
-        #line 1320 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckMemberExpr(self, expr);
+    #line 1320 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_UNARY) {
         #line 1321 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckUnaryExpr(self, expr);
+        #line 1322 "./src/typechecker.am"
         return;
     }
-    #line 1323 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_CALL) {
-        #line 1324 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckCallExpr(self, expr);
+    #line 1324 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_MEMBER) {
         #line 1325 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckMemberExpr(self, expr);
+        #line 1326 "./src/typechecker.am"
         return;
     }
-    #line 1327 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_NEW_EXPR) {
-        #line 1328 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckNewExpr(self, expr);
+    #line 1328 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_CALL) {
         #line 1329 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckCallExpr(self, expr);
+        #line 1330 "./src/typechecker.am"
         return;
     }
-    #line 1331 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_INDEX_EXPR) {
-        #line 1332 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckIndexExpr(self, expr);
+    #line 1332 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_NEW_EXPR) {
         #line 1333 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckNewExpr(self, expr);
+        #line 1334 "./src/typechecker.am"
         return;
     }
-    #line 1335 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_ASSIGN) {
-        #line 1336 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckAssign(self, expr);
+    #line 1336 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_INDEX_EXPR) {
         #line 1337 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckIndexExpr(self, expr);
+        #line 1338 "./src/typechecker.am"
         return;
     }
-    #line 1339 "./src/typechecker.am"
-    if (k == Amalgame_Compiler_NodeKind_IF_STMT) {
+    #line 1340 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_ASSIGN) {
         #line 1341 "./src/typechecker.am"
+        Amalgame_Compiler_TypeChecker_CheckAssign(self, expr);
+        #line 1342 "./src/typechecker.am"
+        return;
+    }
+    #line 1344 "./src/typechecker.am"
+    if (k == Amalgame_Compiler_NodeKind_IF_STMT) {
+        #line 1346 "./src/typechecker.am"
         if (expr->Cond != NULL) {
-            #line 1342 "./src/typechecker.am"
+            #line 1347 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_CheckExpr(self, expr->Cond);
-            #line 1343 "./src/typechecker.am"
+            #line 1348 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_CheckBool(self, expr->Cond, "if condition");
         }
-        #line 1345 "./src/typechecker.am"
+        #line 1350 "./src/typechecker.am"
         code_string thenType = Amalgame_Compiler_TypeChecker_CheckIfBranch(self, expr->Body);
-        #line 1346 "./src/typechecker.am"
+        #line 1351 "./src/typechecker.am"
         code_string elseType = Amalgame_Compiler_TypeChecker_CheckIfBranch(self, expr->Else);
-        #line 1347 "./src/typechecker.am"
+        #line 1352 "./src/typechecker.am"
         code_string ifType = (!code_string_equals(thenType, "?") ? thenType : elseType);
-        #line 1348 "./src/typechecker.am"
+        #line 1353 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_SetType(self, expr, ifType);
-        #line 1349 "./src/typechecker.am"
+        #line 1354 "./src/typechecker.am"
         return;
     }
-    #line 1352 "./src/typechecker.am"
+    #line 1357 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_SetType(self, expr, "?");
 }
 
 static code_string Amalgame_Compiler_TypeChecker_CheckIfBranch(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* block) {
-    #line 1358 "./src/typechecker.am"
+    #line 1363 "./src/typechecker.am"
     if (block == NULL) {
         return "?";
     }
-    #line 1359 "./src/typechecker.am"
+    #line 1364 "./src/typechecker.am"
     if (block->Kind == Amalgame_Compiler_NodeKind_BLOCK) {
-        #line 1360 "./src/typechecker.am"
+        #line 1365 "./src/typechecker.am"
         AmalgameList* kids = block->Children;
-        #line 1361 "./src/typechecker.am"
+        #line 1366 "./src/typechecker.am"
         if (AmalgameList_count(kids) > 0LL) {
-            #line 1362 "./src/typechecker.am"
+            #line 1367 "./src/typechecker.am"
             Amalgame_Compiler_AstNode* first = (Amalgame_Compiler_AstNode*)AmalgameList_get(kids, 0LL);
-            #line 1363 "./src/typechecker.am"
+            #line 1368 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_CheckExpr(self, first);
-            #line 1364 "./src/typechecker.am"
+            #line 1369 "./src/typechecker.am"
             return Amalgame_Compiler_TypeChecker_GetType(self, first);
         }
-        #line 1366 "./src/typechecker.am"
+        #line 1371 "./src/typechecker.am"
         return "?";
     }
-    #line 1368 "./src/typechecker.am"
+    #line 1373 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_CheckExpr(self, block);
-    #line 1369 "./src/typechecker.am"
+    #line 1374 "./src/typechecker.am"
     return Amalgame_Compiler_TypeChecker_GetType(self, block);
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckBinaryExpr(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* expr) {
-    #line 1373 "./src/typechecker.am"
+    #line 1378 "./src/typechecker.am"
     code_string op = expr->Str;
-    #line 1374 "./src/typechecker.am"
+    #line 1379 "./src/typechecker.am"
     if (expr->Left != NULL) {
         Amalgame_Compiler_TypeChecker_CheckExpr(self, expr->Left);
     }
-    #line 1375 "./src/typechecker.am"
+    #line 1380 "./src/typechecker.am"
     if (expr->Right != NULL) {
         Amalgame_Compiler_TypeChecker_CheckExpr(self, expr->Right);
     }
-    #line 1376 "./src/typechecker.am"
+    #line 1381 "./src/typechecker.am"
     code_string lt = (expr->Left != NULL ? Amalgame_Compiler_TypeChecker_GetType(self, expr->Left) : "?");
-    #line 1377 "./src/typechecker.am"
-    code_string rt = (expr->Right != NULL ? Amalgame_Compiler_TypeChecker_GetType(self, expr->Right) : "?");
     #line 1382 "./src/typechecker.am"
+    code_string rt = (expr->Right != NULL ? Amalgame_Compiler_TypeChecker_GetType(self, expr->Right) : "?");
+    #line 1387 "./src/typechecker.am"
     if ((((((((self->Embedded && (self->PersistDepth == 0LL)) && (code_string_equals(op, "="))) && (expr->Left != NULL)) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER)) && (expr->Left->Left != NULL)) && Amalgame_Compiler_TypeChecker_IsPersistOrigin(self, expr->Left->Left)) && Amalgame_Compiler_TypeChecker_IsArenaOrigin(self, expr->Right)) && !Amalgame_Compiler_TypeChecker_IsPersistOrigin(self, expr->Right)) {
-        #line 1386 "./src/typechecker.am"
+        #line 1391 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_Error(self, "arena value escapes into persistent state (it dies at the next loop tick) — wrap it with persist(...)", expr);
     }
-    #line 1391 "./src/typechecker.am"
-    if ((code_string_equals(op, "=")) && (expr->Left != NULL)) {
-        #line 1392 "./src/typechecker.am"
-        Amalgame_Compiler_TypeChecker_CheckListToCArray(self, lt, expr->Right, Amalgame_Compiler_TypeChecker_TargetLabel(self, expr->Left));
-    }
-    #line 1396 "./src/typechecker.am"
-    if ((code_string_equals(op, "&&")) || (code_string_equals(op, "||"))) {
-        #line 1397 "./src/typechecker.am"
-        if (!Amalgame_Compiler_TypeChecker_IsBool(self, lt)) {
-            #line 1398 "./src/typechecker.am"
-            Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Left operand of '", op)), "' must be bool, got '")), lt)), "'"), expr->Left);
-        }
-        #line 1400 "./src/typechecker.am"
-        if (!Amalgame_Compiler_TypeChecker_IsBool(self, rt)) {
-            #line 1401 "./src/typechecker.am"
-            Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Right operand of '", op)), "' must be bool, got '")), rt)), "'"), expr->Right);
+    #line 1397 "./src/typechecker.am"
+    if (((code_string_equals(op, "=")) && (expr->Left != NULL)) && (expr->Right != NULL)) {
+        #line 1398 "./src/typechecker.am"
+        code_bool listErr = Amalgame_Compiler_TypeChecker_CheckListToCArray(self, lt, expr->Right, Amalgame_Compiler_TypeChecker_TargetLabel(self, expr->Left));
+        #line 1399 "./src/typechecker.am"
+        if (!listErr && !Amalgame_Compiler_TypeChecker_IsAssignable(self, lt, rt)) {
+            #line 1400 "./src/typechecker.am"
+            Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("Cannot assign '", rt)), "' to ")), Amalgame_Compiler_TypeChecker_TargetLabel(self, expr->Left))), " of type '")), lt)), "'"), expr);
         }
     }
     #line 1405 "./src/typechecker.am"
-    if (((((code_string_equals(op, "-")) || (code_string_equals(op, "*"))) || (code_string_equals(op, "/"))) || (code_string_equals(op, "%"))) || (code_string_equals(op, "^"))) {
+    if ((code_string_equals(op, "&&")) || (code_string_equals(op, "||"))) {
         #line 1406 "./src/typechecker.am"
-        if (!Amalgame_Compiler_TypeChecker_IsNumeric(self, lt) && (!code_string_equals(lt, "?"))) {
+        if (!Amalgame_Compiler_TypeChecker_IsBool(self, lt)) {
             #line 1407 "./src/typechecker.am"
-            Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Operator '", op)), "' requires numeric operands, got '")), lt)), "'"), expr->Left);
+            Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Left operand of '", op)), "' must be bool, got '")), lt)), "'"), expr->Left);
         }
         #line 1409 "./src/typechecker.am"
-        if (!Amalgame_Compiler_TypeChecker_IsNumeric(self, rt) && (!code_string_equals(rt, "?"))) {
+        if (!Amalgame_Compiler_TypeChecker_IsBool(self, rt)) {
             #line 1410 "./src/typechecker.am"
-            Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Operator '", op)), "' requires numeric operands, got '")), rt)), "'"), expr->Right);
+            Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Right operand of '", op)), "' must be bool, got '")), rt)), "'"), expr->Right);
         }
     }
     #line 1414 "./src/typechecker.am"
-    if (code_string_equals(op, "??")) {
+    if (((((code_string_equals(op, "-")) || (code_string_equals(op, "*"))) || (code_string_equals(op, "/"))) || (code_string_equals(op, "%"))) || (code_string_equals(op, "^"))) {
         #line 1415 "./src/typechecker.am"
-        if (!Amalgame_Compiler_TypeChecker_IsNullable(self, lt) && (!code_string_equals(lt, "?"))) {
+        if (!Amalgame_Compiler_TypeChecker_IsNumeric(self, lt) && (!code_string_equals(lt, "?"))) {
             #line 1416 "./src/typechecker.am"
+            Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Operator '", op)), "' requires numeric operands, got '")), lt)), "'"), expr->Left);
+        }
+        #line 1418 "./src/typechecker.am"
+        if (!Amalgame_Compiler_TypeChecker_IsNumeric(self, rt) && (!code_string_equals(rt, "?"))) {
+            #line 1419 "./src/typechecker.am"
+            Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat("Operator '", op)), "' requires numeric operands, got '")), rt)), "'"), expr->Right);
+        }
+    }
+    #line 1423 "./src/typechecker.am"
+    if (code_string_equals(op, "??")) {
+        #line 1424 "./src/typechecker.am"
+        if (!Amalgame_Compiler_TypeChecker_IsNullable(self, lt) && (!code_string_equals(lt, "?"))) {
+            #line 1425 "./src/typechecker.am"
             code_string qqOp = "?";
-            #line 1417 "./src/typechecker.am"
+            #line 1426 "./src/typechecker.am"
             code_string qqOp2 = "?";
-            #line 1418 "./src/typechecker.am"
+            #line 1427 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("Left operand of '", qqOp)), qqOp2)), "' must be nullable, got '")), lt)), "'"), expr->Left);
         }
     }
-    #line 1421 "./src/typechecker.am"
+    #line 1430 "./src/typechecker.am"
     code_string result = Amalgame_Compiler_TypeChecker_BinaryResultType(self, op, lt, rt);
-    #line 1422 "./src/typechecker.am"
+    #line 1431 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_SetType(self, expr, result);
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckUnaryExpr(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* expr) {
-    #line 1426 "./src/typechecker.am"
+    #line 1435 "./src/typechecker.am"
     code_string op = expr->Str;
-    #line 1427 "./src/typechecker.am"
+    #line 1436 "./src/typechecker.am"
     if (expr->Left != NULL) {
         Amalgame_Compiler_TypeChecker_CheckExpr(self, expr->Left);
     }
-    #line 1428 "./src/typechecker.am"
+    #line 1437 "./src/typechecker.am"
     code_string ot = (expr->Left != NULL ? Amalgame_Compiler_TypeChecker_GetType(self, expr->Left) : "?");
-    #line 1429 "./src/typechecker.am"
+    #line 1438 "./src/typechecker.am"
     if (code_string_equals(op, "!")) {
-        #line 1430 "./src/typechecker.am"
+        #line 1439 "./src/typechecker.am"
         if (!Amalgame_Compiler_TypeChecker_IsBool(self, ot)) {
-            #line 1431 "./src/typechecker.am"
+            #line 1440 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat("Operator '!' requires bool, got '", ot)), "'"), expr->Left);
         }
-        #line 1433 "./src/typechecker.am"
+        #line 1442 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_SetType(self, expr, "bool");
-        #line 1434 "./src/typechecker.am"
+        #line 1443 "./src/typechecker.am"
         return;
     }
-    #line 1436 "./src/typechecker.am"
+    #line 1445 "./src/typechecker.am"
     if (code_string_equals(op, "-")) {
-        #line 1437 "./src/typechecker.am"
+        #line 1446 "./src/typechecker.am"
         if (!Amalgame_Compiler_TypeChecker_IsNumeric(self, ot) && (!code_string_equals(ot, "?"))) {
-            #line 1438 "./src/typechecker.am"
+            #line 1447 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat("Unary '-' requires numeric, got '", ot)), "'"), expr->Left);
         }
-        #line 1440 "./src/typechecker.am"
+        #line 1449 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_SetType(self, expr, ot);
-        #line 1441 "./src/typechecker.am"
+        #line 1450 "./src/typechecker.am"
         return;
     }
-    #line 1443 "./src/typechecker.am"
+    #line 1452 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_SetType(self, expr, ot);
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckMemberExpr(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* expr) {
-    #line 1448 "./src/typechecker.am"
+    #line 1457 "./src/typechecker.am"
     if (expr->Left != NULL) {
         Amalgame_Compiler_TypeChecker_CheckExpr(self, expr->Left);
     }
-    #line 1449 "./src/typechecker.am"
+    #line 1458 "./src/typechecker.am"
     code_string targetType = (expr->Left != NULL ? Amalgame_Compiler_TypeChecker_GetType(self, expr->Left) : "?");
-    #line 1450 "./src/typechecker.am"
-    code_string baseType = targetType;
-    #line 1452 "./src/typechecker.am"
-    if (String_EndsWith(baseType, "?")) {
-        #line 1453 "./src/typechecker.am"
-        baseType = String_Substring(baseType, 0LL, String_Length(baseType) - 1LL);
-    }
-    #line 1456 "./src/typechecker.am"
-    if (String_EndsWith(baseType, "*")) {
-        #line 1457 "./src/typechecker.am"
-        baseType = String_Substring(baseType, 0LL, String_Length(baseType) - 1LL);
-    }
     #line 1459 "./src/typechecker.am"
+    code_string baseType = targetType;
+    #line 1461 "./src/typechecker.am"
+    if (String_EndsWith(baseType, "?")) {
+        #line 1462 "./src/typechecker.am"
+        baseType = String_Substring(baseType, 0LL, String_Length(baseType) - 1LL);
+    }
+    #line 1465 "./src/typechecker.am"
+    if (String_EndsWith(baseType, "*")) {
+        #line 1466 "./src/typechecker.am"
+        baseType = String_Substring(baseType, 0LL, String_Length(baseType) - 1LL);
+    }
+    #line 1468 "./src/typechecker.am"
     code_string memberType = "?";
-    #line 1460 "./src/typechecker.am"
+    #line 1469 "./src/typechecker.am"
     if ((String_Length(baseType) > 0LL) && (!code_string_equals(baseType, "?"))) {
-        #line 1461 "./src/typechecker.am"
+        #line 1470 "./src/typechecker.am"
         memberType = Amalgame_Compiler_FullResolver_GetMemberType(self->Symbols, baseType, expr->Name);
     }
-    #line 1463 "./src/typechecker.am"
+    #line 1472 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_SetType(self, expr, memberType);
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckCallExpr(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* expr) {
-    #line 1469 "./src/typechecker.am"
+    #line 1478 "./src/typechecker.am"
     if ((((expr->Left != NULL) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER)) && (code_string_equals(expr->Left->Name, "persist"))) && (AmalgameList_count(expr->Args) == 1LL)) {
-        #line 1471 "./src/typechecker.am"
+        #line 1480 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckExpr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL));
-        #line 1472 "./src/typechecker.am"
+        #line 1481 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_SetType(self, expr, Amalgame_Compiler_TypeChecker_GetType(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, 0LL)));
-        #line 1473 "./src/typechecker.am"
+        #line 1482 "./src/typechecker.am"
         return;
     }
-    #line 1476 "./src/typechecker.am"
+    #line 1485 "./src/typechecker.am"
     if (expr->Left != NULL) {
         Amalgame_Compiler_TypeChecker_CheckExpr(self, expr->Left);
     }
-    #line 1477 "./src/typechecker.am"
+    #line 1486 "./src/typechecker.am"
     i64 argc = AmalgameList_count(expr->Args);
-    #line 1478 "./src/typechecker.am"
+    #line 1487 "./src/typechecker.am"
     for (i64 i = 0LL; i < argc; i++) {
-        #line 1479 "./src/typechecker.am"
+        #line 1488 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckExpr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, i));
     }
-    #line 1485 "./src/typechecker.am"
+    #line 1494 "./src/typechecker.am"
     if (((((self->Embedded && (self->PersistDepth == 0LL)) && (expr->Left != NULL)) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER)) && Amalgame_Compiler_TypeChecker_IsPersistOrigin(self, expr->Left->Left)) && (argc > 0LL)) {
-        #line 1488 "./src/typechecker.am"
+        #line 1497 "./src/typechecker.am"
         code_string mname = expr->Left->Name;
-        #line 1489 "./src/typechecker.am"
+        #line 1498 "./src/typechecker.am"
         if (((((code_string_equals(mname, "Add")) || (code_string_equals(mname, "Set"))) || (code_string_equals(mname, "Push"))) || (code_string_equals(mname, "Append"))) || (code_string_equals(mname, "Insert"))) {
-            #line 1491 "./src/typechecker.am"
+            #line 1500 "./src/typechecker.am"
             Amalgame_Compiler_AstNode* stored = (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, argc - 1LL);
-            #line 1492 "./src/typechecker.am"
+            #line 1501 "./src/typechecker.am"
             if (Amalgame_Compiler_TypeChecker_IsArenaOrigin(self, stored) && !Amalgame_Compiler_TypeChecker_IsPersistOrigin(self, stored)) {
-                #line 1493 "./src/typechecker.am"
+                #line 1502 "./src/typechecker.am"
                 Amalgame_Compiler_TypeChecker_Error(self, "arena value escapes into a persistent collection (it dies at the next loop tick) — wrap it with persist(...)", expr);
             }
         }
     }
-    #line 1499 "./src/typechecker.am"
+    #line 1508 "./src/typechecker.am"
     if (((expr->Left != NULL) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER)) && (expr->Left->Left != NULL)) {
-        #line 1500 "./src/typechecker.am"
+        #line 1509 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckStaticDispatch(self, expr->Left);
     }
-    #line 1503 "./src/typechecker.am"
+    #line 1512 "./src/typechecker.am"
     if (((expr->Left != NULL) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_MEMBER)) && (expr->Left->Left != NULL)) {
-        #line 1504 "./src/typechecker.am"
+        #line 1513 "./src/typechecker.am"
         Amalgame_Compiler_AstNode* mem = expr->Left;
-        #line 1505 "./src/typechecker.am"
+        #line 1514 "./src/typechecker.am"
         code_string recvClass = Amalgame_Compiler_TypeChecker_GetType(self, mem->Left);
-        #line 1506 "./src/typechecker.am"
+        #line 1515 "./src/typechecker.am"
         if (String_EndsWith(recvClass, "?") || String_EndsWith(recvClass, "*")) {
             recvClass = String_Substring(recvClass, 0LL, String_Length(recvClass) - 1LL);
         }
-        #line 1507 "./src/typechecker.am"
+        #line 1516 "./src/typechecker.am"
         if (((String_Length(recvClass) == 0LL) || (code_string_equals(recvClass, "?"))) && (mem->Left->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER)) {
             recvClass = mem->Left->Name;
         }
-        #line 1508 "./src/typechecker.am"
+        #line 1517 "./src/typechecker.am"
         if ((String_Length(recvClass) > 0LL) && (!code_string_equals(recvClass, "?"))) {
-            #line 1509 "./src/typechecker.am"
+            #line 1518 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_CheckObjectToStringArgs(self, Amalgame_Compiler_FullResolver_FindMethodInPrograms(self->Symbols, recvClass, mem->Name), expr, code_string_concat((code_string_concat(recvClass, ".")), mem->Name));
-            #line 1510 "./src/typechecker.am"
+            #line 1519 "./src/typechecker.am"
             Amalgame_Compiler_TypeChecker_CheckListArgs(self, Amalgame_Compiler_FullResolver_FindMethodInPrograms(self->Symbols, recvClass, mem->Name), expr, code_string_concat((code_string_concat(recvClass, ".")), mem->Name));
         }
     }
-    #line 1514 "./src/typechecker.am"
+    #line 1523 "./src/typechecker.am"
     if ((((expr->Left != NULL) && (expr->Left->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER)) && (String_Length(self->CurrentClass) > 0LL)) && (String_Length(Amalgame_Compiler_TypeChecker_LookupLocal(self, expr->Left->Name)) == 0LL)) {
-        #line 1517 "./src/typechecker.am"
+        #line 1526 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckListArgs(self, Amalgame_Compiler_FullResolver_FindMethodInPrograms(self->Symbols, self->CurrentClass, expr->Left->Name), expr, code_string_concat((code_string_concat(self->CurrentClass, ".")), expr->Left->Name));
     }
-    #line 1520 "./src/typechecker.am"
+    #line 1529 "./src/typechecker.am"
     code_string calleeType = "?";
-    #line 1521 "./src/typechecker.am"
+    #line 1530 "./src/typechecker.am"
     Amalgame_Compiler_AstNode* callee = expr->Left;
-    #line 1522 "./src/typechecker.am"
+    #line 1531 "./src/typechecker.am"
     if (callee != NULL) {
-        #line 1523 "./src/typechecker.am"
+        #line 1532 "./src/typechecker.am"
         Amalgame_Compiler_NodeKind calleeKind = callee->Kind;
-        #line 1524 "./src/typechecker.am"
+        #line 1533 "./src/typechecker.am"
         if (calleeKind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-            #line 1525 "./src/typechecker.am"
+            #line 1534 "./src/typechecker.am"
             calleeType = Amalgame_Compiler_TypeChecker_SymbolTypeName(self, callee->Name);
         } else if (calleeKind == Amalgame_Compiler_NodeKind_MEMBER) {
-            #line 1527 "./src/typechecker.am"
+            #line 1536 "./src/typechecker.am"
             calleeType = Amalgame_Compiler_TypeChecker_GetType(self, callee);
         }
     }
-    #line 1545 "./src/typechecker.am"
+    #line 1554 "./src/typechecker.am"
     if (Amalgame_Compiler_TypeChecker_CalleeIsMethod(self, callee)) {
     } else if ((code_string_equals(calleeType, "Closure")) || (code_string_equals(calleeType, "AmalgameClosure*"))) {
-        #line 1548 "./src/typechecker.am"
+        #line 1557 "./src/typechecker.am"
         calleeType = "?";
     } else if (String_StartsWith(calleeType, "Closure<") && String_EndsWith(calleeType, ">")) {
-        #line 1550 "./src/typechecker.am"
+        #line 1559 "./src/typechecker.am"
         code_string inner = String_Substring(calleeType, 8LL, String_Length(calleeType) - 9LL);
-        #line 1554 "./src/typechecker.am"
+        #line 1563 "./src/typechecker.am"
         i64 nin = String_Length(inner);
-        #line 1555 "./src/typechecker.am"
+        #line 1564 "./src/typechecker.am"
         i64 depth = 0LL;
-        #line 1556 "./src/typechecker.am"
+        #line 1565 "./src/typechecker.am"
         i64 lastComma = -1LL;
-        #line 1557 "./src/typechecker.am"
+        #line 1566 "./src/typechecker.am"
         for (i64 i = 0LL; i < nin; i++) {
-            #line 1558 "./src/typechecker.am"
+            #line 1567 "./src/typechecker.am"
             code_string ch = String_Substring(inner, i, 1LL);
-            #line 1559 "./src/typechecker.am"
+            #line 1568 "./src/typechecker.am"
             if (code_string_equals(ch, "<")) {
                 depth = (depth + 1LL);
             } else if (code_string_equals(ch, ">")) {
-                #line 1560 "./src/typechecker.am"
+                #line 1569 "./src/typechecker.am"
                 depth = (depth - 1LL);
             } else if ((code_string_equals(ch, ",")) && (depth == 0LL)) {
-                #line 1561 "./src/typechecker.am"
+                #line 1570 "./src/typechecker.am"
                 lastComma = i;
             }
         }
-        #line 1563 "./src/typechecker.am"
+        #line 1572 "./src/typechecker.am"
         if (lastComma >= 0LL) {
-            #line 1564 "./src/typechecker.am"
+            #line 1573 "./src/typechecker.am"
             code_string rRaw = String_Substring(inner, lastComma + 1LL, (nin - lastComma) - 1LL);
-            #line 1565 "./src/typechecker.am"
+            #line 1574 "./src/typechecker.am"
             calleeType = String_Trim(rRaw);
         } else {
-            #line 1568 "./src/typechecker.am"
+            #line 1577 "./src/typechecker.am"
             calleeType = String_Trim(inner);
         }
     }
-    #line 1571 "./src/typechecker.am"
+    #line 1580 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_SetType(self, expr, calleeType);
 }
 
 static code_bool Amalgame_Compiler_TypeChecker_CalleeIsMethod(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* callee) {
-    #line 1577 "./src/typechecker.am"
+    #line 1586 "./src/typechecker.am"
     if (callee == NULL) {
         return 0;
     }
-    #line 1578 "./src/typechecker.am"
+    #line 1587 "./src/typechecker.am"
     if ((callee->Kind == Amalgame_Compiler_NodeKind_MEMBER) && (callee->Left != NULL)) {
-        #line 1579 "./src/typechecker.am"
+        #line 1588 "./src/typechecker.am"
         code_string recvClass = Amalgame_Compiler_TypeChecker_GetType(self, callee->Left);
-        #line 1580 "./src/typechecker.am"
+        #line 1589 "./src/typechecker.am"
         if (String_EndsWith(recvClass, "?") || String_EndsWith(recvClass, "*")) {
             recvClass = String_Substring(recvClass, 0LL, String_Length(recvClass) - 1LL);
         }
-        #line 1581 "./src/typechecker.am"
+        #line 1590 "./src/typechecker.am"
         if (((String_Length(recvClass) == 0LL) || (code_string_equals(recvClass, "?"))) && (callee->Left->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER)) {
             recvClass = callee->Left->Name;
         }
-        #line 1582 "./src/typechecker.am"
+        #line 1591 "./src/typechecker.am"
         if ((String_Length(recvClass) == 0LL) || (code_string_equals(recvClass, "?"))) {
             return 0;
         }
-        #line 1583 "./src/typechecker.am"
+        #line 1592 "./src/typechecker.am"
         return Amalgame_Compiler_FullResolver_FindMethodInPrograms(self->Symbols, recvClass, callee->Name) != NULL;
     }
-    #line 1585 "./src/typechecker.am"
+    #line 1594 "./src/typechecker.am"
     if (callee->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER) {
-        #line 1586 "./src/typechecker.am"
+        #line 1595 "./src/typechecker.am"
         if (String_Length(Amalgame_Compiler_TypeChecker_LookupLocal(self, callee->Name)) > 0LL) {
             return 0;
         }
-        #line 1587 "./src/typechecker.am"
+        #line 1596 "./src/typechecker.am"
         if (String_Length(self->CurrentClass) == 0LL) {
             return 0;
         }
-        #line 1588 "./src/typechecker.am"
+        #line 1597 "./src/typechecker.am"
         return Amalgame_Compiler_FullResolver_FindMethodInPrograms(self->Symbols, self->CurrentClass, callee->Name) != NULL;
     }
-    #line 1590 "./src/typechecker.am"
+    #line 1599 "./src/typechecker.am"
     return 0;
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckNewExpr(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* expr) {
-    #line 1595 "./src/typechecker.am"
+    #line 1604 "./src/typechecker.am"
     i64 argc = AmalgameList_count(expr->Args);
-    #line 1596 "./src/typechecker.am"
+    #line 1605 "./src/typechecker.am"
     for (i64 i = 0LL; i < argc; i++) {
-        #line 1597 "./src/typechecker.am"
+        #line 1606 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckExpr(self, (Amalgame_Compiler_AstNode*)AmalgameList_get(expr->Args, i));
     }
-    #line 1599 "./src/typechecker.am"
+    #line 1608 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_CheckObjectToStringArgs(self, Amalgame_Compiler_FullResolver_FindMethodInPrograms(self->Symbols, expr->Name, expr->Name), expr, code_string_concat("new ", expr->Name));
-    #line 1600 "./src/typechecker.am"
+    #line 1609 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_CheckListArgs(self, Amalgame_Compiler_FullResolver_FindMethodInPrograms(self->Symbols, expr->Name, expr->Name), expr, code_string_concat("new ", expr->Name));
-    #line 1601 "./src/typechecker.am"
+    #line 1610 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_SetType(self, expr, expr->Name);
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckObjectToStringArgs(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* decl, Amalgame_Compiler_AstNode* call, code_string what) {
-    #line 1612 "./src/typechecker.am"
+    #line 1621 "./src/typechecker.am"
     if (decl == NULL) {
         return;
     }
-    #line 1613 "./src/typechecker.am"
+    #line 1622 "./src/typechecker.am"
     i64 argc = AmalgameList_count(call->Args);
-    #line 1614 "./src/typechecker.am"
+    #line 1623 "./src/typechecker.am"
     if (AmalgameList_count(decl->Params) != argc) {
         return;
     }
-    #line 1615 "./src/typechecker.am"
+    #line 1624 "./src/typechecker.am"
     for (i64 i = 0LL; i < argc; i++) {
-        #line 1616 "./src/typechecker.am"
+        #line 1625 "./src/typechecker.am"
         Amalgame_Compiler_AstNode* pn = (Amalgame_Compiler_AstNode*)AmalgameList_get(decl->Params, i);
-        #line 1617 "./src/typechecker.am"
+        #line 1626 "./src/typechecker.am"
         code_string pt = pn->Str;
-        #line 1618 "./src/typechecker.am"
+        #line 1627 "./src/typechecker.am"
         if (code_string_equals(pt, "string")) {
-            #line 1619 "./src/typechecker.am"
+            #line 1628 "./src/typechecker.am"
             Amalgame_Compiler_AstNode* arg = (Amalgame_Compiler_AstNode*)AmalgameList_get(call->Args, i);
-            #line 1620 "./src/typechecker.am"
+            #line 1629 "./src/typechecker.am"
             code_string at = Amalgame_Compiler_TypeChecker_GetType(self, arg);
-            #line 1621 "./src/typechecker.am"
+            #line 1630 "./src/typechecker.am"
             if (Amalgame_Compiler_TypeChecker_IsUserClassType(self, at)) {
-                #line 1622 "./src/typechecker.am"
+                #line 1631 "./src/typechecker.am"
                 Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat("argument ", String_FromInt(i + 1LL))), " of ")), what)), ": expected string, got ")), at)), " (an object is not a string)"), arg);
             }
         }
@@ -31110,134 +31121,134 @@ static void Amalgame_Compiler_TypeChecker_CheckObjectToStringArgs(Amalgame_Compi
 }
 
 static code_bool Amalgame_Compiler_TypeChecker_CheckListToCArray(Amalgame_Compiler_TypeChecker* self, code_string target0, Amalgame_Compiler_AstNode* value, code_string what) {
-    #line 1639 "./src/typechecker.am"
+    #line 1648 "./src/typechecker.am"
     code_string target = target0;
-    #line 1640 "./src/typechecker.am"
+    #line 1649 "./src/typechecker.am"
     if (String_EndsWith(target, "?")) {
         target = String_Substring(target, 0LL, String_Length(target) - 1LL);
     }
-    #line 1641 "./src/typechecker.am"
+    #line 1650 "./src/typechecker.am"
     if (!String_EndsWith(target, "[]")) {
         return 0;
     }
-    #line 1642 "./src/typechecker.am"
+    #line 1651 "./src/typechecker.am"
     if (!Amalgame_Compiler_TypeChecker_IsListValue(self, value)) {
         return 0;
     }
-    #line 1643 "./src/typechecker.am"
+    #line 1652 "./src/typechecker.am"
     code_string elem = String_Substring(target, 0LL, String_Length(target) - 2LL);
-    #line 1644 "./src/typechecker.am"
+    #line 1653 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_Error(self, code_string_concat((code_string_concat((code_string_concat((code_string_concat((code_string_concat(what, " is '")), target)), "', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<")), elem)), ">' instead"), value);
-    #line 1645 "./src/typechecker.am"
+    #line 1654 "./src/typechecker.am"
     return 1;
 }
 
 static code_bool Amalgame_Compiler_TypeChecker_IsListValue(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* e) {
-    #line 1649 "./src/typechecker.am"
+    #line 1658 "./src/typechecker.am"
     if (e == NULL) {
         return 0;
     }
-    #line 1650 "./src/typechecker.am"
+    #line 1659 "./src/typechecker.am"
     if ((e->Kind == Amalgame_Compiler_NodeKind_LIST_LITERAL) || (e->Kind == Amalgame_Compiler_NodeKind_LIST_COMP)) {
         return 1;
     }
-    #line 1651 "./src/typechecker.am"
+    #line 1660 "./src/typechecker.am"
     code_string t = Amalgame_Compiler_TypeChecker_GetType(self, e);
-    #line 1652 "./src/typechecker.am"
+    #line 1661 "./src/typechecker.am"
     if (String_EndsWith(t, "?")) {
         t = String_Substring(t, 0LL, String_Length(t) - 1LL);
     }
-    #line 1653 "./src/typechecker.am"
+    #line 1662 "./src/typechecker.am"
     return (code_string_equals(t, "List")) || String_StartsWith(t, "List<");
 }
 
 static code_string Amalgame_Compiler_TypeChecker_TargetLabel(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* target) {
-    #line 1657 "./src/typechecker.am"
+    #line 1666 "./src/typechecker.am"
     if ((target != NULL) && (target->Kind == Amalgame_Compiler_NodeKind_MEMBER)) {
         return code_string_concat((code_string_concat("field '", target->Name)), "'");
     }
-    #line 1658 "./src/typechecker.am"
+    #line 1667 "./src/typechecker.am"
     if ((target != NULL) && (target->Kind == Amalgame_Compiler_NodeKind_IDENTIFIER)) {
         return code_string_concat((code_string_concat("'", target->Name)), "'");
     }
-    #line 1659 "./src/typechecker.am"
+    #line 1668 "./src/typechecker.am"
     return "the target";
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckListArgs(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* decl, Amalgame_Compiler_AstNode* call, code_string what) {
-    #line 1665 "./src/typechecker.am"
+    #line 1674 "./src/typechecker.am"
     if (decl == NULL) {
         return;
     }
-    #line 1666 "./src/typechecker.am"
+    #line 1675 "./src/typechecker.am"
     i64 argc = AmalgameList_count(call->Args);
-    #line 1667 "./src/typechecker.am"
+    #line 1676 "./src/typechecker.am"
     if (AmalgameList_count(decl->Params) != argc) {
         return;
     }
-    #line 1668 "./src/typechecker.am"
+    #line 1677 "./src/typechecker.am"
     for (i64 i = 0LL; i < argc; i++) {
-        #line 1669 "./src/typechecker.am"
+        #line 1678 "./src/typechecker.am"
         Amalgame_Compiler_AstNode* pn = (Amalgame_Compiler_AstNode*)AmalgameList_get(decl->Params, i);
-        #line 1670 "./src/typechecker.am"
+        #line 1679 "./src/typechecker.am"
         Amalgame_Compiler_TypeChecker_CheckListToCArray(self, pn->Str, (Amalgame_Compiler_AstNode*)AmalgameList_get(call->Args, i), code_string_concat((code_string_concat((code_string_concat("parameter '", pn->Name)), "' of ")), what));
     }
 }
 
 static code_bool Amalgame_Compiler_TypeChecker_IsUserClassType(Amalgame_Compiler_TypeChecker* self, code_string t0) {
-    #line 1675 "./src/typechecker.am"
+    #line 1684 "./src/typechecker.am"
     code_string t = t0;
-    #line 1676 "./src/typechecker.am"
+    #line 1685 "./src/typechecker.am"
     if (String_EndsWith(t, "?") || String_EndsWith(t, "*")) {
         t = String_Substring(t, 0LL, String_Length(t) - 1LL);
     }
-    #line 1677 "./src/typechecker.am"
+    #line 1686 "./src/typechecker.am"
     if ((((String_Length(t) == 0LL) || (code_string_equals(t, "string"))) || (code_string_equals(t, "object"))) || (code_string_equals(t, "null"))) {
         return 0;
     }
-    #line 1678 "./src/typechecker.am"
+    #line 1687 "./src/typechecker.am"
     if (String_Contains(t, "<")) {
         return 0;
     }
-    #line 1680 "./src/typechecker.am"
+    #line 1689 "./src/typechecker.am"
     return Amalgame_Compiler_FullResolver_FindMethodInPrograms(self->Symbols, t, t) != NULL;
 }
 
 static void Amalgame_Compiler_TypeChecker_CheckIndexExpr(Amalgame_Compiler_TypeChecker* self, Amalgame_Compiler_AstNode* expr) {
-    #line 1684 "./src/typechecker.am"
+    #line 1693 "./src/typechecker.am"
     if (expr->Left != NULL) {
         Amalgame_Compiler_TypeChecker_CheckExpr(self, expr->Left);
     }
-    #line 1685 "./src/typechecker.am"
+    #line 1694 "./src/typechecker.am"
     if (expr->Right != NULL) {
         Amalgame_Compiler_TypeChecker_CheckExpr(self, expr->Right);
     }
-    #line 1686 "./src/typechecker.am"
+    #line 1695 "./src/typechecker.am"
     code_string targetType = (expr->Left != NULL ? Amalgame_Compiler_TypeChecker_GetType(self, expr->Left) : "?");
-    #line 1687 "./src/typechecker.am"
+    #line 1696 "./src/typechecker.am"
     code_string elemType = Amalgame_Compiler_TypeChecker_CollectionElementType(self, targetType);
-    #line 1688 "./src/typechecker.am"
+    #line 1697 "./src/typechecker.am"
     Amalgame_Compiler_TypeChecker_SetType(self, expr, elemType);
 }
 
 code_bool Amalgame_Compiler_TypeChecker_HasErrors(Amalgame_Compiler_TypeChecker* self) {
-    #line 1694 "./src/typechecker.am"
+    #line 1703 "./src/typechecker.am"
     return AmalgameList_count(self->Errors) > 0LL;
 }
 
 code_string Amalgame_Compiler_TypeChecker_FormatErrors(Amalgame_Compiler_TypeChecker* self) {
-    #line 1698 "./src/typechecker.am"
+    #line 1707 "./src/typechecker.am"
     code_string result = "";
-    #line 1699 "./src/typechecker.am"
+    #line 1708 "./src/typechecker.am"
     i64 count = AmalgameList_count(self->Errors);
-    #line 1700 "./src/typechecker.am"
+    #line 1709 "./src/typechecker.am"
     for (i64 i = 0LL; i < count; i++) {
-        #line 1701 "./src/typechecker.am"
+        #line 1710 "./src/typechecker.am"
         Amalgame_Compiler_TypeError* e = (Amalgame_Compiler_TypeError*)AmalgameList_get(self->Errors, i);
-        #line 1702 "./src/typechecker.am"
+        #line 1711 "./src/typechecker.am"
         result = (code_string_concat(result, Amalgame_Compiler_TypeError_ToString(e)));
     }
-    #line 1704 "./src/typechecker.am"
+    #line 1713 "./src/typechecker.am"
     return result;
 }
 
@@ -34111,12 +34122,12 @@ Amalgame_Compiler_BuildInfo* Amalgame_Compiler_BuildInfo_new() {
 
 code_string Amalgame_Compiler_BuildInfo_GitRev() {
     #line 26 "./src/stdlib/amc_buildinfo.am"
-    return "b09c8fa3";
+    return "3c20104f";
 }
 
 code_string Amalgame_Compiler_BuildInfo_BuildDate() {
     #line 30 "./src/stdlib/amc_buildinfo.am"
-    return "2026-12-30T18:52:51Z";
+    return "2026-12-30T23:16:38Z";
 }
 
 struct _Amalgame_Compiler_LspServer {
