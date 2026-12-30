@@ -912,7 +912,9 @@ public class TypeChecker {
         if (field.Left != null) {
             this.CheckExpr(field.Left)
             let initType = this.GetType(field.Left)
-            if (!this.IsAssignable(fieldType, initType)) {
+            if (this.CheckListToCArray(fieldType, field.Left, "field '" + field.Name + "'")) {
+                // reported (#789)
+            } else if (!this.IsAssignable(fieldType, initType)) {
                 this.Error("Field '" + field.Name + "' declared as '" + fieldType + "' but initialised with '" + initType + "'", field.Left)
             }
         }
@@ -938,7 +940,9 @@ public class TypeChecker {
             if (p.Left != null) {
                 this.CheckExpr(p.Left)
                 let defType = this.GetType(p.Left)
-                if (!this.IsAssignable(p.Str, defType)) {
+                if (this.CheckListToCArray(p.Str, p.Left, "parameter '" + p.Name + "'")) {
+                    // reported (#789)
+                } else if (!this.IsAssignable(p.Str, defType)) {
                     this.Error("Parameter '" + p.Name + "' is '" + p.Str + "' but default is '" + defType + "'", p.Left)
                 }
             }
@@ -1145,8 +1149,14 @@ public class TypeChecker {
                 this.Error("Cannot assign '" + inferredType + "' to '" + stmt.Name + "' of type '" + declaredType + "'", stmt)
             }
         }
-        // Register in local scope
-        this.DeclareLocal(stmt.Name, finalType)
+        // Register in local scope. #789: a `T[]` local is a List<T> (the
+        // cgen declares it AmalgameList*, see ArrayAsList), so it is
+        // tracked as one: CheckListToCArray then knows it holds a list.
+        var localType: string = finalType
+        if (String_EndsWith(declaredType, "[]")) {
+            localType = "List<" + String_Substring(declaredType, 0, String_Length(declaredType) - 2) + ">"
+        }
+        this.DeclareLocal(stmt.Name, localType)
         // MCU escape check: remember whether this local holds an arena or a
         // persistent value, for later store-site checks (§6.4).
         this.TrackLocalOrigin(stmt.Name, stmt.Left)
@@ -1173,6 +1183,8 @@ public class TypeChecker {
         let valType = this.GetType(stmt.Left)
         if (this.CurrentReturn == "void") {
             this.Error("Cannot return a value from a void method", stmt)
+        } else if (this.CheckListToCArray(this.CurrentReturn, stmt.Left, "the return type")) {
+            // reported (#789)
         } else if (!this.IsAssignable(this.CurrentReturn, valType)) {
             this.Error("Return type mismatch: expected '" + this.CurrentReturn + "', got '" + valType + "'", stmt)
         }
@@ -1373,6 +1385,12 @@ public class TypeChecker {
             && this.IsArenaOrigin(expr.Right) && !this.IsPersistOrigin(expr.Right)) {
             this.Error("arena value escapes into persistent state (it dies at the next loop tick) — wrap it with persist(...)", expr)
         }
+        // #789: a list stored into a C array `T[]` (a field or a parameter;
+        // a `T[]` local is a List<T> and accepts it). Only this check runs
+        // on assignments: their general type check is not done here.
+        if (op == "=" && expr.Left != null) {
+            this.CheckListToCArray(lt, expr.Right, this.TargetLabel(expr.Left))
+        }
 
         // Logical operators require bool operands
         if (op == "&&" || op == "||") {
@@ -1489,7 +1507,14 @@ public class TypeChecker {
             if ((String_Length(recvClass) == 0 || recvClass == "?") && mem.Left.Kind == NodeKind.IDENTIFIER) { recvClass = mem.Left.Name }
             if (String_Length(recvClass) > 0 && recvClass != "?") {
                 this.CheckObjectToStringArgs(this.Symbols.FindMethodInPrograms(recvClass, mem.Name), expr, recvClass + "." + mem.Name)
+                this.CheckListArgs(this.Symbols.FindMethodInPrograms(recvClass, mem.Name), expr, recvClass + "." + mem.Name)
             }
+        }
+        // #789: same for an unqualified call to a method of the current class.
+        if (expr.Left != null && expr.Left.Kind == NodeKind.IDENTIFIER
+            && String_Length(this.CurrentClass) > 0
+            && String_Length(this.LookupLocal(expr.Left.Name)) == 0) {
+            this.CheckListArgs(this.Symbols.FindMethodInPrograms(this.CurrentClass, expr.Left.Name), expr, this.CurrentClass + "." + expr.Left.Name)
         }
         // Return type: look up callee symbol if it's a simple identifier
         var calleeType = "?"
@@ -1572,6 +1597,7 @@ public class TypeChecker {
             this.CheckExpr(expr.Args.Get(i))
         }
         this.CheckObjectToStringArgs(this.Symbols.FindMethodInPrograms(expr.Name, expr.Name), expr, "new " + expr.Name)
+        this.CheckListArgs(this.Symbols.FindMethodInPrograms(expr.Name, expr.Name), expr, "new " + expr.Name)
         this.SetType(expr, expr.Name)
     }
 
@@ -1596,6 +1622,52 @@ public class TypeChecker {
                     this.Error("argument " + String_FromInt(i + 1) + " of " + what + ": expected string, got " + at + " (an object is not a string)", arg)
                 }
             }
+        }
+    }
+
+    // ── #789: a list where a C array `T[]` is expected ─────────────────
+    // `T[]` on a field, a parameter or a return type is a C array: it
+    // lowers to `T*` (argv, C interop), and these declarations stay as
+    // they are. No Amalgame expression builds one: `[...]` is a List<T>,
+    // and so is a `T[]` local (ArrayAsList in the cgen). Storing a list
+    // there used to reach the C compiler (incompatible pointer types:
+    // an error with gcc 14, a warning and garbage at run time with
+    // older compilers). Reported here, with the fix: declare List<T>.
+    // Returns true when it reported, so the caller skips its generic
+    // mismatch message.
+    private bool CheckListToCArray(string target0, AstNode value, string what) {
+        var target: string = target0
+        if (String_EndsWith(target, "?")) { target = String_Substring(target, 0, String_Length(target) - 1) }
+        if (!String_EndsWith(target, "[]")) { return false }
+        if (!this.IsListValue(value)) { return false }
+        let elem: string = String_Substring(target, 0, String_Length(target) - 2)
+        this.Error(what + " is '" + target + "', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<" + elem + ">' instead", value)
+        return true
+    }
+
+    private bool IsListValue(AstNode e) {
+        if (e == null) { return false }
+        if (e.Kind == NodeKind.LIST_LITERAL || e.Kind == NodeKind.LIST_COMP) { return true }
+        var t: string = this.GetType(e)
+        if (String_EndsWith(t, "?")) { t = String_Substring(t, 0, String_Length(t) - 1) }
+        return t == "List" || String_StartsWith(t, "List<")
+    }
+
+    private string TargetLabel(AstNode target) {
+        if (target != null && target.Kind == NodeKind.MEMBER) { return "field '" + target.Name + "'" }
+        if (target != null && target.Kind == NodeKind.IDENTIFIER) { return "'" + target.Name + "'" }
+        return "the target"
+    }
+
+    // Arguments of a call to a known declaration (no overloading: one
+    // declaration per name).
+    private void CheckListArgs(AstNode decl, AstNode call, string what) {
+        if (decl == null) { return }
+        let argc = call.Args.Count()
+        if (decl.Params.Count() != argc) { return }
+        for i in 0..argc {
+            let pn: AstNode = decl.Params.Get(i)
+            this.CheckListToCArray(pn.Str, call.Args.Get(i), "parameter '" + pn.Name + "' of " + what)
         }
     }
 

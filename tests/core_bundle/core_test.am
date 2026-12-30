@@ -1290,6 +1290,16 @@ class Program {
         g_upcast.Add(new CoreCase("upcast: three levels with fields", "[PASS] three levels with fields"))
         Program.RunGroup("./tests/samples/subclass_upcast.am", "subclass_upcast", g_upcast)
 
+        // ── field_initialisers (6 cases): instance field initialisers run in the constructor (#803) ──
+        let g_finit: List<CoreCase> = new List<CoreCase>()
+        g_finit.Add(new CoreCase("finit: scalar initialisers", "[PASS] scalar initialisers"))
+        g_finit.Add(new CoreCase("finit: string initialisers", "[PASS] string initialisers"))
+        g_finit.Add(new CoreCase("finit: list and map initialisers", "[PASS] list and map initialisers"))
+        g_finit.Add(new CoreCase("finit: before the constructor body", "[PASS] initialisers run before the constructor body"))
+        g_finit.Add(new CoreCase("finit: ancestors", "[PASS] initialisers of the ancestors"))
+        g_finit.Add(new CoreCase("finit: generic class", "[PASS] initialisers of a generic class"))
+        Program.RunGroup("./tests/samples/field_initialisers.am", "field_initialisers", g_finit)
+
         // ── virtual_dispatch (13 cases): overrides dispatch on the runtime type (#748) ──
         let g_vdisp: List<CoreCase> = new List<CoreCase>()
         g_vdisp.Add(new CoreCase("vdispatch: through a base reference", "[PASS] dispatch through a base reference"))
@@ -1458,6 +1468,25 @@ class Program {
         Program.RunCheckFail("tuple literal arity mismatch rejected",
             "./tests/samples/tuple_literal_arity_bad.am",
             "Tuple destructuring binds 2 names but the tuple literal has 3 elements")
+        // #789: a list where a C array `T[]` (field, parameter, return) is expected.
+        Program.RunCheckFail("list into a T[] field initialiser rejected",
+            "./tests/samples/array_list_bad.am",
+            "field 'Tags' is 'string[]', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<string>' instead")
+        Program.RunCheckFail("list assigned to a T[] field rejected",
+            "./tests/samples/array_list_bad.am",
+            "field 'Labels' is 'string[]', a C array")
+        Program.RunCheckFail("list returned as T[] rejected",
+            "./tests/samples/array_list_bad.am",
+            "the return type is 'string[]', a C array")
+        Program.RunCheckFail("T[] local passed to a T[] parameter rejected",
+            "./tests/samples/array_list_bad.am",
+            "parameter 'xs' of Bag.First is 'int[]', a C array")
+        Program.RunCheckFail("List passed to a T[] parameter (unqualified call) rejected",
+            "./tests/samples/array_list_bad.am",
+            "parameter 'xs' of Bag.Show is 'int[]', a C array")
+        Program.RunCheckFail("list literal passed to a T[] constructor parameter rejected",
+            "./tests/samples/array_list_bad.am",
+            "parameter 'counts' of new Bag is 'int[]', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<int>' instead")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

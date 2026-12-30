@@ -1,0 +1,45 @@
+namespace Demo
+
+// #789: `T[]` on a field, a parameter or a return type is a C array
+// (`T*`: argv, C interop). A list (`[...]`, a List<T>, or a `T[]` local,
+// which is a List<T>) cannot be stored there; the typechecker says so
+// and suggests List<T> instead of letting the C compiler fail.
+
+public class Bag {
+    public Tags: string[] = ["a", "b"]
+    public Counts: int[]
+    public Labels: string[]
+
+    public Bag(counts: int[]) {
+        this.Counts = counts
+    }
+
+    public void SetTags() {
+        this.Labels = ["c"]
+    }
+
+    public static int First(xs: int[]) {
+        return 0
+    }
+
+    public static string[] Names() {
+        return ["x", "y"]
+    }
+
+    public void Fill() {
+        let local: int[] = [1, 2]
+        let n = Bag.First(local)
+        let m = Show(new List<int>())
+    }
+
+    public int Show(xs: int[]) {
+        return 0
+    }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        let b = new Bag([1, 2, 3])
+        b.SetTags()
+    }
+}

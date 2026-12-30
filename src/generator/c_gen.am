@@ -278,6 +278,9 @@ public class CGen {
     // (filled in pass 1, before any body is emitted).
     public ClassParentC:       Map<string, string>
     public MethodDeclByCallee: Map<string, AstNode>
+    // #803: class declaration by mangled C name (field initialisers of
+    // the ancestors run in a subclass constructor).
+    public ClassDeclC:         Map<string, AstNode>
     // #748: virtual dispatch plan (see DispatchPlan), the namespace of the
     // file whose classes are being registered, the dispatcher that
     // replaces a method symbol at a call site ("<C>_<M>" ->
@@ -391,7 +394,8 @@ public class CGen {
         this.IfaceNodes        = new List<AstNode>()
         this.ClassParentC      = new Map<string, string>()
         this.MethodDeclByCallee = new Map<string, AstNode>()
-        this.Plan              = new DispatchPlan()
+        this.ClassDeclC        = new Map<string, AstNode>()
+        this.Plan             = new DispatchPlan()
         this.CurUnit           = ""
         this.VCallFor          = new Map<string, string>()
         this.StructLinesC      = new Map<string, string>()
@@ -788,6 +792,35 @@ public class CGen {
         }
     }
 
+    // #803: instance field initialisers (`public N: int = 8`), run by the
+    // constructor right after the allocation, before its body. A zero
+    // initialiser (0, 0.0, false, null) is skipped: the allocation is
+    // already zeroed, so the generated C stays the same for it.
+    private bool FieldInitIsZero(AstNode init) {
+        let k = init.Kind
+        if (k == NodeKind.LITERAL_NULL) { return true }
+        if (k == NodeKind.LITERAL_BOOL) { return !init.Flag }
+        if (k == NodeKind.LITERAL_INT) { return init.Str == "0" }
+        if (k == NodeKind.LITERAL_FLOAT) { return init.Str == "0.0" }
+        return false
+    }
+
+    // `name` is the class's mangled C name: the ancestors' initialisers
+    // run first, outermost first.
+    private void EmitFieldInits(AstNode cls, string name) {
+        if (this.ClassParentC.Has(name)) {
+            let pc: string = this.ClassParentC.Get(name)
+            if (this.ClassDeclC.Has(pc)) { this.EmitFieldInits(this.ClassDeclC.Get(pc), pc) }
+        }
+        let mc: int = cls.Children.Count()
+        for i in 0..mc {
+            let m: AstNode = cls.Children.Get(i)
+            if (m.Kind != NodeKind.VAR_DECL || m.Flag3 || m.Left == null) { continue }
+            if (this.FieldInitIsZero(m.Left)) { continue }
+            this.Out.EmitLine("self->" + m.Name + " = " + this.EmitExprStr(m.Left) + ";")
+        }
+    }
+
     private void EmitStaticFieldForwards(AstNode prog) {
         let decls = prog.Children.Count()
         for i in 0..decls {
@@ -967,6 +1000,7 @@ public class CGen {
     private void RegisterClassShape(AstNode cls, string mangled, string parentC) {
         this.Plan.Add(this.CurUnit, cls, mangled)
         if (String_Length(parentC) > 0) { this.ClassParentC.Set(mangled, parentC) }
+        this.ClassDeclC.Set(mangled, cls)
         let mc: int = cls.Children.Count()
         for i in 0..mc {
             let m: AstNode = cls.Children.Get(i)
@@ -4485,6 +4519,7 @@ public class CGen {
                     // Emit constructor body with param types tracked
                     this.LocalTypeClear()
                     this.LocalTypeSet("self", name + "*")
+                    this.EmitFieldInits(cls, name)
                     for pi in 0..pcount {
                         let p = m.Params.Get(pi)
                         this.LocalTypeSet(p.Name, this.TypeToC(p.Str))
@@ -4527,6 +4562,10 @@ public class CGen {
             this.Out.Indent_()
             this.Out.EmitLine(name + "* self = (" + name + "*) " + this.AllocFn() + "(sizeof(" + name + "));")
             this.EmitVtStore(name)
+            this.LocalTypeClear()
+            this.LocalTypeSet("self", name + "*")
+            this.EmitFieldInits(cls, name)
+            this.LocalTypeClear()
             this.Out.EmitLine("return self;")
             this.Out.Dedent()
             this.Out.EmitLine("}")

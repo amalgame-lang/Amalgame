@@ -38,7 +38,7 @@ Implications:
 | `string`             | `code_string` (alias for `char*`)                |
 | `void`               | `void`                                           |
 | `T?`                 | `T*` (nullable pointer)                          |
-| `T[]`                | `T*` (array decays to pointer; size from caller) |
+| `T[]`                | `T*` (array decays to pointer; size from caller; a list cannot go there: use `List<T>`) |
 | `List<T>`            | `AmalgameList*`                                  |
 | `Map<K,V>`           | `AmalgameMap*`                                   |
 | `Set<T>`             | `AmalgameSet*`                                   |

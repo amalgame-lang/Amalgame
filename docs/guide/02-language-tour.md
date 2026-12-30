@@ -32,7 +32,10 @@ with `var` instead. Mutating through a `let` binding (`u.Name = …`,
 `xs.Add(…)`) is fine; parameters and `for` binders stay assignable.
 
 Primitive types: `int` (i64), `float` / `double`, `bool`, `string`
-(C `char*`), `void`. Array types use `T[]` (e.g. `string[]`).
+(C `char*`), `void`. For a collection, use `List<T>` (literal `[1, 2, 3]`).
+`T[]` (e.g. `string[]`) is a C array, for C interop: a local declared
+`T[]` holds a list, but a field, parameter or return type `T[]` is a C
+pointer (`T*`), and amc refuses a list there.
 Nullable types use `T?` (e.g. `User?`).
 
 Integer literals accept three bases (v0.8.46+):
