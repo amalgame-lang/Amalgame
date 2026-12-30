@@ -946,7 +946,12 @@ public class TypeChecker {
                     this.Error("Parameter '" + p.Name + "' is '" + p.Str + "' but default is '" + defType + "'", p.Left)
                 }
             }
-            this.DeclareLocal(p.Name, p.Str)
+            // A variadic parameter `...xs: T` is a List<T> in the body.
+            if (p.Flag) {
+                this.DeclareLocal(p.Name, "List<" + p.Str + ">")
+            } else {
+                this.DeclareLocal(p.Name, p.Str)
+            }
         }
 
         // Check body

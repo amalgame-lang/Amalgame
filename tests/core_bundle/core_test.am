@@ -1487,6 +1487,19 @@ class Program {
         Program.RunCheckFail("list literal passed to a T[] constructor parameter rejected",
             "./tests/samples/array_list_bad.am",
             "parameter 'counts' of new Bag is 'int[]', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<int>' instead")
+        // #804: assignments are type-checked.
+        Program.RunCheckFail("int assigned to a string field rejected",
+            "./tests/samples/assign_type_bad.am",
+            "Cannot assign 'int' to field 'Name' of type 'string'")
+        Program.RunCheckFail("float assigned to an int field rejected",
+            "./tests/samples/assign_type_bad.am",
+            "Cannot assign 'float' to field 'Count' of type 'int'")
+        Program.RunCheckFail("Map assigned to a List field rejected",
+            "./tests/samples/assign_type_bad.am",
+            "Cannot assign 'Map' to field 'Items' of type 'List<string>'")
+        Program.RunCheckFail("string assigned to an int local rejected",
+            "./tests/samples/assign_type_bad.am",
+            "Cannot assign 'string' to 'n' of type 'int'")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",
