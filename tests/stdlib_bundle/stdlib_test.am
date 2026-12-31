@@ -641,6 +641,18 @@ class Program {
         g_runes.Add(new StdlibCase("Runes: unchanged", "[PASS] unchanged"))
         Program.RunGroup("./tests/samples/stdlib_runes.am", "", "runes", g_runes)
 
+        // ── for c in s (8 cases, #821) ──
+        let g_strfor: List<StdlibCase> = new List<StdlibCase>()
+        g_strfor.Add(new StdlibCase("String for: ascii", "[PASS] ascii"))
+        g_strfor.Add(new StdlibCase("String for: utf8", "[PASS] utf8"))
+        g_strfor.Add(new StdlibCase("String for: empty", "[PASS] empty"))
+        g_strfor.Add(new StdlibCase("String for: break continue", "[PASS] break continue"))
+        g_strfor.Add(new StdlibCase("String for: nested", "[PASS] nested"))
+        g_strfor.Add(new StdlibCase("String for: field and call", "[PASS] field and call"))
+        g_strfor.Add(new StdlibCase("String for: invalid byte", "[PASS] invalid byte"))
+        g_strfor.Add(new StdlibCase("String for: list unchanged", "[PASS] list unchanged"))
+        Program.RunGroup("./tests/samples/string_for_in.am", "", "strfor", g_strfor)
+
         // ── collections (12 cases) ──
         let g_collections: List<StdlibCase> = new List<StdlibCase>()
         g_collections.Add(new StdlibCase("Collections: List.Add/Count", "count: 3"))

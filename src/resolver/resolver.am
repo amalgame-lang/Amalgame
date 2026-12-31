@@ -1336,6 +1336,8 @@ public class FullResolver {
         if (stmt.Left != null) {
             let colType = this.InferExprType(stmt.Left)
             elemType    = this.CollectionElemType(colType)
+            // #821: for c in s walks the characters of a string.
+            if (colType == "string") { elemType = "string" }
         }
         this.DeclareCurrent(stmt.Name, elemType, false)
         this.LoopDepth = this.LoopDepth + 1

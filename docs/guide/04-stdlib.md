@@ -94,9 +94,14 @@ Console.WriteLine("Hello, " + name + "!")
 
 ### Runes (Unicode code points)
 
-`Length`, `Substring` and `CharAt` count **bytes**: constant time, and
-what parsers and protocols need. To work with characters as a reader
-sees them, use the rune functions, which walk the UTF-8 text:
+`Length`, `Substring` and `CharAt` count **bytes**: what parsers and
+protocols need. Each call first measures the string, so it costs time
+in proportion to its length: a loop that calls `Substring(s, i, 1)` or
+`CharAt(s, i)` for every `i` is quadratic. To walk a string, use
+`for c in s` (below), or index the list `String.Runes(s)` once.
+
+To work with characters as a reader sees them, use the rune functions,
+which walk the UTF-8 text:
 
 | `String.RuneCount(s)`                     | int     | number of code points       |
 | `String.RuneAt(s, i)`                     | string  | i-th code point, `""` if out of range |
@@ -110,6 +115,17 @@ String.Length(w)       // → 6 (bytes)
 String.RuneCount(w)    // → 5
 String.RuneAt(w, 1)    // → "é"
 String.ToUpper(w)      // → "HÉLLO"
+```
+
+`for c in s` walks the characters of `s` in one pass. Each `c` is a
+`string` holding one code point; an ASCII character costs no
+allocation:
+
+```kotlin
+var vowels = 0
+for c in "héllo wörld" {
+    if (c == "é" || c == "ö" || c == "o") { vowels = vowels + 1 }
+}
 ```
 
 `ToUpper` / `ToLower` never change the byte length: characters whose

@@ -6216,6 +6216,27 @@ public class CGen {
                     }
                 }
             }
+            // String for (#821): for c in s walks the UTF-8 characters of s
+            // in one linear pass; each c is a one-rune string.
+            if (stmt.Left != null && this.InferTypeFromExpr(stmt.Left) == "code_string") {
+                let sIter = this.EmitExprStr(stmt.Left)
+                this.Out.EmitLine("{")
+                this.Out.Indent_()
+                this.Out.EmitLine("code_string __s_" + vn + " = " + sIter + ";")
+                this.Out.EmitLine("for (const char* __p_" + vn + " = __s_" + vn + " ? __s_" + vn + " : \"\"; *__p_" + vn + "; ) {")
+                this.Out.Indent_()
+                this.Out.EmitLine("code_string " + vn + " = String_NextRune(&__p_" + vn + ");")
+                this.LocalTypeSet(vn, "code_string")
+                this.LoopEnter()
+                if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
+                this.LoopExit()
+                this.Out.Dedent()
+                this.Out.EmitLine("}")
+                this.Out.Dedent()
+                this.Out.EmitLine("}")
+                this.LocalTypeSet(vn, "")
+                return
+            }
             // Collection for: for x in <list-expr>. Emit a wrapper block so
             // the synthetic iterator + length stay scoped to the loop. The
             // synthetic names use vn as a suffix so nested for-in over
