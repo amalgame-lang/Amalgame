@@ -45,6 +45,29 @@ surtout du framework, de json et du pilote PostgreSQL.
       des fonctions C, taille des blocs) : décisions demandées,
       `amm-phase9.md` §10
 
+### Décisions du mainteneur du 31/12/2026 (sur `amm-phase9.md` §10)
+
+1. **AMM reste en pause.** Pas de version compilateur pour l'instant :
+   le gain mesuré porte sur les collections du GC et la mémoire à
+   faible concurrence, pas sur le CPU ni le débit. Les chiffres de la
+   phase 9 servent de référence.
+2. **Si AMM reprend, les fonctions C se déclarent dans le manifeste
+   (option A)** : clé de `[stdlib.functions]`, par exemple
+   `Query = { returns = "AmalgamePgRows*", borrow = ["sql", "params"],
+   amm = "fresh" }`. C'est une promesse de l'auteur du paquet, non
+   vérifiée, comme tout le C. `@borrow` reste la balise du source
+   Amalgame, vérifiée (AMM013).
+3. **Si AMM reprend, les blocs de région passent à 4 Kio** (fenêtre du
+   pool 8 192). Mesure : le RSS revient à celui de `gc` à
+   128 connexions, −30 % à 20.
+4. **Les décisions du 24/12 sont confirmées** : sous le contrat, une
+   chaîne de la requête passée à du code inconnu est une erreur ;
+   `Session.Detach` est accepté avec un avertissement au développeur.
+5. **Les routes WebSocket suspendent la région de la requête**, comme
+   SSE (amalgame-web `feature/amm-proto` `9c46064`) : une session vit
+   plus longtemps que la requête qui l'ouvre, ses allocations vont
+   au GC.
+
 ---
 
 ## Vue d'ensemble
