@@ -31,6 +31,20 @@ surtout du framework, de json et du pilote PostgreSQL.
   `@borrow` sur le pilote PostgreSQL, qui portent l'essentiel des
   allocations restantes.
 
+### Reprise du 31/12/2026 (`amm-phase9.md`)
+
+- [x] Fusion de develop (v0.9.12) et de main des trois paquets ; C
+      identique à develop sans `@amm`, suite complète verte
+- [x] json et pilote PostgreSQL en région, **prototype à la main**
+      mesuré : allocations GC par requête lecture 59 → 2, écriture
+      101 → 25 (dont 24 pour la session), collections ÷ 24 en lecture ;
+      CPU et débit sans différence mesurable
+- [x] RSS sous 128 connexions : égal à `gc` avec des blocs de 4 Kio
+      (au lieu de +7 à +11 Mo avec 16 Kio), −30 % à 20 connexions
+- [ ] Version compilateur (variantes fermées de code externe, résumés
+      des fonctions C, taille des blocs) : décisions demandées,
+      `amm-phase9.md` §10
+
 ---
 
 ## Vue d'ensemble
@@ -259,6 +273,13 @@ les méthodes appelées allouent aussi dans la région.
 > ÷ 4,6, CPU −2 à −4 %, RSS égal (c20) ou plus haut (c128). Version
 > vérifiée par le compilateur : conçue, non faite, décision demandée.
 
+> Reprise du 31/12/2026 : `amm-phase9.md`. Variantes en région du
+> paquet json et du pilote PostgreSQL prototypées à la main : lecture
+> 2 allocations GC par requête (59 avec `@gc`), écriture 25 (101) ;
+> CPU et débit dans le bruit ; RSS à 128 connexions égal à `@gc` avec
+> des blocs de 4 Kio. Syntaxe des résumés de fonctions C : options
+> A / B / C, décision demandée (§10).
+
 - [ ] Balises de paramètre, vérifiées contre le corps (AMM013)
 - [x] Résumés inter-procéduraux dans un même module (7a : inférés, un
       fichier `@amm`, variantes `__amm`)
@@ -266,6 +287,8 @@ les méthodes appelées allouent aussi dans la région.
       du framework (7b : prototype mesuré, conception de la version
       vérifiée dans `amm-phase7b.md` §4)
 - [ ] Versions en région des fonctions du runtime qui allouent
+      (phase 9 : `Query__amm` du pilote PostgreSQL en C additif,
+      variantes json en C du prototype ; version compilateur à faire)
 - [x] Mesure : part des allocations « dans le doute » envoyées au GC,
       avant / après (7a, §5)
 

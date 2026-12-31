@@ -1,7 +1,7 @@
 #!/bin/bash
 # AMM phase 2: one benchmark run of the reference server.
 # usage: bench.sh <label> <refapp binary> <read|write> <AMM_REGIONS 0|1> [perf]
-# Load: wrk -t4 -c128, 5 s warm-up then DURATION (15) s measured, as in
+# Load: wrk -t4 -c128 (CONNS overrides the connection count), 5 s warm-up then DURATION (15) s measured, as in
 # tools/amm-measure/run.sh. The server runs with GC_PRINT_STATS=1; the
 # collections of the measured window are read from its log. With `perf`,
 # the window is also sampled (perf record -e cpu-clock) and the share of
@@ -31,11 +31,12 @@ else
   printf 'math.randomseed(42)\nrequest = function() return wrk.format("GET", "/bench/note/" .. math.random(1, 10000)) end\n' > $OUT/read_$L.lua
   S=$OUT/read_$L.lua; URL=$U
 fi
-$WRK -t4 -c128 -d5s -s $S $URL > /dev/null
+C=${CONNS:-128}; T=4; [ $C -lt 4 ] && T=$C
+$WRK -t$T -c$C -d5s -s $S $URL > /dev/null
 ticks() { awk '{print $14 + $15}' /proc/$SPID/stat; }
 L0=$(wc -l < $OUT/srv_$L.log); C0=$(ticks); T0=$(date +%s.%N)
 [ -n "$PERF" ] && { $PERFBIN record -q -e cpu-clock -F 1999 -p $SPID -o $OUT/perf_$L.data -- sleep $D > /dev/null 2>&1 & PPID2=$!; }
-$WRK -t4 -c128 -d${D}s --latency -s $S $URL > $OUT/wrk_$L.txt
+$WRK -t$T -c$C -d${D}s --latency -s $S $URL > $OUT/wrk_$L.txt
 C1=$(ticks); T1=$(date +%s.%N)
 [ -n "$PERF" ] && wait $PPID2
 RSS=$(awk '/VmRSS/{print $2}' /proc/$SPID/status); HWM=$(awk '/VmHWM/{print $2}' /proc/$SPID/status)
