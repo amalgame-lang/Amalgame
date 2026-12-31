@@ -377,6 +377,9 @@ public class FullResolver {
         // hosted target it's the identity (a runtime macro). Declared here so
         // the bare call resolves instead of raising "Unknown symbol".
         this.DeclareGlobal("persist", "?", false)
+        // #815: `super(args)` in a constructor runs the parent constructor
+        // (checked by the typechecker, lowered by the cgen).
+        this.DeclareGlobal("super", "?", false)
         // Stdlib namespaces / static classes — declared as types so calls like
         // String.Method(s) or List.<Util>(...) don't raise "Unknown symbol".
         // The CGen maps `Foo.Method(...)` to `Foo_Method(...)` via the isStdlib

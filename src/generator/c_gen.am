@@ -101,6 +101,11 @@ public class CGen {
     private LocalTypeCType: List<string>
     // Current class being emitted (for this.Field list element type lookup)
     private CurrentClass:   string
+    // #815: while a constructor (or a super helper) body is emitted, the
+    // static helper a `super(...)` statement calls and the parent's C
+    // name ("" / "" outside, helper "" when the parent has no ctor).
+    private SuperCallFn:    string
+    private SuperParentC:   string
     private CurrentRetType: string
     // #748: C return type of the method being emitted (non-tuple), so a
     // `return new Square()` in a method returning Shape gets an upcast.
@@ -344,6 +349,8 @@ public class CGen {
         this.LocalTypeNames = new List<string>()
         this.LocalTypeCType = new List<string>()
         this.CurrentClass   = ""
+        this.SuperCallFn    = ""
+        this.SuperParentC   = ""
         this.CurrentRetType = ""
         this.CurrentRetUpcastC = ""
         this.CurrentLambdaRetC = ""
@@ -819,6 +826,130 @@ public class CGen {
             if (this.FieldInitIsZero(m.Left)) { continue }
             this.Out.EmitLine("self->" + m.Name + " = " + this.EmitExprStr(m.Left) + ";")
         }
+    }
+
+    // ── super(...) (#815) ──────────────────────────────
+    //
+    // `super(args)`, the first statement of a subclass constructor, runs
+    // the parent constructor's body on the object being built. The
+    // parent's `_new` allocates, so its body is emitted again as a static
+    // helper of the subclass, `<Sub>__super_<Parent>(Parent* self, ...)`,
+    // with the parent as the current class. A parent constructor that
+    // starts with super(...) gets its own helper for the grandparent.
+    // Field initialisers of every ancestor already ran (EmitFieldInits).
+    // Classes whose constructors do not call super(...) emit no new C.
+
+    private bool CtorStartsWithSuper(AstNode ctor) {
+        if (ctor.Body == null) { return false }
+        if (ctor.Body.Children.Count() == 0) { return false }
+        let first: AstNode = ctor.Body.Children.Get(0)
+        return TypeChecker.IsSuperCall(first)
+    }
+
+    private AstNode? CtorOf(AstNode cls) {
+        let mc: int = cls.Children.Count()
+        for i in 0..mc {
+            let m: AstNode = cls.Children.Get(i)
+            if (m.Kind == NodeKind.METHOD_DECL && m.Name == cls.Name) { return m }
+        }
+        return null
+    }
+
+    // Emit the helper that runs `parentC`'s constructor body for the
+    // subclass `childC` (and, first, the helpers its own super(...)
+    // needs). Returns the helper's name, "" when the parent has no
+    // constructor (super() is then a no-op).
+    private string EmitSuperHelpers(string childC, string parentC) {
+        if (!this.ClassDeclC.Has(parentC)) { return "" }
+        let pdecl: AstNode = this.ClassDeclC.Get(parentC)
+        let ctor: AstNode? = this.CtorOf(pdecl)
+        if (ctor == null) { return "" }
+        let c: AstNode = ctor
+        var innerFn: string = ""
+        var innerParent: string = ""
+        if (this.CtorStartsWithSuper(c) && this.ClassParentC.Has(parentC)) {
+            innerParent = this.ClassParentC.Get(parentC)
+            innerFn = this.EmitSuperHelpers(childC, innerParent)
+        }
+        let fn: string = childC + "__super_" + parentC
+        var sig: string = "static void " + fn + "(" + parentC + "* self"
+        let pcount: int = c.Params.Count()
+        for pi in 0..pcount {
+            let p: AstNode = c.Params.Get(pi)
+            if (p.Flag) {
+                sig = sig + ", AmalgameList* " + p.Name
+            } else {
+                sig = sig + ", " + this.TypeToC(p.Str) + " " + p.Name
+            }
+        }
+        this.Out.EmitLine(sig + ") {")
+        this.Out.Indent_()
+        let prevClass: string = this.CurrentClass
+        let prevFn: string = this.SuperCallFn
+        let prevParent: string = this.SuperParentC
+        this.CurrentClass = parentC
+        this.SuperCallFn  = innerFn
+        this.SuperParentC = innerParent
+        this.LocalTypeClear()
+        this.LocalTypeSet("self", parentC + "*")
+        for pi2 in 0..pcount {
+            let p2: AstNode = c.Params.Get(pi2)
+            if (p2.Flag) {
+                this.LocalTypeSet(p2.Name, "AmalgameList*")
+                this.TrackGenericLocal(p2.Name, "List<" + p2.Str + ">")
+            } else {
+                this.LocalTypeSet(p2.Name, this.TypeToC(p2.Str))
+            }
+        }
+        if (c.Body != null) {
+            this.EmitBlock(c.Body)
+        } else {
+            // Body-less constructor (data class): assign the params that
+            // name a field, as its `_new` does.
+            let fc: int = pdecl.Children.Count()
+            for pi3 in 0..pcount {
+                let p3: AstNode = c.Params.Get(pi3)
+                var hasField: bool = false
+                for fi in 0..fc {
+                    let f: AstNode = pdecl.Children.Get(fi)
+                    if (f.Kind == NodeKind.VAR_DECL && f.Name == p3.Name) { hasField = true }
+                }
+                if (hasField) { this.Out.EmitLine("self->" + p3.Name + " = " + p3.Name + ";") }
+            }
+        }
+        this.LocalTypeClear()
+        this.CurrentClass = prevClass
+        this.SuperCallFn  = prevFn
+        this.SuperParentC = prevParent
+        this.Out.Dedent()
+        this.Out.EmitLine("}")
+        this.Out.EmitBlank()
+        return fn
+    }
+
+    // The `super(args)` statement: a call of the current helper with
+    // `self` seen as the parent, the arguments coerced like `new
+    // Parent(args)`'s.
+    private void EmitSuperStmt(AstNode stmt) {
+        if (String_Length(this.SuperCallFn) == 0 || String_Length(this.SuperParentC) == 0) {
+            this.Out.EmitLine("/* super(): the parent has no constructor */")
+            return
+        }
+        let ctorKey: string = this.SuperParentC + "_new"
+        var call: string = this.SuperCallFn + "((" + this.SuperParentC + "*) self"
+        let argc: int = stmt.Args.Count()
+        let arity: int = this.MethodVariadicGet(ctorKey)
+        if (arity >= 0) {
+            for i in 0..argc {
+                if (i < arity) { call = call + ", " + this.EmitExprStr(stmt.Args.Get(i)) }
+            }
+            call = call + ", " + this.EmitVariadicTail(stmt, arity)
+        } else {
+            for i2 in 0..argc {
+                call = call + ", " + this.CoerceArg(ctorKey, i2, stmt.Args.Get(i2))
+            }
+        }
+        this.Out.EmitLine(call + ");")
     }
 
     private void EmitStaticFieldForwards(AstNode prog) {
@@ -4510,6 +4641,17 @@ public class CGen {
                         first = false
                     }
                     ctorSig = ctorSig + ")"
+                    // #815: a ctor starting with super(...) calls a static
+                    // helper running the parent constructor's body.
+                    let prevSuperFn: string = this.SuperCallFn
+                    let prevSuperParent: string = this.SuperParentC
+                    this.SuperCallFn  = ""
+                    this.SuperParentC = ""
+                    if (this.CtorStartsWithSuper(m) && this.ClassParentC.Has(name)) {
+                        let superP: string = this.ClassParentC.Get(name)
+                        this.SuperParentC = superP
+                        this.SuperCallFn  = this.EmitSuperHelpers(name, superP)
+                    }
                     this.Out.EmitLine(ctorSig + " {")
                     this.Out.Indent_()
                     this.Out.EmitLine(name + "* self = (" + name + "*) " + this.AllocFn() + "(sizeof(" + name + "));")
@@ -4520,7 +4662,15 @@ public class CGen {
                     this.EmitFieldInits(cls, name)
                     for pi in 0..pcount {
                         let p = m.Params.Get(pi)
-                        this.LocalTypeSet(p.Name, this.TypeToC(p.Str))
+                        // A variadic param is a List<T> in the body (as in
+                        // a method): AmalgameList* with its element type, so
+                        // `for v in xs` / `xs.Get(i)` cast right (#815).
+                        if (p.Flag) {
+                            this.LocalTypeSet(p.Name, "AmalgameList*")
+                            this.TrackGenericLocal(p.Name, "List<" + p.Str + ">")
+                        } else {
+                            this.LocalTypeSet(p.Name, this.TypeToC(p.Str))
+                        }
                     }
                     if (m.Body != null) {
                         this.EmitBlock(m.Body)
@@ -4546,6 +4696,8 @@ public class CGen {
                             }
                         }
                     }
+                    this.SuperCallFn  = prevSuperFn
+                    this.SuperParentC = prevSuperParent
                     this.LocalTypeClear()
                     this.Out.EmitLine("return self;")
                     this.Out.Dedent()
@@ -6148,6 +6300,10 @@ public class CGen {
             this.Out.EmitLine(this.EmitExprStr(stmt) + ";")
         }
         NodeKind.CALL => {
+            if (TypeChecker.IsSuperCall(stmt)) {
+                this.EmitSuperStmt(stmt)
+                return
+            }
             this.Out.EmitLine(this.EmitExprStr(stmt) + ";")
         }
         NodeKind.MEMBER => {

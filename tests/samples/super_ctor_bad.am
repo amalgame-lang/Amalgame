@@ -1,0 +1,41 @@
+// super(...) misuse is a compile error (#815).
+namespace Samples.SuperCtorBad
+
+public class Base {
+    public Name: string
+    public Base(string n) { this.Name = n }
+}
+
+public class NoParent {
+    public NoParent() {
+        super()
+    }
+}
+
+public class Late extends Base {
+    public Late() {
+        this.Name = "x"
+        super("y")
+    }
+}
+
+public class WrongCount extends Base {
+    public WrongCount() {
+        super("a", 2)
+    }
+}
+
+public class WrongType extends Base {
+    public WrongType() {
+        super(3)
+    }
+}
+
+public class InMethod extends Base {
+    public InMethod() { super("ok") }
+    public void Reset() { super("again") }
+}
+
+public class Program {
+    public static void Main(string[] args) { }
+}
