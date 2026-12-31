@@ -2181,16 +2181,14 @@ public class CGen {
                 let lt = this.InferTypeFromExpr(expr.Left)
                 let rt = this.InferTypeFromExpr(expr.Right)
                 if (lt == "code_string" || rt == "code_string") { return "code_string" }
-                if (expr.Left != null) {
-                    if (expr.Left.Kind == NodeKind.LITERAL_STRING) { return "code_string" }
-                    if (expr.Left.Kind == NodeKind.LITERAL_INT)    { return "i64" }
-                }
-                if (expr.Right != null) {
-                    if (expr.Right.Kind == NodeKind.LITERAL_STRING) { return "code_string" }
-                    if (expr.Right.Kind == NodeKind.LITERAL_INT)    { return "i64" }
-                }
-                if (lt == "i64" || rt == "i64") { return "i64" }
+                if (expr.Left != null && expr.Left.Kind == NodeKind.LITERAL_STRING) { return "code_string" }
+                if (expr.Right != null && expr.Right.Kind == NodeKind.LITERAL_STRING) { return "code_string" }
+                // #809: a float operand makes the result a double, even
+                // next to an int literal (`7.5 / 2` was typed i64).
                 if (lt == "double" || rt == "double") { return "double" }
+                if (expr.Left != null && expr.Left.Kind == NodeKind.LITERAL_INT) { return "i64" }
+                if (expr.Right != null && expr.Right.Kind == NodeKind.LITERAL_INT) { return "i64" }
+                if (lt == "i64" || rt == "i64") { return "i64" }
             }
         }
         NodeKind.UNARY => {
