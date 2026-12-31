@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ─────────────────────────────────────────────────────
 #  tools/build-stdlib.sh — pre-compile user-facing stdlib
 #  modules into a libamalgame.a archive (project F MVP)
@@ -47,6 +47,10 @@ echo "── libamalgame.a — pre-compile user-facing stdlib modules ──"
 # lived here briefly in v0.8.49–v0.8.50 to compensate for the
 # auto-include-every-cached-pkg bug; dropped after the filter shipped.
 CPPFLAGS="${CPPFLAGS:-}"
+# C compiler: gcc when present, else the system `cc` (FreeBSD, #755).
+if [ -z "${AMC_CC:-}" ]; then
+    if command -v gcc >/dev/null 2>&1; then AMC_CC=gcc; else AMC_CC=cc; fi
+fi
 
 # Sanity: amc must exist. Windows / MSYS2 produces amc.exe — pick
 # whichever is on disk so we don't have to rename across platforms.
@@ -108,7 +112,7 @@ build_one() {
         sed 's/^/  /' "$BUILD/amc-$mod.log"
         exit 1
     fi
-    if ! gcc -O2 -Iruntime $CPPFLAGS -c "$BUILD/$mod.c" -o "$BUILD/$mod.o" 2> "$BUILD/gcc-$mod.log"; then
+    if ! "$AMC_CC" -O2 -Iruntime $CPPFLAGS -c "$BUILD/$mod.c" -o "$BUILD/$mod.o" 2> "$BUILD/gcc-$mod.log"; then
         echo "gcc FAIL"
         echo "  ── gcc log ──"
         sed 's/^/  /' "$BUILD/gcc-$mod.log"

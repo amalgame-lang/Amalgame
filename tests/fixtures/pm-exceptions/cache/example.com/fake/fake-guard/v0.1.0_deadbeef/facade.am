@@ -1,0 +1,32 @@
+namespace Amalgame.Fake.Guard
+
+public class Guard {
+    public Guard() {}
+
+    // f(0) under a try: 1 if it threw, 0 otherwise.
+    public static int Run(Closure<int, int> f) {
+        var failed: int = 0
+        try {
+            f(0)
+        } catch e {
+            failed = 1
+        }
+        return failed
+    }
+
+    // f(0) under a try / finally (no catch): the throw goes on to the
+    // caller after the finally block.
+    public static int Through(Closure<int, int> f) {
+        var r: int = 0
+        try {
+            r = f(0)
+        } finally {
+            Console.WriteLine("package finally")
+        }
+        return r
+    }
+
+    public static void Boom() {
+        throw "boom from the package"
+    }
+}

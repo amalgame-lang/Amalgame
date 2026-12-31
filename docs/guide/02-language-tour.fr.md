@@ -34,7 +34,11 @@ déclarez-la avec `var`. Modifier un objet via une liaison `let`
 de boucle `for` restent affectables.
 
 Types primitifs : `int` (i64), `float` / `double`, `bool`, `string`
-(C `char*`), `void`. Les types tableau utilisent `T[]` (ex. `string[]`).
+(C `char*`), `void`. Pour une collection, utilisez `List<T>` (littéral `[1, 2, 3]`).
+`T[]` (ex. `string[]`) est un tableau C, pour l'interop avec le C : une
+variable locale déclarée `T[]` contient une liste, mais un champ, un
+paramètre ou un type de retour `T[]` est un pointeur C (`T*`), et amc y
+refuse une liste.
 Les types nullables utilisent `T?` (ex. `User?`).
 
 Les littéraux entiers acceptent trois bases (v0.8.46+) :
@@ -163,12 +167,36 @@ public class Animal {
 
 public class Cat extends Animal {
     public Cat(string n) {
-        // Pas encore de `super()` — affectez les champs directement si besoin.
-        this.Name = n
+        super(n)                 // exécute Animal(n) sur cet objet
     }
     public string Speak() { return "meow" }
 }
+
+let a: Animal = new Cat("Tom")   // une sous-classe là où la base est attendue
+Console.WriteLine(a.Speak())     // "meow" : la méthode du type réel
 ```
+
+Une méthode qu'une sous-classe redéfinit avec la même signature (même
+type de retour, mêmes types de paramètres) est une redéfinition : un
+appel par une référence de la classe de base, `this` compris dans la
+classe de base, exécute la méthode de la classe réelle de l'objet.
+Seules les hiérarchies qui contiennent une telle redéfinition ont une
+vtable ; les appels sur les autres classes restent des appels directs.
+amc refuse à la compilation un appel par une référence de base à une
+méthode qu'une sous-classe redéfinit sans la remplacer (autre type de
+retour, redéfinition introduite par une classe générique, ou classe
+utilisateur qui redéfinit la méthode d'une classe de paquet sans
+redéfinition dans son propre paquet) : appelez-la sur la sous-classe ou
+passez par une interface.
+
+`super(args)`, première instruction d'un constructeur de sous-classe,
+exécute le corps du constructeur parent sur l'objet en construction (les
+initialiseurs de champs de tous les ancêtres ont déjà été exécutés). Il
+est vérifié comme un appel au constructeur parent (nombre et types des
+arguments) ; un parent sans constructeur prend `super()` sans argument.
+Sans `super(...)`, le constructeur parent ne s'exécute pas. Pas encore
+pris en charge : `super(...)` vers une classe parente générique ou vers
+une classe d'un paquet.
 
 ### Classes de données / enregistrements
 

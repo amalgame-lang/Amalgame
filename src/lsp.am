@@ -5,12 +5,20 @@ import Amalgame.IO
 import Amalgame.Process
 import Amalgame.String
 
+@c {
+    #ifdef __FreeBSD__
+        // sysctl(KERN_PROC_PATHNAME) for ResolveSelfPath.
+        #include <sys/types.h>
+        #include <sys/sysctl.h>
+    #endif
+}
+
 // ═══════════════════════════════════════════════════════
-//  lsp.am  —  amc lsp: minimal LSP server (diagnostics-only)
+//  lsp.am  —  amc lsp: the language server
 // ═══════════════════════════════════════════════════════
 //
 // Speaks JSON-RPC 2.0 over stdio with the standard
-// `Content-Length: N\r\n\r\n<N bytes>` framing. v1 implements:
+// `Content-Length: N\r\n\r\n<N bytes>` framing. The core (v1):
 //
 //   - initialize / shutdown / exit       (lifecycle)
 //   - textDocument/didOpen / didChange   (document state, full sync)
@@ -19,8 +27,11 @@ import Amalgame.String
 //
 // `textDocumentSync` is advertised as Full (1), so each didChange
 // carries the entire updated text — no incremental edits to apply.
-// Hover / completion / goto-definition are out of scope for v1
-// and will land in a follow-up.
+// On top of it: hover, completion, signature help, definition,
+// references, highlights, rename, symbols, call hierarchy, inlay
+// hints, code actions and folding (see SendInit for the advertised
+// capabilities), over the workspace, its packages and the bundled
+// stdlib facades it imports (#813).
 //
 // JSON handling is ad-hoc: extractors look up `"key"` substrings.
 // LSP messages don't have ambiguous key names at the depth we
@@ -69,6 +80,17 @@ public class LspServer {
     // bounded by editor session length.
     private CachedResolver:     FullResolver
     private CachedResolverPath: string
+    // #813: the project's packages (amalgame.lock) and the bundled
+    // stdlib facades it imports, loaded like the compiler does so
+    // completion / hover / definition see their classes and functions.
+    // Keyed on the workspace root and the lockfile's mtime.
+    private CachedPkgRoot:      string
+    private CachedPkgMtime:     int
+    private CachedPkgReg:       PackageRegistry
+    private CachedPkgProgs:     List<AstNode>
+    private CachedPkgPaths:     List<string>
+    private StdlibProgs:        Map<string, AstNode>
+    private HeaderTexts:        Map<string, string>
     public LspServer() {
         this.DocUris             = new List<string>()
         this.Docs                = new List<string>()
@@ -77,6 +99,13 @@ public class LspServer {
         this.CachedSiblingProgs  = new List<AstNode>()
         this.CachedResolver      = null
         this.CachedResolverPath  = ""
+        this.CachedPkgRoot       = ""
+        this.CachedPkgMtime      = -1
+        this.CachedPkgReg        = new PackageRegistry()
+        this.CachedPkgProgs      = new List<AstNode>()
+        this.CachedPkgPaths      = new List<string>()
+        this.StdlibProgs         = new Map<string, AstNode>()
+        this.HeaderTexts         = new Map<string, string>()
     }
 
     // Mark the post-build resolver as stale. Called on every doc
@@ -450,6 +479,18 @@ public class LspServer {
         // which lit up an entire Mosaic app red in the editor while
         // the build was green.
         LspServer.DeclareDependencyClasses(resolver, this.CachedRoot)
+        // #813: the packages' functions (runtime header + [stdlib.functions])
+        // and their .am facades / sources, then the bundled stdlib facades
+        // the workspace imports (json.am, toml.am, ...), as the compiler
+        // attaches them.
+        this.EnsurePackageCache(this.CachedRoot)
+        resolver.RegisterPackages(this.CachedPkgReg)
+        let pkn: int = this.CachedPkgProgs.Count()
+        for pki in 0..pkn {
+            if (this.CachedPkgPaths.Get(pki) == path) { continue }
+            resolver.Programs.Add(this.CachedPkgProgs.Get(pki))
+        }
+        this.AddImportedStdlibFacades(resolver, path)
         resolver.ResolvePrograms()
         // Stash for subsequent requests at the same document version.
         this.CachedResolver     = resolver
@@ -594,6 +635,361 @@ public class LspServer {
             if (String_Length(name) > 0) { resolver.DeclareGlobal(name, "type", false) }
             s = String_From(after, q2 + 1)
         }
+    }
+
+    // ── #813: packages and bundled stdlib facades ──────
+
+    // Load the project's amalgame.lock (as the compiler does) and parse
+    // every package's .am facade / sources once. Reloaded when the
+    // workspace root or the lockfile's mtime changes (`amc package add`).
+    private void EnsurePackageCache(string root) {
+        let lockPath: string = root + "/amalgame.lock"
+        var mtime: int = -1
+        if (String_Length(root) > 0 && File.Exists(lockPath)) { mtime = File.Mtime(lockPath) }
+        if (root == this.CachedPkgRoot && mtime == this.CachedPkgMtime) { return }
+        this.CachedPkgRoot  = root
+        this.CachedPkgMtime = mtime
+        this.CachedPkgProgs = new List<AstNode>()
+        this.CachedPkgPaths = new List<string>()
+        if (mtime < 0) {
+            this.CachedPkgReg = new PackageRegistry()
+            return
+        }
+        let reg: PackageRegistry = PackageRegistry.LoadFrom(lockPath, PackageRegistry.DefaultCacheRoot())
+        this.CachedPkgReg = reg
+        let pc: int = reg.Packages.Count()
+        for pi in 0..pc {
+            let lp: LoadedPackage = reg.Packages.Get(pi)
+            if (String_Length(lp.Facade) > 0) { this.AddPackageFile(lp.Facade) }
+            let sc: int = lp.Sources.Count()
+            for si in 0..sc {
+                let sp: string = lp.Sources.Get(si)
+                if (String_EndsWith(sp, ".am")) { this.AddPackageFile(sp) }
+            }
+        }
+    }
+
+    private void AddPackageFile(string path) {
+        if (!File.Exists(path)) { return }
+        if (LspServer.ContainsString(this.CachedPkgPaths, path)) { return }
+        this.CachedPkgPaths.Add(path)
+        this.CachedPkgProgs.Add(LspServer.ParseFileProg(path, File.ReadAll(path)))
+    }
+
+    private static AstNode ParseFileProg(string path, string src) {
+        let lex  = new Lexer(src, path)
+        let toks = lex.Tokenize()
+        let par  = new Parser(toks)
+        let p    = par.Parse()
+        p.Str2   = path
+        return p
+    }
+
+    // Attach the bundled stdlib facades (json.am, toml.am, ...) whose
+    // namespace the open document, a workspace file or a package file
+    // imports, unless a workspace file declares that namespace itself
+    // (e.g. the compiler's own src/stdlib/json.am). Mirrors the
+    // compiler's auto-attach catalog in main.am.
+    private void AddImportedStdlibFacades(FullResolver resolver, string path) {
+        let stdlibDir: string = LspServer.StdlibSrcDir()
+        if (String_Length(stdlibDir) == 0) { return }
+        let imports: List<string> = new List<string>()
+        let declared: List<string> = new List<string>()
+        // The open document: editor text when we have it.
+        var openText: string = ""
+        let dn: int = this.DocUris.Count()
+        for di in 0..dn {
+            if (LspServer.UriToPath(this.DocUris.Get(di)) == path) { openText = this.Docs.Get(di) }
+        }
+        if (String_Length(openText) == 0 && File.Exists(path)) { openText = File.ReadAll(path) }
+        LspServer.ScanImportsAndNamespace(openText, imports, declared)
+        let sn: int = this.CachedSiblingPaths.Count()
+        for si in 0..sn {
+            let sp: string = this.CachedSiblingPaths.Get(si)
+            if (sp == path) { continue }
+            if (File.Exists(sp)) { LspServer.ScanImportsAndNamespace(File.ReadAll(sp), imports, declared) }
+        }
+        let empty: List<string> = new List<string>()
+        let pn: int = this.CachedPkgPaths.Count()
+        for pi in 0..pn {
+            LspServer.ScanImportsAndNamespace(File.ReadAll(this.CachedPkgPaths.Get(pi)), imports, empty)
+        }
+        let catalog: List<string> = LspServer.StdlibFacadeCatalog()
+        let attached: List<string> = new List<string>()
+        let cn: int = catalog.Count()
+        for ci in 0..cn {
+            let entry: string = catalog.Get(ci)
+            let sep: int = String_IndexOf(entry, "|")
+            let ns: string = String_Substring(entry, 0, sep)
+            let leaf: string = String_From(entry, sep + 1)
+            if (!LspServer.ContainsString(imports, ns)) { continue }
+            if (LspServer.ContainsString(declared, ns)) { continue }
+            if (LspServer.ContainsString(attached, leaf)) { continue }
+            let full: string = stdlibDir + "/" + leaf
+            if (!File.Exists(full)) { continue }
+            attached.Add(leaf)
+            if (!this.StdlibProgs.Has(full)) {
+                this.StdlibProgs.Set(full, LspServer.ParseFileProg(full, File.ReadAll(full)))
+            }
+            let sp2: AstNode = this.StdlibProgs.Get(full)
+            resolver.Programs.Add(sp2)
+        }
+    }
+
+    // Same entries as the compiler's stdlibEntries (main.am).
+    private static List<string> StdlibFacadeCatalog() {
+        let c: List<string> = new List<string>()
+        c.Add("Amalgame.Path|path.am")
+        c.Add("Amalgame.Result|result.am")
+        c.Add("Amalgame.Math|math.am")
+        c.Add("Amalgame.Math.Vec|math_vec.am")
+        c.Add("Amalgame.Formats.Json|json.am")
+        c.Add("Amalgame.Json|json.am")
+        c.Add("Amalgame.Formats.Toml|toml.am")
+        c.Add("Amalgame.Toml|toml.am")
+        c.Add("Amalgame.Formats.MsgPack|msgpack.am")
+        c.Add("Amalgame.MsgPack|msgpack.am")
+        c.Add("Amalgame.Compiler|amc_buildinfo.am")
+        return c
+    }
+
+    // Where the bundled stdlib .am sources live, as main.am's
+    // ResolveStdlibSrcDir finds them: $AMC_STDLIB_SRC, then
+    // <bin>/../share/amalgame/stdlib (install), then <bin>/src/stdlib
+    // (a dev checkout).
+    private static string StdlibSrcDir() {
+        let envDir: string = Env_Get("AMC_STDLIB_SRC")
+        if (String_Length(envDir) > 0 && File.Exists(envDir + "/json.am")) { return envDir }
+        let self: string = LspServer.AmcBinaryPath()
+        let slash: int = String_LastIndexOf(self, "/")
+        if (slash < 0) { return "" }
+        let binDir: string = String_Substring(self, 0, slash)
+        let xdg: string = binDir + "/../share/amalgame/stdlib"
+        if (File.Exists(xdg + "/json.am")) { return xdg }
+        let dev: string = binDir + "/src/stdlib"
+        if (File.Exists(dev + "/json.am")) { return dev }
+        return ""
+    }
+
+    // Collect `import X` and `namespace X` lines of a source text.
+    private static void ScanImportsAndNamespace(string text, List<string> imports, List<string> declared) {
+        let lines: List<string> = String_Split(text, "\n")
+        let n: int = lines.Count()
+        for i in 0..n {
+            let t: string = String_TrimStart(lines.Get(i))
+            var kw: int = 0
+            if (String_StartsWith(t, "import ")) { kw = 7 }
+            else if (String_StartsWith(t, "namespace ")) { kw = 10 }
+            if (kw == 0) { continue }
+            var body: string = String_From(t, kw)
+            let cmt: int = String_IndexOf(body, "//")
+            if (cmt >= 0) { body = String_Substring(body, 0, cmt) }
+            let name: string = String_Trim(body)
+            if (String_Length(name) == 0) { continue }
+            if (kw == 7) { imports.Add(name) } else { declared.Add(name) }
+        }
+    }
+
+    // Functions a static class exposes as globals: `Cls_M` for a
+    // builtin class (String, File, ...), `<ns>_Cls_M` / `<ns>_M` for a
+    // package class (as the resolver resolves `Cls.M`). Each entry is
+    // "name|type".
+    private static List<string> StaticMembersOf(FullResolver resolver, string cls) {
+        let out: List<string> = new List<string>()
+        let seen: List<string> = new List<string>()
+        let ns: string = resolver.PackageNsOf(cls)
+        var p1: string = cls + "_"
+        var p0: string = ""
+        if (String_Length(ns) > 0) {
+            p0 = String_Replace(ns, ".", "_") + "_"
+            p1 = p0 + cls + "_"
+        }
+        // Sibling classes of the same package: `<ns>_Other_M` belongs
+        // to `Other`, not to `cls`.
+        let others: List<string> = new List<string>()
+        if (String_Length(ns) > 0) {
+            let pcn: int = resolver.PkgClasses.Count()
+            for k in 0..pcn {
+                let oc: string = resolver.PkgClasses.Get(k)
+                if (oc != cls && resolver.PackageNsOf(oc) == ns) { others.Add(oc + "_") }
+            }
+        }
+        let gn: int = resolver.GlobalCount()
+        for gi in 0..gn {
+            let g: string = resolver.GlobalNameAt(gi)
+            var member: string = ""
+            if (String_StartsWith(g, p1)) {
+                member = String_From(g, String_Length(p1))
+            } else if (String_Length(p0) > 0 && String_StartsWith(g, p0)) {
+                let rest: string = String_From(g, String_Length(p0))
+                var other: bool = false
+                let on: int = others.Count()
+                for oi in 0..on {
+                    if (String_StartsWith(rest, others.Get(oi))) { other = true }
+                }
+                if (!other) { member = rest }
+            }
+            if (String_Length(member) == 0) { continue }
+            if (LspServer.ContainsString(seen, member)) { continue }
+            seen.Add(member)
+            out.Add(member + "|" + resolver.GlobalTypeAt(gi))
+        }
+        return out
+    }
+
+    // The METHOD_DECL / VAR_DECL `member` of the class `cls` declared
+    // in any program the resolver knows (workspace, package facades,
+    // stdlib facades). Its program's path goes to `pathOut`.
+    private static AstNode? FindClassMember(FullResolver resolver, string cls, string member, List<string> pathOut) {
+        let np: int = resolver.Programs.Count()
+        for i in 0..np {
+            let p: AstNode = resolver.Programs.Get(i)
+            let dc: int = p.Children.Count()
+            for j in 0..dc {
+                let c: AstNode = p.Children.Get(j)
+                if (c.Kind != NodeKind.CLASS_DECL) { continue }
+                if (c.Name != cls) { continue }
+                let mc: int = c.Children.Count()
+                for k in 0..mc {
+                    let m: AstNode = c.Children.Get(k)
+                    if (m.Kind != NodeKind.METHOD_DECL && m.Kind != NodeKind.VAR_DECL) { continue }
+                    if (m.Name != member) { continue }
+                    pathOut.Add(p.Str2)
+                    return m
+                }
+            }
+        }
+        return null
+    }
+
+    private string HeaderText(string path) {
+        if (String_Length(path) == 0) { return "" }
+        if (!this.HeaderTexts.Has(path)) {
+            var t: string = ""
+            if (File.Exists(path)) { t = File.ReadAll(path) }
+            this.HeaderTexts.Set(path, t)
+        }
+        return this.HeaderTexts.Get(path)
+    }
+
+    // Offset of `name` where the header DEFINES it (`name(...) {`),
+    // -1 when absent. Same rule as PackageRegistry.HeaderParamCTypes.
+    public static int HeaderDefOffset(string text, string name) {
+        var from: int = 0
+        let nl: int = String_Length(name)
+        while (true) {
+            let rel: int = String_IndexOf(String_From(text, from), name + "(")
+            if (rel < 0) { return -1 }
+            let at: int = from + rel
+            from = at + nl
+            if (at > 0 && LspServer.IsIdentChar(String_Substring(text, at - 1, 1))) { continue }
+            let rest: string = String_From(text, at + nl + 1)
+            let close: int = String_IndexOf(rest, ")")
+            if (close < 0) { return -1 }
+            let plist: string = String_Substring(rest, 0, close)
+            if (String_Contains(plist, "(")) { continue }
+            let after: string = String_TrimStart(String_From(rest, close + 1))
+            if (!String_StartsWith(after, "{")) { continue }
+            return at
+        }
+        return -1
+    }
+
+    // Where `name` is defined: the package header, else one of the
+    // headers it includes with `#include "..."` from its own directory
+    // (net-http keeps WsSession in a sub-header). Returns the offset in
+    // that file's text and puts its path in `pathOut`; -1 when absent.
+    private int FindHeaderDef(string hdr, string name, List<string> pathOut) {
+        let text: string = this.HeaderText(hdr)
+        let off: int = LspServer.HeaderDefOffset(text, name)
+        if (off >= 0) {
+            pathOut.Add(hdr)
+            return off
+        }
+        let slash: int = String_LastIndexOf(hdr, "/")
+        if (slash < 0) { return -1 }
+        let dir: string = String_Substring(hdr, 0, slash + 1)
+        let lines: List<string> = String_Split(text, "\n")
+        let n: int = lines.Count()
+        for i in 0..n {
+            let t: string = String_Trim(lines.Get(i))
+            if (!String_StartsWith(t, "#include \"")) { continue }
+            let rest: string = String_From(t, 10)
+            let q: int = String_IndexOf(rest, "\"")
+            if (q <= 0) { continue }
+            let sub: string = dir + String_Substring(rest, 0, q)
+            let subText: string = this.HeaderText(sub)
+            let subOff: int = LspServer.HeaderDefOffset(subText, name)
+            if (subOff >= 0) {
+                pathOut.Add(sub)
+                return subOff
+            }
+        }
+        return -1
+    }
+
+    // "a: T, b: U" for the C definition of `name` at `off`.
+    private static string HeaderParamsDisplay(FullResolver resolver, string text, int off, string name) {
+        let rest: string = String_From(text, off + String_Length(name) + 1)
+        let close: int = String_IndexOf(rest, ")")
+        let plist: string = String_Trim(String_Substring(rest, 0, close))
+        if (String_Length(plist) == 0 || plist == "void") { return "" }
+        let ps: List<string> = String_Split(plist, ",")
+        let n: int = ps.Count()
+        var out: string = ""
+        for i in 0..n {
+            let p: string = String_Trim(ps.Get(i))
+            // Trailing identifier = the parameter name.
+            var e: int = String_Length(p)
+            while (e > 0 && LspServer.IsIdentChar(String_Substring(p, e - 1, 1))) { e = e - 1 }
+            var pname: string = String_From(p, e)
+            var ctype: string = String_Trim(String_Substring(p, 0, e))
+            if (String_Length(ctype) == 0) {
+                ctype = pname
+                pname = "_" + String_FromInt(i + 1)
+            }
+            if (i > 0) { out = out + ", " }
+            out = out + pname + ": " + resolver.DisplayTypeFromParamC(ctype)
+        }
+        return out
+    }
+
+    // Markdown signature of `Cls.M` when it is a package function or a
+    // builtin static function; "" otherwise.
+    private string StaticSignatureMarkdown(FullResolver resolver, string cls, string member) {
+        let g: string = resolver.StaticFuncGlobal(cls, member)
+        if (String_Length(g) == 0) { return "" }
+        var params: string = "..."
+        let ns: string = resolver.PackageNsOf(cls)
+        if (String_Length(ns) > 0) {
+            let where: List<string> = new List<string>()
+            let off: int = this.FindHeaderDef(resolver.PackageHeaderOf(ns), g, where)
+            if (off >= 0) { params = LspServer.HeaderParamsDisplay(resolver, this.HeaderText(where.Get(0)), off, g) }
+        }
+        var sig: string = cls + "." + member + "(" + params + ")"
+        var rt: string = resolver.GlobalTypeOf(g)
+        if (String_Length(rt) > 0) { rt = resolver.DisplayTypeFromParamC(rt) }
+        if (String_Length(rt) > 0 && rt != "void" && rt != "?") { sig = sig + ": " + rt }
+        return "```amalgame\n" + sig + "\n```"
+    }
+
+    // Send the definition of a package function `Cls.M` (its line in
+    // the package's runtime header). False when it is not one.
+    private bool SendStaticDefinition(int id, FullResolver resolver, string cls, string member) {
+        let ns: string = resolver.PackageNsOf(cls)
+        if (String_Length(ns) == 0) { return false }
+        let g: string = resolver.StaticFuncGlobal(cls, member)
+        if (String_Length(g) == 0) { return false }
+        let where: List<string> = new List<string>()
+        let off: int = this.FindHeaderDef(resolver.PackageHeaderOf(ns), g, where)
+        if (off < 0) { return false }
+        let hdr: string = where.Get(0)
+        let text: string = this.HeaderText(hdr)
+        let before: List<string> = String_Split(String_Substring(text, 0, off), "\n")
+        let line: int = before.Count()
+        let lastLine: string = before.Get(line - 1)
+        this.SendDefinitionLocation(id, hdr, line, String_Length(lastLine) + 1, g)
+        return true
     }
 
     // Linear lookup over the cached sibling paths. Used by the
@@ -778,6 +1174,26 @@ public class LspServer {
         // workspace iteration order — first-match wins. Good
         // enough for v1; the typechecker's per-call dispatch
         // resolution can refine this later.
+        // #813: `Cls.M` on a class declared anywhere the resolver looks
+        // (workspace, package facades, bundled stdlib facades), then on a
+        // package or builtin static class (signature from the package's
+        // runtime header).
+        if (node.Kind == NodeKind.MEMBER && node.Left != null && node.Left.Kind == NodeKind.IDENTIFIER) {
+            let cls: string = node.Left.Name
+            let where: List<string> = new List<string>()
+            let cm: AstNode? = LspServer.FindClassMember(resolver, cls, node.Name, where)
+            var md: string = ""
+            if (cm != null && cm.Kind == NodeKind.METHOD_DECL) {
+                md = LspServer.FormatMethodSignatureMarkdown(cm)
+            } else if (cm == null) {
+                md = this.StaticSignatureMarkdown(resolver, cls, node.Name)
+            }
+            if (String_Length(md) > 0) {
+                let bodyMd = "{\"jsonrpc\":\"2.0\",\"id\":" + String_FromInt(id) + ",\"result\":{\"contents\":{\"kind\":\"markdown\",\"value\":\"" + Json.EscapeString(md) + "\"}}}"
+                this.Send(bodyMd)
+                return
+            }
+        }
         if (String_Length(node.Name) > 0 && node.Kind != NodeKind.LITERAL_STRING && node.Kind != NodeKind.LITERAL_INT) {
             let method: AstNode? = LspServer.FindMethodDeclByName(prog, node.Name)
             if (method != null) {
@@ -951,6 +1367,28 @@ public class LspServer {
         }
 
         let enclosing: AstNode? = LspServer.FindEnclosingMethod(prog, targetLine)
+
+        // #813: `Cls.M` where Cls is a class name (not a local): its
+        // declaration in any program the resolver knows (workspace,
+        // package facades, stdlib facades), else the package function's
+        // definition in the runtime header.
+        if (node.Kind == NodeKind.MEMBER && node.Left != null && node.Left.Kind == NodeKind.IDENTIFIER) {
+            var isLocal: bool = false
+            if (enclosing != null) {
+                if (LspServer.LookupLocalInMethod(enclosing, node.Left.Name) != null) { isLocal = true }
+            }
+            if (!isLocal) {
+                let where: List<string> = new List<string>()
+                let cm: AstNode? = LspServer.FindClassMember(resolver, node.Left.Name, node.Name, where)
+                if (cm != null) {
+                    var cmPath: string = where.Get(0)
+                    if (String_Length(cmPath) == 0) { cmPath = path }
+                    this.SendDefinitionLocation(id, cmPath, cm.Line, cm.Column, cm.Name)
+                    return
+                }
+                if (this.SendStaticDefinition(id, resolver, node.Left.Name, node.Name)) { return }
+            }
+        }
 
         // Member-def first: when the click lands on the right side
         // of a MEMBER expression (e.g. `obj.method` / `obj.field`),
@@ -2248,6 +2686,16 @@ public class LspServer {
                 char* out = (char*) GC_MALLOC(n + 1);
                 memcpy(out, src, n + 1);
                 return (code_string) out;
+            #elif defined(__FreeBSD__)
+                /* FreeBSD does not mount /proc by default: ask the kernel. */
+                char buf[4096];
+                int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1 };
+                size_t len = sizeof(buf);
+                if (sysctl(mib, 4, buf, &len, NULL, 0) != 0 || len <= 1) { return (code_string) ""; }
+                size_t n = strlen(buf);
+                char* out = (char*) GC_MALLOC(n + 1);
+                memcpy(out, buf, n + 1);
+                return (code_string) out;
             #else
                 char buf[4096];
                 ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
@@ -3024,18 +3472,34 @@ public class LspServer {
         // the migrate / Json test suite.
         let members: MemberTable = resolver.Members
         let mc: int = members.MemberCountFor(bare)
-        if (mc == 0) {
+        // #813: plus the functions of a builtin or package static class
+        // (String.Length, PostgreSQL.Query, ...), which are globals.
+        let statics: List<string> = LspServer.StaticMembersOf(resolver, bare)
+        let sn: int = statics.Count()
+        if (mc == 0 && sn == 0) {
             // No known members → fall back to empty rather than
             // surprising the user with a global dump for an unknown
             // type.
             this.SendEmptyCompletion(id)
             return
         }
+        let listed: List<string> = new List<string>()
         var items = ""
         var first = true
+        for si in 0..sn {
+            let entry: string = statics.Get(si)
+            let bar: int = String_IndexOf(entry, "|")
+            let sname: string = String_Substring(entry, 0, bar)
+            let stype: string = String_From(entry, bar + 1)
+            listed.Add(sname)
+            if (!first) { items = items + "," }
+            items = items + "{\"label\":\"" + Json.EscapeString(sname) + "\",\"kind\":3,\"detail\":\"" + Json.EscapeString(stype) + "\"}"
+            first = false
+        }
         for i in 0..mc {
             let name: string = members.MemberNameForAt(bare, i)
             if (String_Length(name) == 0) { continue }
+            if (LspServer.ContainsString(listed, name)) { continue }
             let mtype: string = members.Get(bare, name)
             // Heuristic: a bare type marker like "void" / "int" /
             // "string" on a member is a method's return type, so use
@@ -3113,6 +3577,10 @@ public class LspServer {
             // (DeclareGlobal(name, name, false) for ENUM_DECL and
             // CLASS_DECL). That's the right thing to return for
             // member completion.
+            // Builtin static classes (String, File, ...) and package
+            // classes are declared with the marker "type": the class
+            // is the identifier itself (#813).
+            if (t == "type") { return ident }
             if (String_Length(t) > 0 && t != "?") { return t }
         }
         // Local-variable text scan: walk the file looking for the

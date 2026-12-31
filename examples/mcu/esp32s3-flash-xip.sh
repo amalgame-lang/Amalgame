@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # esp32s3-flash-xip.sh — build an .am as a flash-XIP image and flash a real board
 # (B0c). Two stages, no ESP-IDF bootloader, no FreeRTOS, no ESPHome:
 #   - payload : the amc program, .text+.literal -> IROM (flash, I-cache),

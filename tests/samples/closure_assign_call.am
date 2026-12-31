@@ -1,0 +1,73 @@
+namespace Demo
+
+// A lambda on the right of a plain assignment (#757), and a call on the
+// result of a call returning a closure, `f(a)(b)` (#756).
+
+public class Maker {
+    public Champ: Closure<int, int>
+
+    public Maker() {
+        this.Champ = n => n * 2
+    }
+
+    public static Closure<int, int> Adder(k: int) {
+        return n => n + k
+    }
+
+    public Closure<int, int> Times(k: int) {
+        return n => n * k
+    }
+
+    public Closure<int, string> Label(p: string) {
+        return n => p + String_FromInt(n)
+    }
+
+    public static Closure<int, int, int> Sum() {
+        return (x, y) => x + y
+    }
+
+    public int TwiceThis() {
+        return this.Times(2)(21)
+    }
+
+    public static int Unqualified() {
+        return Adder(1)(41)
+    }
+}
+
+public class Program {
+    public static void Check(bool ok, string label) {
+        if (ok) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label)
+        }
+    }
+
+    public static void Main() {
+        // #757
+        let m = new Maker()
+        let f = m.Champ
+        Program.Check(f(4) == 8, "assign lambda to field")
+        var h: Closure<int, int> = n => n + 1
+        h = n => n + 2
+        Program.Check(h(4) == 6, "assign lambda to local")
+        let k: int = 3
+        h = (x) => x * k
+        Program.Check(h(5) == 15, "assign parenthesized lambda with capture")
+        h = n => {
+            return n - 1
+        }
+        Program.Check(h(5) == 4, "assign block lambda")
+
+        // #756
+        Program.Check(Maker.Adder(2)(5) == 7, "static call result called")
+        Program.Check(m.Times(3)(5) == 15, "instance call result called")
+        Program.Check(m.Label("n=")(7) == "n=7", "call result returning string")
+        Program.Check(Maker.Sum()(4, 6) == 10, "call result with two arguments")
+        Program.Check(m.TwiceThis() == 42, "this call result called")
+        Program.Check(Maker.Unqualified() == 42, "unqualified call result called")
+        let add2 = Maker.Adder(2)
+        Program.Check(add2(7) == 9, "closure local unchanged")
+    }
+}

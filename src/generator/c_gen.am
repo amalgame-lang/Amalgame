@@ -55,6 +55,32 @@ public class Emitter {
         this.Indent = this.Indent - 1
     }
 
+    // #768: line bookkeeping to move a struct body earlier. Only
+    // meaningful when not streaming (lines kept in memory).
+    public bool IsStreaming() { return this.Streaming }
+
+    public int LineCount() { return this.Lines.Count() }
+
+    // Remove lines [from, to) and return them joined by "\n".
+    public string TakeLines(int from, int to) {
+        var text: string = ""
+        for i in from..to {
+            if (i > from) { text = text + "\n" }
+            text = text + this.Lines.Get(i)
+        }
+        var k: int = to - 1
+        while (k >= from) {
+            this.Lines.RemoveAt(k)
+            k = k - 1
+        }
+        return text
+    }
+
+    // Put `text` (one or more lines) before line `at`.
+    public void InsertBefore(int at, string text) {
+        this.Lines.Set(at, text + "\n" + this.Lines.Get(at))
+    }
+
     public string GetOutput() {
         var result = ""
         let count = this.Lines.Count()
@@ -75,6 +101,11 @@ public class CGen {
     private LocalTypeCType: List<string>
     // Current class being emitted (for this.Field list element type lookup)
     private CurrentClass:   string
+    // #815: while a constructor (or a super helper) body is emitted, the
+    // static helper a `super(...)` statement calls and the parent's C
+    // name ("" / "" outside, helper "" when the parent has no ctor).
+    private SuperCallFn:    string
+    private SuperParentC:   string
     private CurrentRetType: string
     // #748: C return type of the method being emitted (non-tuple), so a
     // `return new Square()` in a method returning Shape gets an upcast.
@@ -164,6 +195,8 @@ public class CGen {
     private TryFinals: List<AstNode>
     private LoopTryBase: List<int>
     private TryCounter: int
+    // Temporaries of the left-to-right string concatenation (ConcatC).
+    private ConcatCounter: int
     // Locals assigned inside a try / catch / finally of the function
     // being emitted (see CollectTryAssigned): declared volatile.
     private TryAssigned: List<string>
@@ -286,12 +319,35 @@ public class CGen {
     // (filled in pass 1, before any body is emitted).
     public ClassParentC:       Map<string, string>
     public MethodDeclByCallee: Map<string, AstNode>
-    // #748: field names (CSV) in struct order, and in the order EmitClass
-    // registers them (own fields first, then the copied parent fields:
-    // that is what a grandchild copies). An upcast is a plain pointer cast
-    // only when the base layout is a prefix of the subclass layout.
-    public ClassLayoutC:       Map<string, string>
-    public ClassFieldOrderC:   Map<string, string>
+    // #803: class declaration by mangled C name (field initialisers of
+    // the ancestors run in a subclass constructor).
+    public ClassDeclC:         Map<string, AstNode>
+    // #748: virtual dispatch plan (see DispatchPlan), the namespace of the
+    // file whose classes are being registered, the dispatcher that
+    // replaces a method symbol at a call site ("<C>_<M>" ->
+    // "<C>_<M>__vcall"), and the struct members each class was emitted
+    // with ("ctype|name" lines), copied by its subclasses.
+    public Plan:          DispatchPlan
+    private CurUnit:      string
+    public VCallFor:      Map<string, string>
+    private StructLinesC: Map<string, string>
+    // #768: local classes whose struct body is not emitted yet, the ones
+    // a method already emitted reads a field of (value: the line to move
+    // the body above).
+    private StructPending: Map<string, string>
+    private StructNeeded:  Map<string, string>
+    private StructPendingN: int
+    // #768: line where the decl (or lambda bodies) being emitted starts,
+    // and where each local enum body starts ("-1" until emitted).
+    private CurAnchor:     int
+    private LocalEnumLine: Map<string, string>
+    private VtMembersMemo: Map<string, string>
+    // C type of each algebraic-enum payload field, keyed
+    // "Enum.Variant.<index>" (match-expression binders).
+    private AlgPayloadCType: Map<string, string>
+    // Variants of each algebraic enum, keyed "Enum.Variant" (C enum
+    // name), value "1" when the variant carries a payload, "0" if not.
+    private AlgVariants: Map<string, string>
 
     // Classes declared in the current compilation unit, accumulated by
     // EmitForwardDecl during AddFilePass1. Lets EmitCalleeStr / TypeToC
@@ -329,6 +385,8 @@ public class CGen {
         this.LocalTypeNames = new List<string>()
         this.LocalTypeCType = new List<string>()
         this.CurrentClass   = ""
+        this.SuperCallFn    = ""
+        this.SuperParentC   = ""
         this.CurrentRetType = ""
         this.CurrentRetUpcastC = ""
         this.CurrentLambdaRetC = ""
@@ -352,6 +410,7 @@ public class CGen {
         this.MethodVariadicNames = new List<string>()
         this.MethodVariadicArity = new List<int>()
         this.LambdaCounter     = 0
+        this.ConcatCounter     = 0
         this.InLambdaBody      = false
         this.AmmFile           = false
         this.AmmIncluded       = false
@@ -391,8 +450,19 @@ public class CGen {
         this.IfaceNodes        = new List<AstNode>()
         this.ClassParentC      = new Map<string, string>()
         this.MethodDeclByCallee = new Map<string, AstNode>()
-        this.ClassLayoutC      = new Map<string, string>()
-        this.ClassFieldOrderC  = new Map<string, string>()
+        this.ClassDeclC        = new Map<string, AstNode>()
+        this.Plan             = new DispatchPlan()
+        this.CurUnit           = ""
+        this.VCallFor          = new Map<string, string>()
+        this.StructLinesC      = new Map<string, string>()
+        this.StructPending     = new Map<string, string>()
+        this.StructNeeded      = new Map<string, string>()
+        this.StructPendingN    = 0
+        this.CurAnchor         = 0
+        this.LocalEnumLine     = new Map<string, string>()
+        this.VtMembersMemo     = new Map<string, string>()
+        this.AlgPayloadCType   = new Map<string, string>()
+        this.AlgVariants       = new Map<string, string>()
         this.ParamIfaceKeys    = new List<string>()
         this.ParamIfaceVals    = new List<string>()
         this.CurrentSource     = ""
@@ -474,6 +544,8 @@ public class CGen {
         // see AddFilePass2 for the rationale.
         this.EmitConstructorForwards(prog)
         this.EmitStaticFieldForwards(prog)
+        // #748: vtables of the classes that dispatch virtually.
+        this.EmitVtForwards(prog)
         this.Out.EmitBlank()
         for j in 0..decls {
             let decl = prog.Children.Get(j)
@@ -554,6 +626,7 @@ public class CGen {
     }
 
     public void AddFilePass1(AstNode prog) {
+        this.CurUnit = prog.Str
         let decls = prog.Children.Count()
         for i in 0..decls {
             let decl = prog.Children.Get(i)
@@ -593,12 +666,100 @@ public class CGen {
         }
         this.EmitConstructorForwards(prog)
         this.EmitMethodForwards(prog)
+        this.RegisterClassTypesEarly(prog)
         this.EmitStaticFieldForwards(prog)
+        // #748: vtables of the classes that dispatch virtually.
+        this.EmitVtForwards(prog)
         // Phase A — assign ids and emit env struct + forward decl for
         // every lambda in this file. The fn bodies themselves land in
         // AddFilePass2Bodies so they can dereference fields on class
         // structs (like u->Name) whose bodies emit there.
         this.EmitLambdaForwards(prog)
+    }
+
+    // #768: method and field types of every class, known before any body
+    // is emitted. EmitClass records them again (same values) when the
+    // class itself is emitted; until then, a method of a class emitted
+    // earlier that calls `Later.Of(...)` or reads `later.Name` saw no
+    // type (a `void*` local, a field read on it that gcc refused).
+    private void RegisterClassTypesEarly(AstNode prog) {
+        let saved: string = this.CurrentClass
+        let decls = prog.Children.Count()
+        for i in 0..decls {
+            let decl = prog.Children.Get(i)
+            if (decl.Kind == NodeKind.ENUM_DECL) {
+                let en: string = this.SymName(decl.Name)
+                if (!this.LocalEnumLine.Has(en)) { this.LocalEnumLine.Set(en, "-1") }
+                continue
+            }
+            if (decl.Kind != NodeKind.CLASS_DECL || decl.Flag2) { continue }
+            let name: string = this.SymName(decl.Name)
+            if (!this.Out.IsStreaming() && !this.StructPending.Has(name)) {
+                this.StructPending.Set(name, "1")
+                this.StructPendingN = this.StructPendingN + 1
+            }
+            this.CurrentClass = name
+            this.RegisterFieldTypes(decl, name)
+            let mc: int = decl.Children.Count()
+            for j in 0..mc {
+                let m = decl.Children.Get(j)
+                if (m.Kind == NodeKind.METHOD_DECL && m.Name != decl.Name && !m.Flag3) {
+                    this.MethodRetSet(name, m.Name, this.TypeToC(m.Str))
+                    this.MethodRetRawSet(name, m.Name, m.Str)
+                }
+            }
+        }
+        this.CurrentClass = saved
+    }
+
+    // #768: a field of C class type `ctype` (pointer or not) is read in
+    // code emitted now. If that class's struct body comes later, note it:
+    // EmitClass then moves the body above the decl being emitted now.
+    private void NoteFieldRead(string ctype) {
+        if (this.StructPendingN == 0 || this.Out.IsStreaming()) { return }
+        let bare: string = String_Trim(String_Replace(ctype, "*", ""))
+        if (String_Length(bare) == 0) { return }
+        if (this.StructPending.Has(bare) && this.StructPending.Get(bare) == "1" && !this.StructNeeded.Has(bare)) {
+            this.StructNeeded.Set(bare, String_FromInt(this.CurAnchor))
+        }
+    }
+
+    // A simple enum of a package: its full body is emitted with the
+    // package's declarations, before any body of this compile.
+    private bool IsEnumType(string ct) {
+        let n: int = this.ExternalEnums.Count()
+        for i in 0..n {
+            if (this.ExternalEnumNsArr.Get(i) + "_" + this.ExternalEnums.Get(i) == ct) { return true }
+        }
+        return false
+    }
+
+    // True when the struct body of C class `c` can stand at line `at`:
+    // every member (lines "ctype|name") is a pointer, a scalar, an
+    // interface value, a package enum or a local enum whose body is
+    // above `at`.
+    private bool StructMovable(string c, int at) {
+        if (!this.StructLinesC.Has(c)) { return false }
+        let rows: List<string> = String_Split(this.StructLinesC.Get(c), "\n")
+        let n: int = rows.Count()
+        for i in 0..n {
+            let row: string = rows.Get(i)
+            if (String_Length(row) == 0) { continue }
+            let bar: int = String_LastIndexOf(row, "|")
+            if (bar < 0) { return false }
+            let ct: string = String_Trim(String_Substring(row, 0, bar))
+            if (String_EndsWith(ct, "*")) { continue }
+            if (ct == "i64" || ct == "i32" || ct == "double" || ct == "float" || ct == "f64" || ct == "f32" || ct == "u8" || ct == "int" || ct == "char" || ct == "code_bool" || ct == "code_string" || ct == "bool") { continue }
+            if (this.IsInterface(ct)) { continue }
+            if (this.LocalEnumLine.Has(ct)) {
+                let el: int = String_ToInt(this.LocalEnumLine.Get(ct))
+                if (el >= 0 && el < at) { continue }
+                return false
+            }
+            if (this.IsEnumType(ct)) { continue }
+            return false
+        }
+        return true
     }
 
     // Pass 2b — bodies only. Class struct + method bodies, lambda fn
@@ -621,6 +782,7 @@ public class CGen {
         // Phase C — emit each lambda fn body. Class struct bodies are
         // now visible, so typed param unboxing (e.g. `Probe_User* u =
         // (Probe_User*)__arg0;` followed by `u->Name`) lowers cleanly.
+        if (!this.Out.IsStreaming()) { this.CurAnchor = this.Out.LineCount() }
         this.EmitLambdaBodies(prog)
     }
 
@@ -694,6 +856,159 @@ public class CGen {
                 this.Out.EmitLine("#define " + sym + " (*" + sym + "__ref())")
             }
         }
+    }
+
+    // #803: instance field initialisers (`public N: int = 8`), run by the
+    // constructor right after the allocation, before its body. A zero
+    // initialiser (0, 0.0, false, null) is skipped: the allocation is
+    // already zeroed, so the generated C stays the same for it.
+    private bool FieldInitIsZero(AstNode init) {
+        let k = init.Kind
+        if (k == NodeKind.LITERAL_NULL) { return true }
+        if (k == NodeKind.LITERAL_BOOL) { return !init.Flag }
+        if (k == NodeKind.LITERAL_INT) { return init.Str == "0" }
+        if (k == NodeKind.LITERAL_FLOAT) { return init.Str == "0.0" }
+        return false
+    }
+
+    // `name` is the class's mangled C name: the ancestors' initialisers
+    // run first, outermost first.
+    private void EmitFieldInits(AstNode cls, string name) {
+        if (this.ClassParentC.Has(name)) {
+            let pc: string = this.ClassParentC.Get(name)
+            if (this.ClassDeclC.Has(pc)) { this.EmitFieldInits(this.ClassDeclC.Get(pc), pc) }
+        }
+        let mc: int = cls.Children.Count()
+        for i in 0..mc {
+            let m: AstNode = cls.Children.Get(i)
+            if (m.Kind != NodeKind.VAR_DECL || m.Flag3 || m.Left == null) { continue }
+            if (this.FieldInitIsZero(m.Left)) { continue }
+            this.Out.EmitLine("self->" + m.Name + " = " + this.EmitExprStr(m.Left) + ";")
+        }
+    }
+
+    // ── super(...) (#815) ──────────────────────────────
+    //
+    // `super(args)`, the first statement of a subclass constructor, runs
+    // the parent constructor's body on the object being built. The
+    // parent's `_new` allocates, so its body is emitted again as a static
+    // helper of the subclass, `<Sub>__super_<Parent>(Parent* self, ...)`,
+    // with the parent as the current class. A parent constructor that
+    // starts with super(...) gets its own helper for the grandparent.
+    // Field initialisers of every ancestor already ran (EmitFieldInits).
+    // Classes whose constructors do not call super(...) emit no new C.
+
+    private bool CtorStartsWithSuper(AstNode ctor) {
+        if (ctor.Body == null) { return false }
+        if (ctor.Body.Children.Count() == 0) { return false }
+        let first: AstNode = ctor.Body.Children.Get(0)
+        return TypeChecker.IsSuperCall(first)
+    }
+
+    private AstNode? CtorOf(AstNode cls) {
+        let mc: int = cls.Children.Count()
+        for i in 0..mc {
+            let m: AstNode = cls.Children.Get(i)
+            if (m.Kind == NodeKind.METHOD_DECL && m.Name == cls.Name) { return m }
+        }
+        return null
+    }
+
+    // Emit the helper that runs `parentC`'s constructor body for the
+    // subclass `childC` (and, first, the helpers its own super(...)
+    // needs). Returns the helper's name, "" when the parent has no
+    // constructor (super() is then a no-op).
+    private string EmitSuperHelpers(string childC, string parentC) {
+        if (!this.ClassDeclC.Has(parentC)) { return "" }
+        let pdecl: AstNode = this.ClassDeclC.Get(parentC)
+        let ctor: AstNode? = this.CtorOf(pdecl)
+        if (ctor == null) { return "" }
+        let c: AstNode = ctor
+        var innerFn: string = ""
+        var innerParent: string = ""
+        if (this.CtorStartsWithSuper(c) && this.ClassParentC.Has(parentC)) {
+            innerParent = this.ClassParentC.Get(parentC)
+            innerFn = this.EmitSuperHelpers(childC, innerParent)
+        }
+        let fn: string = childC + "__super_" + parentC
+        var sig: string = "static void " + fn + "(" + parentC + "* self"
+        let pcount: int = c.Params.Count()
+        for pi in 0..pcount {
+            let p: AstNode = c.Params.Get(pi)
+            if (p.Flag) {
+                sig = sig + ", AmalgameList* " + p.Name
+            } else {
+                sig = sig + ", " + this.TypeToC(p.Str) + " " + p.Name
+            }
+        }
+        this.Out.EmitLine(sig + ") {")
+        this.Out.Indent_()
+        let prevClass: string = this.CurrentClass
+        let prevFn: string = this.SuperCallFn
+        let prevParent: string = this.SuperParentC
+        this.CurrentClass = parentC
+        this.SuperCallFn  = innerFn
+        this.SuperParentC = innerParent
+        this.LocalTypeClear()
+        this.LocalTypeSet("self", parentC + "*")
+        for pi2 in 0..pcount {
+            let p2: AstNode = c.Params.Get(pi2)
+            if (p2.Flag) {
+                this.LocalTypeSet(p2.Name, "AmalgameList*")
+                this.TrackGenericLocal(p2.Name, "List<" + p2.Str + ">")
+            } else {
+                this.LocalTypeSet(p2.Name, this.TypeToC(p2.Str))
+            }
+        }
+        if (c.Body != null) {
+            this.EmitBlock(c.Body)
+        } else {
+            // Body-less constructor (data class): assign the params that
+            // name a field, as its `_new` does.
+            let fc: int = pdecl.Children.Count()
+            for pi3 in 0..pcount {
+                let p3: AstNode = c.Params.Get(pi3)
+                var hasField: bool = false
+                for fi in 0..fc {
+                    let f: AstNode = pdecl.Children.Get(fi)
+                    if (f.Kind == NodeKind.VAR_DECL && f.Name == p3.Name) { hasField = true }
+                }
+                if (hasField) { this.Out.EmitLine("self->" + p3.Name + " = " + p3.Name + ";") }
+            }
+        }
+        this.LocalTypeClear()
+        this.CurrentClass = prevClass
+        this.SuperCallFn  = prevFn
+        this.SuperParentC = prevParent
+        this.Out.Dedent()
+        this.Out.EmitLine("}")
+        this.Out.EmitBlank()
+        return fn
+    }
+
+    // The `super(args)` statement: a call of the current helper with
+    // `self` seen as the parent, the arguments coerced like `new
+    // Parent(args)`'s.
+    private void EmitSuperStmt(AstNode stmt) {
+        if (String_Length(this.SuperCallFn) == 0 || String_Length(this.SuperParentC) == 0) {
+            this.Out.EmitLine("/* super(): the parent has no constructor */")
+            return
+        }
+        let ctorKey: string = this.SuperParentC + "_new"
+        var call: string = this.SuperCallFn + "((" + this.SuperParentC + "*) self"
+        let argc: int = stmt.Args.Count()
+        let arity: int = this.MethodVariadicGet(ctorKey)
+        if (arity >= 0) {
+            for i in 0..argc {
+                if (i < arity) { call = call + ", " + this.EmitExprStr(stmt.Args.Get(i)) }
+            }
+            call = call + ", " + this.EmitVariadicTail(stmt, arity)
+        } else {
+            for i2 in 0..argc {
+                call = call + ", " + this.CoerceArg(ctorKey, i2, stmt.Args.Get(i2))
+            }
+        }
+        this.Out.EmitLine(call + ");")
     }
 
     private void EmitStaticFieldForwards(AstNode prog) {
@@ -866,32 +1181,20 @@ public class CGen {
 
     // ── Inheritance (#748) ────────────────────────────
     //
-    // A subclass struct starts with a copy of its parent's fields (see
+    // A subclass struct starts with a copy of its parent's struct (see
     // EmitClass), so a `Sub*` can be used as a `Base*`: the upcast is a
     // plain C pointer cast, emitted where a subclass value reaches a
     // base-typed slot (call argument, annotated local, assignment,
-    // return). Method calls stay statically bound to the receiver's
-    // declared class; a method the class does not declare is looked up
-    // in its ancestors.
+    // return). A method the class does not declare is looked up in its
+    // ancestors. A call to a method that a subclass overrides goes
+    // through the vtable of its hierarchy (see DispatchPlan and the
+    // "Virtual dispatch" section); every other call is a direct call.
 
     // Record `cls` (C name `mangled`): its parent and its methods.
     private void RegisterClassShape(AstNode cls, string mangled, string parentC) {
+        this.Plan.Add(this.CurUnit, cls, mangled)
         if (String_Length(parentC) > 0) { this.ClassParentC.Set(mangled, parentC) }
-        var own: string = ""
-        let fc: int = cls.Children.Count()
-        for fi in 0..fc {
-            let f: AstNode = cls.Children.Get(fi)
-            if (f.Kind == NodeKind.VAR_DECL) {
-                if (String_Length(own) > 0) { own = own + "," }
-                own = own + f.Name
-            }
-        }
-        var inherited: string = ""
-        if (String_Length(parentC) > 0 && this.ClassFieldOrderC.Has(parentC)) {
-            inherited = this.ClassFieldOrderC.Get(parentC)
-        }
-        this.ClassFieldOrderC.Set(mangled, this.JoinCsv(own, inherited))
-        this.ClassLayoutC.Set(mangled, this.JoinCsv(inherited, own))
+        this.ClassDeclC.Set(mangled, cls)
         let mc: int = cls.Children.Count()
         for i in 0..mc {
             let m: AstNode = cls.Children.Get(i)
@@ -919,25 +1222,62 @@ public class CGen {
         return a + "," + b
     }
 
+    // C name of the parent of C class `c`, "" if none. The plan resolves
+    // parents once every class (local and external) is registered, so a
+    // local class extending a package class finds its package parent.
+    private string ParentC(string c) {
+        let k: string = this.Plan.KeyOfC(c)
+        if (String_Length(k) > 0) {
+            let pk: string = this.Plan.ParentOf(k)
+            if (String_Length(pk) > 0) {
+                let pc: string = this.Plan.CNameOf(pk)
+                if (String_Length(pc) > 0) { return pc }
+            }
+        }
+        if (this.ClassParentC.Has(c)) { return this.ClassParentC.Get(c) }
+        return ""
+    }
+
+    // Field names of C class `c` in struct order: its parent's layout,
+    // then its own fields. "?" when the class is unknown.
+    private string LayoutCsvC(string c, int depth) {
+        let k: string = this.Plan.KeyOfC(c)
+        if (String_Length(k) == 0 || depth > 64) { return "?" }
+        let d: AstNode = this.Plan.DeclOf(k)
+        if (d == null) { return "?" }
+        var own: string = ""
+        let fc: int = d.Children.Count()
+        for fi in 0..fc {
+            let f: AstNode = d.Children.Get(fi)
+            if (f.Kind == NodeKind.VAR_DECL) {
+                if (String_Length(own) > 0) { own = own + "," }
+                own = own + f.Name
+            }
+        }
+        let p: string = this.ParentC(c)
+        if (String_Length(p) == 0) { return own }
+        let inh: string = this.LayoutCsvC(p, depth + 1)
+        if (inh == "?") { return "?" }
+        return this.JoinCsv(inh, own)
+    }
+
     // True when the struct of C class `base` is a prefix of the struct of
-    // `sub`, so a `sub*` can be read as a `base*`. Not the case today for
-    // a grandchild whose parent and grandparent both declare fields
-    // (EmitClass copies the parent's fields in registration order).
+    // `sub`, so a `sub*` can be read as a `base*`.
     private bool LayoutPrefixC(string sub, string base) {
-        if (!this.ClassLayoutC.Has(sub) || !this.ClassLayoutC.Has(base)) { return false }
-        let ls: string = this.ClassLayoutC.Get(sub)
-        let lb: string = this.ClassLayoutC.Get(base)
+        let ls: string = this.LayoutCsvC(sub, 0)
+        let lb: string = this.LayoutCsvC(base, 0)
+        if (ls == "?" || lb == "?") { return false }
         if (String_Length(lb) == 0 || ls == lb) { return true }
         return String_StartsWith(ls, lb + ",")
     }
 
     // True when C class `sub` strictly derives from C class `base`.
     private bool IsSubclassC(string sub, string base) {
-        var cur: string = sub
+        var cur: string = this.ParentC(sub)
         var hops: int = 0
-        while (this.ClassParentC.Has(cur) && hops < 64) {
-            cur = this.ClassParentC.Get(cur)
+        while (String_Length(cur) > 0 && hops < 64) {
             if (cur == base) { return true }
+            cur = this.ParentC(cur)
             hops = hops + 1
         }
         return false
@@ -967,17 +1307,229 @@ public class CGen {
         if (!String_EndsWith(callee, suffix)) { return "" }
         if (this.MethodDeclByCallee.Has(callee)) { return "" }
         let recvC: string = String_Substring(callee, 0, String_Length(callee) - String_Length(suffix))
-        var cur: string = recvC
+        var cur: string = this.ParentC(recvC)
         var hops: int = 0
-        while (this.ClassParentC.Has(cur) && hops < 64) {
-            cur = this.ClassParentC.Get(cur)
+        while (String_Length(cur) > 0 && hops < 64) {
             if (this.MethodDeclByCallee.Has(cur + suffix)) {
                 if (this.LayoutPrefixC(recvC, cur)) { return cur }
                 return ""
             }
+            cur = this.ParentC(cur)
             hops = hops + 1
         }
         return ""
+    }
+
+    // ── Virtual dispatch (#748) ───────────────────────
+    //
+    // For a class C of a hierarchy that carries a vtable (DispatchPlan):
+    //   struct C__vt { R (*M)(void* self, P p); ... };   one fn per slot
+    //   R C_M__vthunk(void* self, P p);   C's implementation of slot M,
+    //                                     for every slot C fills itself
+    //   static inline R C_M__vcall(C* self, P p)          the dispatcher
+    //   static const struct C__vt C__vtbl = { ... };     C's vtable
+    // The root's struct starts with `const void* __amc_vt;` (so every
+    // class of the hierarchy has it at offset 0), C_new stores &C__vtbl
+    // there, and a call to M on a C receiver calls C_M__vcall instead of
+    // C_M. C_M itself keeps its name and meaning (C's implementation).
+    // Classes outside such hierarchies are emitted exactly as before.
+
+    // Plan key of C class `c` when it carries a vtable pointer, else "".
+    private string VtKeyOfC(string c) {
+        if (this.Plan.Empty()) { return "" }
+        let k: string = this.Plan.KeyOfC(c)
+        if (String_Length(k) == 0) { return "" }
+        if (!this.Plan.HasVt(k)) { return "" }
+        return k
+    }
+
+    // ", P1 a, P2 b" for the parameters of `m`.
+    private string VtParamsC(AstNode m) {
+        var s: string = ""
+        let pc: int = m.Params.Count()
+        for i in 0..pc {
+            let p: AstNode = m.Params.Get(i)
+            s = s + ", " + this.TypeToC(p.Str) + " " + p.Name
+        }
+        return s
+    }
+
+    // ", a, b" for the parameters of `m`.
+    private string VtArgsC(AstNode m) {
+        var s: string = ""
+        let pc: int = m.Params.Count()
+        for i in 0..pc {
+            let mp: AstNode = m.Params.Get(i)
+            s = s + ", " + mp.Name
+        }
+        return s
+    }
+
+    // Struct members ("ctype|name") of a class of a vtable hierarchy: the
+    // parent's members (or the vtable pointer for the root), then its own
+    // fields. Computed from the declarations, so it does not depend on
+    // the order in which classes are emitted.
+    private List<string> VtStructMembers(string c, int depth) {
+        if (this.VtMembersMemo.Has(c)) { return String_Split(this.VtMembersMemo.Get(c), "\n") }
+        let out: List<string> = new List<string>()
+        let k: string = this.Plan.KeyOfC(c)
+        if (String_Length(k) == 0 || depth > 64) { return out }
+        let d: AstNode = this.Plan.DeclOf(k)
+        if (d == null) { return out }
+        let p: string = this.ParentC(c)
+        if (String_Length(p) > 0) {
+            let inh: List<string> = this.VtStructMembers(p, depth + 1)
+            let ic: int = inh.Count()
+            for i in 0..ic {
+                if (String_Length(inh.Get(i)) > 0) { out.Add(inh.Get(i)) }
+            }
+        } else {
+            out.Add("const void*|__amc_vt")
+        }
+        let fc: int = d.Children.Count()
+        for fi in 0..fc {
+            let f: AstNode = d.Children.Get(fi)
+            if (f.Kind == NodeKind.VAR_DECL) { out.Add(this.TypeToC(f.Str) + "|" + f.Name) }
+        }
+        var joined: string = ""
+        let oc: int = out.Count()
+        for i in 0..oc {
+            if (i > 0) { joined = joined + "\n" }
+            joined = joined + out.Get(i)
+        }
+        this.VtMembersMemo.Set(c, joined)
+        return out
+    }
+
+    // Vtable struct, thunk prototypes and dispatchers of class `c` (plan
+    // key `key`). Registers the dispatchers for the call sites.
+    private void EmitVtDecls(string key, string c) {
+        let slots: List<string> = this.Plan.Slots(key)
+        let sc: int = slots.Count()
+        if (sc == 0) { return }
+        this.Out.EmitLine("struct " + c + "__vt {")
+        this.Out.Indent_()
+        for si in 0..sc {
+            let s: string = slots.Get(si)
+            let im: AstNode = this.Plan.EligibleMethod(this.Plan.SlotIntro(key, s), s)
+            if (im == null) { continue }
+            this.Out.EmitLine(this.TypeToC(im.Str) + " (*" + s + ")(void* self" + this.VtParamsC(im) + ");")
+        }
+        this.Out.Dedent()
+        this.Out.EmitLine("};")
+        for si in 0..sc {
+            let s: string = slots.Get(si)
+            if (this.Plan.SlotOwner(key, s) != key) { continue }
+            let m: AstNode = this.Plan.EligibleMethod(key, s)
+            if (m == null) { continue }
+            let retC: string = this.TypeToC(m.Str)
+            this.Out.EmitLine(retC + " " + c + "_" + s + "__vthunk(void* self" + this.VtParamsC(m) + ");")
+            var ret: string = "return "
+            if (retC == "void") { ret = "" }
+            this.Out.EmitLine("static inline " + retC + " " + c + "_" + s + "__vcall(" + c + "* self" + this.VtParamsC(m) + ") { " + ret + "((const struct " + c + "__vt*)(*(const void* const*)self))->" + s + "(self" + this.VtArgsC(m) + "); }")
+            this.VCallFor.Set(c + "_" + s, c + "_" + s + "__vcall")
+        }
+        this.Out.EmitBlank()
+    }
+
+    // Thunk bodies and the vtable of local class `c` (after its struct).
+    private void EmitVtDefs(string key, string c) {
+        let slots: List<string> = this.Plan.Slots(key)
+        let sc: int = slots.Count()
+        if (sc == 0) { return }
+        for si in 0..sc {
+            let s: string = slots.Get(si)
+            if (this.Plan.SlotOwner(key, s) != key) { continue }
+            let m: AstNode = this.Plan.EligibleMethod(key, s)
+            if (m == null) { continue }
+            let retC: string = this.TypeToC(m.Str)
+            var ret: string = "return "
+            if (retC == "void") { ret = "" }
+            this.Out.EmitLine(retC + " " + c + "_" + s + "__vthunk(void* self" + this.VtParamsC(m) + ") { " + ret + c + "_" + s + "((" + c + "*)self" + this.VtArgsC(m) + "); }")
+        }
+        var line: string = "static const struct " + c + "__vt " + c + "__vtbl = { "
+        for si in 0..sc {
+            let s: string = slots.Get(si)
+            if (si > 0) { line = line + ", " }
+            line = line + this.Plan.CNameOf(this.Plan.SlotOwner(key, s)) + "_" + s + "__vthunk"
+        }
+        this.Out.EmitLine(line + " };")
+        this.Out.EmitBlank()
+    }
+
+    // Local classes of `prog` that carry a vtable: their declarations.
+    private void EmitVtForwards(AstNode prog) {
+        if (this.Plan.Empty()) { return }
+        let decls = prog.Children.Count()
+        for i in 0..decls {
+            let decl = prog.Children.Get(i)
+            if (decl.Kind == NodeKind.CLASS_DECL && !decl.Flag2) {
+                let c: string = this.SymName(decl.Name)
+                let k: string = this.VtKeyOfC(c)
+                if (String_Length(k) > 0) { this.EmitVtDecls(k, c) }
+            }
+        }
+    }
+
+    // `self->__amc_vt = &C__vtbl;` in C_new, for a class with slots.
+    private void EmitVtStore(string c) {
+        let k: string = this.VtKeyOfC(c)
+        if (String_Length(k) == 0) { return }
+        let vs: List<string> = this.Plan.Slots(k)
+        if (vs.Count() == 0) { return }
+        this.Out.EmitLine("self->__amc_vt = &" + c + "__vtbl;")
+    }
+
+    // Emit a struct body's members for class `c`. A class of a vtable
+    // hierarchy takes them from VtStructMembers; any other class copies
+    // its parent's members as the parent was emitted (falling back to
+    // the parent's registered fields when the parent is not emitted yet,
+    // as before #748), then its own `ownLines`. Inherited fields are
+    // registered on `c` for member lookup. Records the members for `c`'s
+    // own subclasses.
+    private void EmitStructMembers(string c, string parentC, List<string> ownLines) {
+        var lines: List<string> = new List<string>()
+        var ownFrom: int = 0
+        if (String_Length(this.VtKeyOfC(c)) > 0) {
+            lines = this.VtStructMembers(c, 0)
+            ownFrom = lines.Count() - ownLines.Count()
+        } else {
+            if (String_Length(parentC) > 0) {
+                if (this.StructLinesC.Has(parentC)) {
+                    let rec: List<string> = String_Split(this.StructLinesC.Get(parentC), "\n")
+                    let rc: int = rec.Count()
+                    for ri in 0..rc {
+                        if (String_Length(rec.Get(ri)) > 0) { lines.Add(rec.Get(ri)) }
+                    }
+                } else {
+                    let pfc = this.FieldNames.Count()
+                    let pfPrefix = parentC + "."
+                    for pfi in 0..pfc {
+                        let pfkey = this.FieldNames.Get(pfi)
+                        if (String_StartsWith(pfkey, pfPrefix)) {
+                            let pfname = String_Substring(pfkey, String_Length(pfPrefix), String_Length(pfkey) - String_Length(pfPrefix))
+                            lines.Add(this.FieldCTypes.Get(pfi) + "|" + pfname)
+                        }
+                    }
+                }
+            }
+            ownFrom = lines.Count()
+            let oc: int = ownLines.Count()
+            for oi in 0..oc { lines.Add(ownLines.Get(oi)) }
+        }
+        var joined: string = ""
+        let n: int = lines.Count()
+        for i in 0..n {
+            let ln: string = lines.Get(i)
+            let bar: int = String_LastIndexOf(ln, "|")
+            let ct: string = String_Substring(ln, 0, bar)
+            let fname: string = String_Substring(ln, bar + 1, String_Length(ln) - bar - 1)
+            this.Out.EmitLine(ct + " " + fname + ";")
+            if (i < ownFrom && fname != "__amc_vt") { this.FieldTypeSet(c, fname, ct) }
+            if (i > 0) { joined = joined + "\n" }
+            joined = joined + ln
+        }
+        this.StructLinesC.Set(c, joined)
     }
 
     // ── Lambda discovery & top-level emission ─────────
@@ -1055,7 +1607,7 @@ public class CGen {
         } else {
             for i in 0..cn {
                 let cap = lam.Args.Get(i)
-                let ct  = this.TypeToC(cap.Str)
+                let ct  = this.TypeToC(this.ArrayAsList(cap.Str))
                 if (String_Length(ct) == 0 || ct == "void") {
                     this.Out.EmitLine("void* _" + cap.Name + ";")
                 } else {
@@ -1124,7 +1676,7 @@ public class CGen {
         // Unpack captures into local C vars so the body emits naturally.
         for i in 0..cn {
             let cap = lam.Args.Get(i)
-            let ct  = this.TypeToC(cap.Str)
+            let ct  = this.TypeToC(this.ArrayAsList(cap.Str))
             if (String_Length(ct) == 0 || ct == "void") {
                 this.Out.EmitLine("void* " + cap.Name + " = __env->_" + cap.Name + ";")
             } else {
@@ -1686,6 +2238,17 @@ public class CGen {
         this.MethodRetRawTypes.Add(rawType)
     }
 
+    // #789: a `T[]` local (`let xs: string[] = ["a"]`) holds a list
+    // literal, so it is declared and tracked as `List<T>`. Fields,
+    // parameters and returns keep their historical C array type (C
+    // declarations stay unchanged), and `Main(string[] args)` its argv.
+    private string ArrayAsList(string raw) {
+        if (String_EndsWith(raw, "[]")) {
+            return "List<" + String_Substring(raw, 0, String_Length(raw) - 2) + ">"
+        }
+        return raw
+    }
+
     private string MethodRetRawGet(string className, string methodName) {
         let key = className + "::" + methodName
         let n = this.MethodRetRawNames.Count()
@@ -1827,20 +2390,24 @@ public class CGen {
                 let lt = this.InferTypeFromExpr(expr.Left)
                 let rt = this.InferTypeFromExpr(expr.Right)
                 if (lt == "code_string" || rt == "code_string") { return "code_string" }
-                if (expr.Left != null) {
-                    if (expr.Left.Kind == NodeKind.LITERAL_STRING) { return "code_string" }
-                    if (expr.Left.Kind == NodeKind.LITERAL_INT)    { return "i64" }
-                }
-                if (expr.Right != null) {
-                    if (expr.Right.Kind == NodeKind.LITERAL_STRING) { return "code_string" }
-                    if (expr.Right.Kind == NodeKind.LITERAL_INT)    { return "i64" }
-                }
-                if (lt == "i64" || rt == "i64") { return "i64" }
+                if (expr.Left != null && expr.Left.Kind == NodeKind.LITERAL_STRING) { return "code_string" }
+                if (expr.Right != null && expr.Right.Kind == NodeKind.LITERAL_STRING) { return "code_string" }
+                // #809: a float operand makes the result a double, even
+                // next to an int literal (`7.5 / 2` was typed i64).
                 if (lt == "double" || rt == "double") { return "double" }
+                if (expr.Left != null && expr.Left.Kind == NodeKind.LITERAL_INT) { return "i64" }
+                if (expr.Right != null && expr.Right.Kind == NodeKind.LITERAL_INT) { return "i64" }
+                if (lt == "i64" || rt == "i64") { return "i64" }
             }
         }
         NodeKind.UNARY => {
             if (expr.Str == "!") { return "code_bool" }
+            // #781: `-3`, `-x`, `~mask` have the operand's numeric type.
+            // Without this `let k = -3` was declared `void* k`.
+            if ((expr.Str == "-" || expr.Str == "~") && expr.Left != null) {
+                let ut: string = this.InferTypeFromExpr(expr.Left)
+                if (ut == "i64" || ut == "double") { return ut }
+            }
             // `await <future>` yields R, the async fn's declared return
             // type (recovered from the __async_ret__/__async_future__
             // tables). Lets `let a = await f` type `a` as R, not void*.
@@ -1876,6 +2443,7 @@ public class CGen {
                     let symT = this.SymName(lname)
                     if (this.IsEnum(symT)) { return symT }
                     if (this.IsEnum(lname)) { return this.SymName(lname) }
+                    if (this.IsUnitAlgVariant(symT, expr.Name)) { return symT }
                 }
                 // CALL.Field — e.g. this.Current().Value → infer type from call return
                 if (lk == NodeKind.CALL) {
@@ -2454,8 +3022,13 @@ public class CGen {
             let escaped = this.EscapeStringForC(raw)
             return "\"" + escaped + "\""
         }
-        // Build interpolated expression
+        // Build interpolated expression. As for `a + b` (ConcatC), a
+        // segment is evaluated after the text before it: when either may
+        // call something and neither is made of literals and locals
+        // only, the text so far goes into a temporary first.
         var result = "\"\""
+        var resStable: bool = true
+        var resCall: bool = false
         var i = 0
         var segStart = 0
         while (i < len) {
@@ -2472,7 +3045,18 @@ public class CGen {
                             result = this.AmmConcatOpen() + result + ", \"" + esc + "\")"
                         }
                         let cExpr = this.InterpExprToC(expr)
-                        result = this.AmmConcatOpen() + result + ", " + cExpr + ")"
+                        let xCall: bool = String_Contains(expr, "(")
+                        let xTrim: string = String_Trim(expr)
+                        let xStable: bool = !xCall && !String_Contains(xTrim, ".") && String_Length(this.LocalTypeGet(xTrim)) > 0
+                        if (!resStable && !xStable && (resCall || xCall)) {
+                            this.ConcatCounter = this.ConcatCounter + 1
+                            let itmp: string = "__cat_" + String_FromInt(this.ConcatCounter)
+                            result = "({ code_string " + itmp + " = " + result + "; " + this.AmmConcatOpen() + itmp + ", " + cExpr + "); })"
+                        } else {
+                            result = this.AmmConcatOpen() + result + ", " + cExpr + ")"
+                        }
+                        if (!xStable) { resStable = false }
+                        if (xCall) { resCall = true }
                         segStart = i + 1 + close2 + 1
                         i = segStart
                     } else {
@@ -2557,7 +3141,8 @@ public class CGen {
                     return "(" + iCall + " ? " + iCall + " : \"\")"
                 }
             }
-            let cCallee = String_Replace(callee, ".", "_")
+            var cCallee: string = String_Replace(callee, ".", "_")
+            if (cCallee == "String_CharAt") { cCallee = "String_CharAtString" }   // #763
             let cCall  = cCallee + rest
             let retT   = this.BuiltinCallReturnType(cCallee)
             if (String_Length(retT) > 0) {
@@ -2584,6 +3169,7 @@ public class CGen {
             let objName = String_Substring(expr, 0, dotIdx)
             let field2  = String_Substring(expr, dotIdx + 1, String_Length(expr) - dotIdx - 1)
             let objType = this.LocalTypeGet(objName)
+            if (this.StructPendingN > 0) { this.NoteFieldRead(objType) }
             let bareT   = String_Replace(objType, "*", "")
             // v0.9.1 (#730): a field typed by a type parameter of a
             // generic class (`r.Value` on a `Result<int, string>`) holds
@@ -3390,6 +3976,7 @@ public class CGen {
         if (String_Length(ns) == 0) { return }
         if (!this.ExternalProgFirstTime("p1", prog)) { return }
         let nsPrefix: string = String_Replace(ns, ".", "_")
+        this.CurUnit = ns
         let kids: List<AstNode> = prog.Children
         let n: int = kids.Count()
         // Bug 9 (v0.8.27): enums get the same treatment — registered
@@ -3570,30 +4157,20 @@ public class CGen {
             this.Out.Indent_()
             // Embed parent fields directly if this class extends another
             // external class (same shape as EmitClass's parent embed).
+            // #748: in the parent's struct order (EmitStructMembers).
             let parentName: string = decl.Str
+            var parentMangled: string = ""
             if (String_Length(parentName) > 0) {
-                let parentMangled: string = this.ExternalClassMangled(parentName)
-                if (String_Length(parentMangled) > 0) {
-                    let pfc: int = this.FieldNames.Count()
-                    let pfPrefix: string = parentMangled + "."
-                    for pfi in 0..pfc {
-                        let pfkey: string = this.FieldNames.Get(pfi)
-                        if (String_StartsWith(pfkey, pfPrefix)) {
-                            let pfname: string = String_Substring(pfkey, String_Length(pfPrefix), String_Length(pfkey) - String_Length(pfPrefix))
-                            let pftype: string = this.FieldCTypes.Get(pfi)
-                            this.Out.EmitLine(pftype + " " + pfname + ";")
-                            this.FieldTypeSet(mangled, pfname, pftype)
-                        }
-                    }
-                }
+                parentMangled = this.ExternalClassMangled(parentName)
             }
+            let ownLines: List<string> = new List<string>()
             for mi in 0..mc {
                 let m: AstNode = members.Get(mi)
                 if (m.Kind == NodeKind.VAR_DECL) {
-                    let ftype: string = this.TypeToC(m.Str)
-                    this.Out.EmitLine(ftype + " " + m.Name + ";")
+                    ownLines.Add(this.TypeToC(m.Str) + "|" + m.Name)
                 }
             }
+            this.EmitStructMembers(mangled, parentMangled, ownLines)
             this.Out.Dedent()
             this.Out.EmitLine("};")
         }
@@ -3623,6 +4200,11 @@ public class CGen {
                 }
                 // #746: static fields live in the package's own object.
                 this.EmitStaticFieldForwardsFor(decl, mangled)
+                // #748: vtable layout and dispatchers of a package class
+                // that dispatches virtually (its thunks and vtable live
+                // in the package's own object).
+                let vtKey: string = this.VtKeyOfC(mangled)
+                if (String_Length(vtKey) > 0) { this.EmitVtDecls(vtKey, mangled) }
                 // For each interface this external class implements, the
                 // itab const lives in the package's own object; declare it
                 // extern so a consumer can reference it when packing.
@@ -4118,6 +4700,11 @@ public class CGen {
             if (isAlg) {
                 // Register as algebraic enum (value type, not pointer)
                 this.EnumNames.Add("__alg__" + name)
+                for vj in 0..vc {
+                    let vv = decl.Children.Get(vj)
+                    let hasPayload = if (String_Length(vv.Str) > 0) { "1" } else { "0" }
+                    this.AlgVariants.Set(name + "." + vv.Name, hasPayload)
+                }
                 // Emit forward declaration as opaque struct
                 this.Out.EmitLine("typedef struct _" + name + " " + name + "; /* alg-enum fwd */")
             } else {
@@ -4173,6 +4760,7 @@ public class CGen {
 
     private void EmitDecl(AstNode decl) {
         let k = decl.Kind
+        if (!this.Out.IsStreaming()) { this.CurAnchor = this.Out.LineCount() }
         if (k == NodeKind.ENUM_DECL) { this.EmitEnum(decl) }
         if (k == NodeKind.CLASS_DECL) { this.EmitClass(decl) }
         if (k == NodeKind.INLINE_C_INCLUDE) {
@@ -4197,6 +4785,7 @@ public class CGen {
 
     private void EmitEnum(AstNode en) {
         let name  = this.SymName(en.Name)
+        if (this.LocalEnumLine.Has(name) && !this.Out.IsStreaming()) { this.LocalEnumLine.Set(name, String_FromInt(this.Out.LineCount())) }
         let count = en.Children.Count()
 
         // Check if this is an algebraic enum (any variant has payload types)
@@ -4246,6 +4835,7 @@ public class CGen {
                         if (pci < plen) { pch = String_Substring(payloads, pci, 1) }
                         if (pch == "," || pci == plen) {
                             if (String_Length(pcur) > 0) {
+                                this.AlgPayloadCType.Set(name + "." + member.Name + "." + String_FromInt(pi), this.TypeToC(pcur))
                                 this.Out.EmitLine(this.TypeToC(pcur) + " _" + String_FromInt(pi) + ";")
                                 pi = pi + 1
                                 pcur = ""
@@ -4327,6 +4917,11 @@ public class CGen {
 
             // Register as algebraic enum for type lookups
             this.EnumNames.Add("__alg__" + name)
+            for vj in 0..count {
+                let vv = en.Children.Get(vj)
+                let hasPayload = if (String_Length(vv.Str) > 0) { "1" } else { "0" }
+                this.AlgVariants.Set(name + "." + vv.Name, hasPayload)
+            }
         } else {
             // Simple enum — original C enum
             this.Out.EmitLine("enum _" + name + " {")
@@ -4346,39 +4941,11 @@ public class CGen {
         }
     }
 
-    private void EmitClass(AstNode cls) {
-        let name    = this.SymName(cls.Name)
+    // Record the C types of the instance fields of `cls` (C name
+    // `name`) for method emission. #768: also called from the forward
+    // pass, so methods of classes emitted earlier know them.
+    private void RegisterFieldTypes(AstNode cls, string name) {
         let members = cls.Children.Count()
-
-        // Interface: emit the itab struct body (one fn-ptr per method, in
-        // declaration order = stable slot numbering) and nothing else —
-        // no object struct, no _new(), no method stubs. Dispatch happens
-        // through the itab at call sites.
-        if (cls.Flag2) {
-            this.Out.EmitLine("struct " + name + "_itab {")
-            this.Out.Indent_()
-            for i in 0..members {
-                let im = cls.Children.Get(i)
-                if (im.Kind == NodeKind.METHOD_DECL) {
-                    this.Out.EmitLine(this.IfaceFnPtrField(im) + ";")
-                    // Register the return type so InferTypeFromExpr can
-                    // type `iface.Method()` — without it, `x.Name() == s`
-                    // on a string-returning interface method lowered to a
-                    // pointer compare instead of code_string_equals.
-                    this.MethodRetSet(name, im.Name, this.TypeToC(im.Str))
-                    this.MethodRetRawSet(name, im.Name, im.Str)
-                }
-            }
-            this.Out.Dedent()
-            this.Out.EmitLine("};")
-            this.Out.EmitBlank()
-            return
-        }
-
-        // Track current class for field-type lookups inside methods
-        this.CurrentClass = name
-
-        // Record field C types for later method emission
         for i in 0..members {
             let m  = cls.Children.Get(i)
             let mk = m.Kind
@@ -4427,39 +4994,84 @@ public class CGen {
                 }
             }
         }
+    }
 
-        // Struct fields
-        this.Out.EmitLine("struct _" + name + " {")
-        this.Out.Indent_()
-        // Embed parent fields directly if this class extends another
-        let parentName = cls.Str
-        if (String_Length(parentName) > 0) {
-            let parentC = this.SymName(parentName)
-            // Copy parent field declarations into child struct
-            let pfc = this.FieldNames.Count()
-            let pfPrefix = parentC + "."
-            for pfi in 0..pfc {
-                let pfkey = this.FieldNames.Get(pfi)
-                if (String_StartsWith(pfkey, pfPrefix)) {
-                    let pfname = String_Substring(pfkey, String_Length(pfPrefix), String_Length(pfkey) - String_Length(pfPrefix))
-                    let pftype = this.FieldCTypes.Get(pfi)
-                    this.Out.EmitLine(pftype + " " + pfname + ";")
-                    // Register in child's field table for method lookup
-                    this.FieldTypeSet(name, pfname, pftype)
+    private void EmitClass(AstNode cls) {
+        let name    = this.SymName(cls.Name)
+        let members = cls.Children.Count()
+
+        // Interface: emit the itab struct body (one fn-ptr per method, in
+        // declaration order = stable slot numbering) and nothing else —
+        // no object struct, no _new(), no method stubs. Dispatch happens
+        // through the itab at call sites.
+        if (cls.Flag2) {
+            this.Out.EmitLine("struct " + name + "_itab {")
+            this.Out.Indent_()
+            for i in 0..members {
+                let im = cls.Children.Get(i)
+                if (im.Kind == NodeKind.METHOD_DECL) {
+                    this.Out.EmitLine(this.IfaceFnPtrField(im) + ";")
+                    // Register the return type so InferTypeFromExpr can
+                    // type `iface.Method()` — without it, `x.Name() == s`
+                    // on a string-returning interface method lowered to a
+                    // pointer compare instead of code_string_equals.
+                    this.MethodRetSet(name, im.Name, this.TypeToC(im.Str))
+                    this.MethodRetRawSet(name, im.Name, im.Str)
                 }
             }
+            this.Out.Dedent()
+            this.Out.EmitLine("};")
+            this.Out.EmitBlank()
+            return
         }
+
+        // Track current class for field-type lookups inside methods
+        this.CurrentClass = name
+
+        // Record field C types for later method emission
+        this.RegisterFieldTypes(cls, name)
+
+        // Struct fields
+        var structStart: int = -1
+        if (!this.Out.IsStreaming()) { structStart = this.Out.LineCount() }
+        this.Out.EmitLine("struct _" + name + " {")
+        this.Out.Indent_()
+        // Embed the parent's struct members first if this class extends
+        // another (#748: in the parent's struct order, so a grandchild
+        // starts with its grandparent's struct too; a package parent is
+        // found under its package's C name).
+        let parentName = cls.Str
+        var parentC: string = ""
+        if (String_Length(parentName) > 0) {
+            parentC = this.SymName(parentName)
+            let extParentC: string = this.ExternalClassMangled(this.ParentShortName(cls))
+            if (String_Length(extParentC) > 0 && !this.IsLocalClass(this.ParentShortName(cls))) { parentC = extParentC }
+        }
+        let ownLines: List<string> = new List<string>()
         for i in 0..members {
             let m  = cls.Children.Get(i)
             let mk = m.Kind
             if (mk == NodeKind.VAR_DECL) {
-                let ftype = this.TypeToC(m.Str)
-                this.Out.EmitLine(ftype + " " + m.Name + ";")
+                ownLines.Add(this.TypeToC(m.Str) + "|" + m.Name)
             }
         }
+        this.EmitStructMembers(name, parentC, ownLines)
         this.Out.Dedent()
         this.Out.EmitLine("};")
         this.Out.EmitBlank()
+        // #768: a method emitted earlier reads a field of this class:
+        // move the struct body above the decl that did.
+        if (this.StructPending.Has(name) && this.StructPending.Get(name) == "1") {
+            this.StructPending.Set(name, "0")
+            this.StructPendingN = this.StructPendingN - 1
+        }
+        if (structStart >= 0 && this.StructNeeded.Has(name)) {
+            let at: int = String_ToInt(this.StructNeeded.Get(name))
+            if (at < structStart && this.StructMovable(name, at)) {
+                let moved: string = this.Out.TakeLines(structStart, this.Out.LineCount())
+                this.Out.InsertBefore(at, moved)
+            }
+        }
 
         // Forward declare non-constructor methods only
         for i in 0..members {
@@ -4510,6 +5122,11 @@ public class CGen {
         }
         this.Out.EmitBlank()
 
+        // #748: vtable of a class whose hierarchy dispatches virtually
+        // (after the method prototypes above: the thunks call them).
+        let vtKey: string = this.VtKeyOfC(name)
+        if (String_Length(vtKey) > 0) { this.EmitVtDefs(vtKey, name) }
+
         // Constructor — find the constructor method (Name == class name)
         // Build _new() signature with constructor params
         var ctorFound = false
@@ -4536,15 +5153,36 @@ public class CGen {
                         first = false
                     }
                     ctorSig = ctorSig + ")"
+                    // #815: a ctor starting with super(...) calls a static
+                    // helper running the parent constructor's body.
+                    let prevSuperFn: string = this.SuperCallFn
+                    let prevSuperParent: string = this.SuperParentC
+                    this.SuperCallFn  = ""
+                    this.SuperParentC = ""
+                    if (this.CtorStartsWithSuper(m) && this.ClassParentC.Has(name)) {
+                        let superP: string = this.ClassParentC.Get(name)
+                        this.SuperParentC = superP
+                        this.SuperCallFn  = this.EmitSuperHelpers(name, superP)
+                    }
                     this.Out.EmitLine(ctorSig + " {")
                     this.Out.Indent_()
                     this.Out.EmitLine(name + "* self = (" + name + "*) " + this.AllocFn() + "(sizeof(" + name + "));")
+                    this.EmitVtStore(name)
                     // Emit constructor body with param types tracked
                     this.LocalTypeClear()
                     this.LocalTypeSet("self", name + "*")
+                    this.EmitFieldInits(cls, name)
                     for pi in 0..pcount {
                         let p = m.Params.Get(pi)
-                        this.LocalTypeSet(p.Name, this.TypeToC(p.Str))
+                        // A variadic param is a List<T> in the body (as in
+                        // a method): AmalgameList* with its element type, so
+                        // `for v in xs` / `xs.Get(i)` cast right (#815).
+                        if (p.Flag) {
+                            this.LocalTypeSet(p.Name, "AmalgameList*")
+                            this.TrackGenericLocal(p.Name, "List<" + p.Str + ">")
+                        } else {
+                            this.LocalTypeSet(p.Name, this.TypeToC(p.Str))
+                        }
                     }
                     if (m.Body != null) {
                         this.EmitBlock(m.Body)
@@ -4570,6 +5208,8 @@ public class CGen {
                             }
                         }
                     }
+                    this.SuperCallFn  = prevSuperFn
+                    this.SuperParentC = prevSuperParent
                     this.LocalTypeClear()
                     this.Out.EmitLine("return self;")
                     this.Out.Dedent()
@@ -4583,6 +5223,11 @@ public class CGen {
             this.Out.EmitLine(name + "* " + name + "_new() {")
             this.Out.Indent_()
             this.Out.EmitLine(name + "* self = (" + name + "*) " + this.AllocFn() + "(sizeof(" + name + "));")
+            this.EmitVtStore(name)
+            this.LocalTypeClear()
+            this.LocalTypeSet("self", name + "*")
+            this.EmitFieldInits(cls, name)
+            this.LocalTypeClear()
             this.Out.EmitLine("return self;")
             this.Out.Dedent()
             this.Out.EmitLine("}")
@@ -4643,7 +5288,12 @@ public class CGen {
                 let m: AstNode = inode.Children.Get(mi)
                 if (m.Kind != NodeKind.METHOD_DECL) { continue }
                 if (!first) { line = line + ", " }
-                line = line + this.IfaceFnPtrCast(m) + " " + name + "_" + m.Name
+                // #748: a method a subclass overrides goes through the
+                // dispatcher, so a subclass instance packed as this class
+                // runs its own override.
+                var implC: string = name + "_" + m.Name
+                if (this.VCallFor.Has(implC)) { implC = this.VCallFor.Get(implC) }
+                line = line + this.IfaceFnPtrCast(m) + " " + implC
                 first = false
             }
             line = line + " };"
@@ -5215,21 +5865,40 @@ public class CGen {
                 }
                 firstArm = false
             } else {
-                if (isAlg && pk == NodeKind.CALL) {
-                    // Algebraic variant: Circle(r)
-                    let variantName = pat.Name
+                let unitVariant: string = if (isAlg) { this.MatchPatVariant(pat, subjectType) } else { "" }
+                if (isAlg && (pk == NodeKind.CALL || String_Length(unitVariant) > 0)) {
+                    // Algebraic variant: Circle(r), Shape.Circle(r), Empty, Shape.Empty
+                    var variantName = pat.Name
+                    if (String_Length(unitVariant) > 0) { variantName = unitVariant }
                     let tagConst = subjectType + "_TAG_" + variantName
                     this.Out.EmitLine("case " + tagConst + ": {")
                     this.Out.Indent_()
                     // Bind capture variables
-                    let capCount = pat.Args.Count()
+                    var capCount = 0
+                    if (pk == NodeKind.CALL) { capCount = pat.Args.Count() }
                     for ci in 0..capCount {
                         let capNode = pat.Args.Get(ci)
                         let capName = capNode.Name
+                        if (capNode.Kind != NodeKind.IDENTIFIER || capName == "_") { continue }
                         let fidx = String_FromInt(ci)
                         this.Out.EmitLine("__auto_type " + capName + " = " + subjectStr + "." + variantName + "._" + fidx + ";")
-                        this.LocalTypeSet(capName, "i64") // assume numeric for now
+                        let capKey: string = subjectType + "." + variantName + "." + fidx
+                        var capType: string = "i64"
+                        if (this.AlgPayloadCType.Has(capKey)) { capType = this.AlgPayloadCType.Get(capKey) }
+                        this.LocalTypeSet(capName, capType)
                     }
+                    this.EmitMatchBody(body)
+                    this.Out.EmitLine("break;")
+                    this.Out.Dedent()
+                    this.Out.EmitLine("}")
+                    needsClose = false
+                } else if (isAlg && pk == NodeKind.IDENTIFIER && arm.Cond == null) {
+                    // Bare binder on an algebraic subject: catch-all
+                    // arm that names the subject.
+                    this.Out.EmitLine("default: {")
+                    this.Out.Indent_()
+                    this.Out.EmitLine("__auto_type " + pat.Name + " = " + subjectStr + ";")
+                    this.LocalTypeSet(pat.Name, subjectType)
                     this.EmitMatchBody(body)
                     this.Out.EmitLine("break;")
                     this.Out.Dedent()
@@ -5379,6 +6048,13 @@ public class CGen {
     // A return/break/continue walks the frames from the innermost one
     // down to its target (function or loop), restoring the handler and
     // inlining each pending finally block.
+    // Leaving a try (#776): restore the catch target of the handler that
+    // was current on entry, possibly in another compiled unit, and make
+    // that handler current again.
+    private string TryLeaveStr(string suffix) {
+        return "_am_ex_leave(_am_pctx_" + suffix + ", _am_ptop_" + suffix + ", &_am_prev_env_" + suffix + ");"
+    }
+
     private void TryPush(string suffix, int restore, AstNode fin) {
         this.TrySuffixes.Add(suffix)
         this.TryRestores.Add(restore)
@@ -5426,7 +6102,7 @@ public class CGen {
         while (k >= 0) {
             this.TryPop()
             if (rests.Get(k) == 1) {
-                this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + sufs.Get(k) + ", sizeof(jmp_buf));")
+                this.Out.EmitLine(this.TryLeaveStr(sufs.Get(k)))
             }
             let fin: AstNode = fins.Get(k)
             if (fin != null) {
@@ -5495,13 +6171,16 @@ public class CGen {
         this.Out.EmitLine("{")
         this.Out.Indent_()
         this.Out.EmitLine("jmp_buf _am_prev_env_" + suffix + ";")
-        this.Out.EmitLine("memcpy(&_am_prev_env_" + suffix + ", &_am_ex.env, sizeof(jmp_buf));")
+        this.Out.EmitLine("AmalgameException* _am_pctx_" + suffix + " = _am_ex_cur();")
+        this.Out.EmitLine("AmalgameException* _am_ptop_" + suffix + " = _am_ex_top;")
+        this.Out.EmitLine("memcpy(&_am_prev_env_" + suffix + ", &_am_pctx_" + suffix + "->env, sizeof(jmp_buf));")
         if (!hasCatch) {
             this.Out.EmitLine("volatile int _am_pend_" + suffix + " = 0;")
             this.Out.EmitLine("void* volatile _am_pv_" + suffix + " = NULL;")
             this.Out.EmitLine("code_string volatile _am_pt_" + suffix + " = NULL;")
             this.Out.EmitLine("code_string volatile _am_pm_" + suffix + " = NULL;")
         }
+        this.Out.EmitLine("_am_ex_top = &_am_ex;")
         this.Out.EmitLine("int _am_caught_" + suffix + " = setjmp(_am_ex.env);")
         this.Out.EmitLine("if (_am_caught_" + suffix + " == 0) {")
         this.Out.Indent_()
@@ -5509,11 +6188,11 @@ public class CGen {
         if (stmt.Body != null) { this.EmitBlock(stmt.Body) }
         this.TryPop()
         this.Out.EmitLine("_am_ex.active = 0;")
-        this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
+        this.Out.EmitLine(this.TryLeaveStr(suffix))
         this.Out.Dedent()
         this.Out.EmitLine("} else {")
         this.Out.Indent_()
-        this.Out.EmitLine("memcpy(&_am_ex.env, &_am_prev_env_" + suffix + ", sizeof(jmp_buf));")
+        this.Out.EmitLine(this.TryLeaveStr(suffix))
         if (hasCatch) {
             if (String_Length(stmt.Name) > 0) {
                 this.Out.EmitLine("void* " + stmt.Name + " = _am_ex.value;")
@@ -5540,7 +6219,7 @@ public class CGen {
             this.Out.EmitLine("}")
         }
         if (!hasCatch) {
-            this.Out.EmitLine("if (_am_pend_" + suffix + ") { _am_throw(_am_pv_" + suffix + ", _am_pt_" + suffix + ", _am_pm_" + suffix + "); }")
+            this.Out.EmitLine("if (_am_pend_" + suffix + ") { _am_throw_cur(_am_pv_" + suffix + ", _am_pt_" + suffix + ", _am_pm_" + suffix + "); }")
         }
         this.Out.Dedent()
         this.Out.EmitLine("}")
@@ -5641,11 +6320,13 @@ public class CGen {
             // (matches the Vala bootstrap's c_generator).
             //   {
             //     jmp_buf _am_prev_env_NN;
-            //     memcpy(&_am_prev_env_NN, &_am_ex.env, sizeof(jmp_buf));
+            //     AmalgameException* _am_pctx_NN = _am_ex_cur();   // handler on entry
+            //     AmalgameException* _am_ptop_NN = _am_ex_top;
+            //     memcpy(&_am_prev_env_NN, &_am_pctx_NN->env, sizeof(jmp_buf));
+            //     _am_ex_top = &_am_ex;                            // #776: shared by all units
             //     int _am_caught_NN = setjmp(_am_ex.env);
-            //     if (_am_caught_NN == 0) { try…; _am_ex.active = 0; }
-            //     else { void* e = _am_ex.value; _am_ex.active = 0; catch…; }
-            //     memcpy(&_am_ex.env, &_am_prev_env_NN, sizeof(jmp_buf));
+            //     if (_am_caught_NN == 0) { try…; _am_ex.active = 0; _am_ex_leave(…); }
+            //     else { _am_ex_leave(…); void* e = _am_ex.value; _am_ex.active = 0; catch…; }
             //     finally…;
             //   }
             // Suffix uses the source line of the `try` token so nested try/catch
@@ -5692,7 +6373,7 @@ public class CGen {
             // region; decision 1 of amm-escape.md).
             this.AmmNoRegion = this.AmmNoRegion + 1
             if (stmt.Left == null) {
-                this.Out.EmitLine("_am_throw(NULL, \"Error\", \"\");")
+                this.Out.EmitLine("_am_throw_cur(NULL, \"Error\", \"\");")
                 this.AmmNoRegion = this.AmmNoRegion - 1
                 return
             }
@@ -5713,18 +6394,46 @@ public class CGen {
                     }
                 }
                 let symName = this.SymName(typeName)
-                this.Out.EmitLine("_am_throw((void*)(" + symName + "_new(" + argsStr + ")), \"" + typeName + "\", " + msgStr + ");")
+                this.Out.EmitLine("_am_throw_cur((void*)(" + symName + "_new(" + argsStr + ")), \"" + typeName + "\", " + msgStr + ");")
                 this.AmmNoRegion = this.AmmNoRegion - 1
                 return
             }
             let valStr = this.EmitExprStr(v)
-            this.Out.EmitLine("_am_throw((void*)" + valStr + ", \"Error\", \"\");")
+            this.Out.EmitLine("_am_throw_cur((void*)" + valStr + ", \"Error\", \"\");")
             this.AmmNoRegion = this.AmmNoRegion - 1
             return
         }
         NodeKind.VAR_DECL => {
             // Tuple destructuring: let (a, b) = expr
             if (stmt.Str == "__tuple_destructure__") {
+                // `let (a, b) = (x, y)`: a tuple literal has no struct
+                // type to declare a temporary with, so each element is
+                // evaluated into its own temporary (all before any
+                // binder, so `(b, a)` swaps), then bound.
+                if (stmt.Left != null && stmt.Left.Kind == NodeKind.CALL && stmt.Left.Name == "__tuple_literal__") {
+                    let lit = stmt.Left
+                    let tmpBase = "__tup_" + String_FromInt(stmt.Line) + "_"
+                    let ec: int = lit.Args.Count()
+                    let elemTypes = new List<string>()
+                    for ti in 0..ec {
+                        let elem: AstNode = lit.Args.Get(ti)
+                        let et: string = this.InferTypeFromExpr(elem)
+                        elemTypes.Add(et)
+                        let declT = if (String_Length(et) > 0) { et } else { "__auto_type" }
+                        this.Out.EmitLine(declT + " " + tmpBase + String_FromInt(ti) + " = " + this.EmitExprStr(elem) + ";")
+                    }
+                    let bc: int = stmt.Children.Count()
+                    for bi in 0..bc {
+                        let bnode: AstNode = stmt.Children.Get(bi)
+                        // Arity mismatches are rejected by the resolver.
+                        if (bi >= ec) { break }
+                        this.Out.EmitLine("__auto_type " + bnode.Name + " = " + tmpBase + String_FromInt(bi) + ";")
+                        var bt: string = elemTypes.Get(bi)
+                        if (String_Length(bt) == 0) { bt = "void*" }
+                        this.LocalTypeSet(bnode.Name, bt)
+                    }
+                    return
+                }
                 let rhs = this.EmitExprStr(stmt.Left)
                 let tmpName = "__tup_" + String_FromInt(stmt.Line)
                 this.Out.EmitLine("__auto_type " + tmpName + " = " + rhs + ";")
@@ -5811,7 +6520,7 @@ public class CGen {
                         // param has no annotation already, so the user
                         // can override per-param if they want).
                         let argCount: int = pc - 1
-                        let toPatch: int = argCount
+                        var toPatch: int = argCount
                         if (toPatch > pn) { toPatch = pn }
                         for ai in 0..toPatch {
                             let p = lam.Params.Get(ai)
@@ -5845,7 +6554,9 @@ public class CGen {
                 }
                 return
             }
-            var t = this.TypeToC(stmt.Str)
+            // #789: a `T[]` local holds a list literal: it is a List<T>.
+            let declRaw: string = this.ArrayAsList(stmt.Str)
+            var t = this.TypeToC(declRaw)
             // If no explicit type annotation, infer from RHS
             if (String_Length(t) == 0 || t == "void") {
                 t = this.InferTypeFromExpr(stmt.Left)
@@ -5862,7 +6573,7 @@ public class CGen {
             //   3. Method-call return type: `let xs = Program.MakeList()`
             //      where MakeList is declared `List<int>`.
             if (String_Length(stmt.Str) > 0) {
-                this.TrackGenericLocal(stmt.Name, stmt.Str)
+                this.TrackGenericLocal(stmt.Name, declRaw)
             }
             if (stmt.Left != null && stmt.Left.Kind == NodeKind.NEW_EXPR) {
                 if (String_Length(stmt.Left.Str2) > 0) {
@@ -6170,6 +6881,10 @@ public class CGen {
             this.Out.EmitLine(this.EmitExprStr(stmt) + ";")
         }
         NodeKind.CALL => {
+            if (TypeChecker.IsSuperCall(stmt)) {
+                this.EmitSuperStmt(stmt)
+                return
+            }
             this.Out.EmitLine(this.EmitExprStr(stmt) + ";")
         }
         NodeKind.MEMBER => {
@@ -6180,6 +6895,91 @@ public class CGen {
     }
 
     // ── Expression emission ───────────────────────────
+
+    // `l.Get(0).Id`: the receiver lowers to a cast call
+    // `(App_Item*)AmalgameList_get(l, 0LL)`, and `->` binds tighter than
+    // the cast, so the field access must wrap it. Only a receiver whose
+    // leading `(` does not enclose the whole text is wrapped (a cast
+    // prefix); the C of every other receiver is unchanged.
+    private string ArrowOperand(string c) {
+        if (!String_StartsWith(c, "(")) { return c }
+        let n: int = String_Length(c)
+        var depth: int = 0
+        var i: int = 0
+        while (i < n) {
+            let ch: string = String_Substring(c, i, 1)
+            if (ch == "(") { depth = depth + 1 }
+            if (ch == ")") {
+                depth = depth - 1
+                if (depth == 0) {
+                    if (i == n - 1) { return c }
+                    return "(" + c + ")"
+                }
+            }
+            if (ch == "\"") {
+                // Skip a string literal (its parentheses do not count).
+                i = i + 1
+                while (i < n && String_Substring(c, i, 1) != "\"") {
+                    if (String_Substring(c, i, 1) == "\\") { i = i + 1 }
+                    i = i + 1
+                }
+            }
+            i = i + 1
+        }
+        return c
+    }
+
+    // `a + b` on strings. The operands of a C call are evaluated in an
+    // unspecified order (right to left with gcc on x86-64), so when one
+    // operand may have a side effect (a call) and the other may observe
+    // it, the left operand is evaluated first into a temporary:
+    // `({ code_string __cat_N = a; code_string_concat(__cat_N, b); })`.
+    // Operands made only of literals and locals cannot be changed by a
+    // call, so their C stays the plain `code_string_concat(a, b)`.
+    // AMM: `open` is the call opening, `code_string_concat(` on the GC or
+    // `amc_region_concat(<region>, ` in a region (AmmConcatOpen).
+    private string ConcatC(AstNode expr, string l, string r, string open) {
+        let plain: string = open + l + ", " + r + ")"
+        if (this.IsStableOperand(expr.Left) || this.IsStableOperand(expr.Right)) { return plain }
+        if (this.IsReadOnlyExpr(expr.Left) && this.IsReadOnlyExpr(expr.Right)) { return plain }
+        this.ConcatCounter = this.ConcatCounter + 1
+        let tmp: string = "__cat_" + String_FromInt(this.ConcatCounter)
+        return "({ code_string " + tmp + " = " + l + "; " + open + tmp + ", " + r + "); })"
+    }
+
+    // An operand no call can change: literals (not interpolated) and
+    // locals, combined with non-assigning operators.
+    private bool IsStableOperand(AstNode? e) {
+        if (e == null) { return true }
+        let k = e.Kind
+        if (k == NodeKind.LITERAL_INT || k == NodeKind.LITERAL_FLOAT || k == NodeKind.LITERAL_BOOL || k == NodeKind.LITERAL_NULL) { return true }
+        if (k == NodeKind.LITERAL_STRING) { return !String_Contains(e.Str, "{") }
+        if (k == NodeKind.THIS_EXPR) { return true }
+        if (k == NodeKind.IDENTIFIER) { return String_Length(this.LocalTypeGet(e.Name)) > 0 }
+        if (k == NodeKind.UNARY) { return e.Str != "await" && e.Str != "++" && e.Str != "--" && this.IsStableOperand(e.Left) }
+        if (k == NodeKind.BINARY) {
+            if (this.IsAssignOp(e.Str)) { return false }
+            return this.IsStableOperand(e.Left) && this.IsStableOperand(e.Right)
+        }
+        return false
+    }
+
+    // An operand without side effects of its own: no call, `new`,
+    // assignment or interpolation (which may call), only reads.
+    private bool IsReadOnlyExpr(AstNode? e) {
+        if (e == null) { return true }
+        if (this.IsStableOperand(e)) { return true }
+        let k = e.Kind
+        if (k == NodeKind.IDENTIFIER) { return true }
+        if (k == NodeKind.MEMBER) { return this.IsReadOnlyExpr(e.Left) }
+        if (k == NodeKind.INDEX_EXPR) { return this.IsReadOnlyExpr(e.Left) && this.IsReadOnlyExpr(e.Right) }
+        if (k == NodeKind.UNARY) { return e.Str != "await" && e.Str != "++" && e.Str != "--" && this.IsReadOnlyExpr(e.Left) }
+        if (k == NodeKind.BINARY) {
+            if (this.IsAssignOp(e.Str)) { return false }
+            return this.IsReadOnlyExpr(e.Left) && this.IsReadOnlyExpr(e.Right)
+        }
+        return false
+    }
 
     private string EmitExprStr(AstNode expr) {
         // AMM phase 5: a value the escape check routed to the GC (tag 2:
@@ -6301,7 +7101,8 @@ public class CGen {
             // Note: assumes `obj` has no side effects (we evaluate it twice).
             // Use a let-binding for complex receivers.
             if (expr.Flag) {
-                let target = this.EmitExprStr(expr.Left)
+                let target = this.ArrowOperand(this.EmitExprStr(expr.Left))
+                if (this.StructPendingN > 0) { this.NoteFieldRead(this.InferTypeFromExpr(expr.Left)) }
                 return "(" + target + " ? " + target + "->" + expr.Name + " : NULL)"
             }
             if (expr.Left != null) {
@@ -6329,13 +7130,20 @@ public class CGen {
                         if (String_Length(externalEnumMangled) > 0) {
                             return externalEnumMangled + "_" + expr.Name
                         }
+                        // Payload-less variant of an algebraic enum:
+                        // `Shape.Empty` is a value built by its constructor.
+                        if (this.IsUnitAlgVariant(this.SymName(tname), expr.Name)) {
+                            return this.SymName(tname) + "_" + expr.Name + "()"
+                        }
                         // Enum or static class access: TokenType.NEWLINE → Ns_TokenType_NEWLINE
                         return this.SymName(tname) + "_" + expr.Name
                     }
+                    if (this.StructPendingN > 0) { this.NoteFieldRead(this.LocalTypeGet(tname)) }
                     return tname + "->" + expr.Name
                 }
             }
-            let target = this.EmitExprStr(expr.Left)
+            let target = this.ArrowOperand(this.EmitExprStr(expr.Left))
+            if (this.StructPendingN > 0) { this.NoteFieldRead(this.InferTypeFromExpr(expr.Left)) }
             return target + "->" + expr.Name
         }
         NodeKind.BINARY => {
@@ -6490,7 +7298,7 @@ public class CGen {
                     // to the GC (its operands keep their own allocation).
                     var catOpen: string = this.AmmConcatOpen()
                     if (this.AmmTagOf(expr) == 3) { catOpen = "code_string_concat(" }
-                    return catOpen + lcast + ", " + rcast + ")"
+                    return this.ConcatC(expr, lcast, rcast, catOpen)
                 }
             }
             return left + " " + op + " " + right
@@ -6598,6 +7406,13 @@ public class CGen {
                             let retC0: string = this.ListElemGet(recvCls + "__closure_ret__", mem.Name)
                             var retC: string = retC0
                             if (String_Length(retC) == 0) { retC = "i64" }
+                            // No argument (#792): the lambda is emitted as
+                            // `void* fn(void* env)`; the receiver is read once.
+                            if (argc == 0) {
+                                let callC = "({ AmalgameClosure* __cl0 = " + calleeName + "; ((void* (*)(void*)) __cl0->fn)(__cl0->env); })"
+                                if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
+                                return this.UnboxScalar(retC, callC)
+                            }
                             if (argc == 1) {
                                 let arg0 = this.EmitExprStr(expr.Args.Get(0))
                                 let callC = "AmalgameClosure_call1(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC(recvCls, mem.Name, 0), arg0) + ")"
@@ -6623,6 +7438,33 @@ public class CGen {
                     }
                 }
             }
+            // Closure call on a call's result: `Maker.Adder(2)(5)`,
+            // `m.Times(3)(5)` (#756). The inner call returns an
+            // AmalgameClosure*, which C cannot call directly: go
+            // through AmalgameClosure_callN as for a closure local,
+            // with argument and result types taken from the method's
+            // declared `Closure<A1, ..., R>` return type.
+            if (expr.Left != null && expr.Left.Kind == NodeKind.CALL) {
+                let innerRaw: string = this.CallRetRaw(expr.Left)
+                let argcC: int = expr.Args.Count()
+                if (String_StartsWith(innerRaw, "Closure<") && String_EndsWith(innerRaw, ">") && argcC >= 1 && argcC <= 3) {
+                    let cinnerC = String_Substring(innerRaw, 8, String_Length(innerRaw) - 9)
+                    let cpartsC: List<string> = this.SplitTopLevelCommas(cinnerC)
+                    if (cpartsC.Count() == argcC + 1) {
+                        var retCC: string = this.TypeToC(String_Trim(cpartsC.Get(argcC)))
+                        if (String_Length(retCC) == 0 || retCC == "void") { retCC = "i64" }
+                        let innerC: string = this.EmitExprStr(expr.Left)
+                        var callCC: string = "AmalgameClosure_call" + String_FromInt(argcC) + "(" + innerC
+                        for ci in 0..argcC {
+                            let slotC: string = this.TypeToC(String_Trim(cpartsC.Get(ci)))
+                            callCC = callCC + ", " + this.BoxAsVoidFor(slotC, this.EmitExprStr(expr.Args.Get(ci)))
+                        }
+                        callCC = callCC + ")"
+                        if (this.IsCPointerType(retCC)) { return "((" + retCC + ")" + callCC + ")" }
+                        return this.UnboxScalar(retCC, callCC)
+                    }
+                }
+            }
             // Closure call: callee is a local of type AmalgameClosure*.
             // v2 supports arities 1, 2, 3 — args boxed via intptr_t at
             // the call site, result unboxed back to i64. Arities >3
@@ -6645,6 +7487,13 @@ public class CGen {
                     let retC0 = this.ListElemGet("__closure_ret__", calleeName)
                     var retC: string = retC0
                     if (String_Length(retC) == 0) { retC = "i64" }
+                    // No argument (#792): the lambda is emitted as
+                    // `void* fn(void* env)`, called directly.
+                    if (argc == 0) {
+                        let callC = "((void* (*)(void*)) " + calleeName + "->fn)(" + calleeName + "->env)"
+                        if (this.IsCPointerType(retC)) { return "((" + retC + ")" + callC + ")" }
+                        return this.UnboxScalar(retC, callC)
+                    }
                     if (argc == 1) {
                         let arg0 = this.EmitExprStr(expr.Args.Get(0))
                         let callC = "AmalgameClosure_call1(" + calleeName + ", " + this.BoxAsVoidFor(this.ClosureArgC("__local_closure__", calleeName, 0), arg0) + ")"
@@ -6786,7 +7635,17 @@ public class CGen {
                     selfExpr = "(" + inhOwner + "*)(" + selfExpr + ")"
                 }
             }
-            var callStr = callee + "("
+            // #748: a method that a subclass overrides dispatches through
+            // the vtable (the dispatcher takes the same arguments).
+            var calleeEmit = callee
+            if (isSelfCall && this.VCallFor.Size() > 0 && this.VCallFor.Has(callee)) {
+                calleeEmit = this.VCallFor.Get(callee)
+            }
+            // #763: CharAt is a string in Amalgame (docs, resolver, the
+            // inference above); the C `String_CharAt` returns a char and
+            // stays as is for C callers, so call its string twin.
+            if (calleeEmit == "String_CharAt") { calleeEmit = "String_CharAtString" }
+            var callStr = calleeEmit + "("
             var first = true
             if (isSelfCall) {
                 callStr = callStr + selfExpr
@@ -7036,16 +7895,35 @@ public class CGen {
     private string EmitMatchExpr(AstNode n) {
         let subject = n.Left
         if (subject == null) { return "/* match-expr: missing subject */" }
-        let subjectStr = this.EmitExprStr(subject)
+        var subjectStr = this.EmitExprStr(subject)
         let armCount = n.Children.Count()
         if (armCount == 0) { return "/* match-expr: no arms */" }
+        // Arms that bind names (`x if x > 0`, `Circle(r)`) or carry a
+        // guard take the binding path (EmitMatchExprBindingArm).
+        let algType: string = this.MatchExprAlgType(subject)
+        let subjType: string = this.MatchExprSubjectCType(subject)
+        var anyBinds = false
+        for bi in 0..armCount {
+            if (this.MatchArmBinds(n.Children.Get(bi), algType)) { anyBinds = true }
+        }
         // Infer the result type from the first arm body — drives the
         // declared type of __mr in the generated compound expression.
+        // Its binders are typed first so the body sees them.
         let firstArm = n.Children.Get(0)
         let firstBody = firstArm.Right
+        let bindsFirst: bool = this.MatchArmBinds(firstArm, algType)
+        var savedFirst: List<string> = new List<string>()
+        if (bindsFirst) { savedFirst = this.MatchArmTypeBinders(firstArm, subjType, algType) }
         var resultType = this.InferTypeFromExpr(firstBody)
+        if (bindsFirst) { this.MatchArmRestoreBinders(firstArm, savedFirst) }
         if (String_Length(resultType) == 0) { resultType = "i64" }
         var s = "({ " + resultType + " __mr; "
+        // A binding arm reads the subject more than once (tag, payload,
+        // binder): evaluate a non-trivial subject a single time.
+        if (anyBinds && subject.Kind != NodeKind.IDENTIFIER) {
+            s = s + "__auto_type __ms = " + subjectStr + "; "
+            subjectStr = "__ms"
+        }
         var firstArmFlag = true
         for i in 0..armCount {
             let arm = n.Children.Get(i)
@@ -7053,6 +7931,12 @@ public class CGen {
             let body = arm.Right
             if (pat == null || body == null) { continue }
             let pk = pat.Kind
+            if (this.MatchArmBinds(arm, algType)) {
+                let prefixB = if (firstArmFlag) { "" } else { " else " }
+                s = s + prefixB + this.EmitMatchExprBindingArm(arm, subjectStr, subjType, algType)
+                firstArmFlag = false
+                continue
+            }
             let bodyStr = this.EmitExprStr(body)
             // Wildcard arm: `_ => expr` — emit as terminal else.
             if (pk == NodeKind.IDENTIFIER && pat.Name == "_") {
@@ -7080,6 +7964,154 @@ public class CGen {
         }
         s = s + " __mr; })"
         return s
+    }
+
+    // C name of the algebraic enum a match subject holds, "" otherwise.
+    private string MatchExprAlgType(AstNode subject) {
+        var t: string = ""
+        if (subject.Kind == NodeKind.IDENTIFIER) { t = this.LocalTypeGet(subject.Name) }
+        if (String_Length(t) == 0) { t = this.InferTypeFromExpr(subject) }
+        if (String_Length(t) == 0) { return "" }
+        let algKey: string = "__alg__" + t
+        let enCount: int = this.EnumNames.Count()
+        for ei in 0..enCount {
+            if (this.EnumNames.Get(ei) == algKey) { return t }
+        }
+        return ""
+    }
+
+    // True when `variant` is a payload-less variant of the algebraic
+    // enum whose C name is `algC` (`Shape.Empty`).
+    private bool IsUnitAlgVariant(string algC, string variant) {
+        let key: string = algC + "." + variant
+        return this.AlgVariants.Has(key) && this.AlgVariants.Get(key) == "0"
+    }
+
+    // Variant a value pattern names on an algebraic-enum subject of C
+    // type `algType`: `Empty` or `Shape.Empty`. "" when the pattern is
+    // not such a variant (a bare identifier then stays a binder).
+    private string MatchPatVariant(AstNode pat, string algType) {
+        if (pat == null || String_Length(algType) == 0) { return "" }
+        if (pat.Kind != NodeKind.IDENTIFIER && pat.Kind != NodeKind.MEMBER) { return "" }
+        if (pat.Kind == NodeKind.MEMBER && (pat.Left == null || pat.Left.Kind != NodeKind.IDENTIFIER)) { return "" }
+        if (this.AlgVariants.Has(algType + "." + pat.Name)) { return pat.Name }
+        return ""
+    }
+
+    // C type a bare-identifier binder takes: the subject's own type.
+    private string MatchExprSubjectCType(AstNode subject) {
+        var t: string = ""
+        if (subject.Kind == NodeKind.IDENTIFIER) { t = this.LocalTypeGet(subject.Name) }
+        if (String_Length(t) == 0) { t = this.InferTypeFromExpr(subject) }
+        if (String_Length(t) == 0) { t = "i64" }
+        return t
+    }
+
+    // True when the arm needs the binding path of a match expression:
+    // a guard, a bare-identifier binder, or a variant pattern (with or
+    // without payload binders) on an algebraic-enum subject.
+    private bool MatchArmBinds(AstNode arm, string algType) {
+        if (arm == null || arm.Left == null || arm.Right == null) { return false }
+        if (arm.Cond != null) { return true }
+        let pat = arm.Left
+        if (String_Length(this.MatchPatVariant(pat, algType)) > 0) { return true }
+        if (pat.Kind == NodeKind.IDENTIFIER && pat.Name != "_") { return true }
+        if (pat.Kind == NodeKind.CALL && String_Length(algType) > 0) { return true }
+        return false
+    }
+
+    // Binder names of an arm pattern, in binding order.
+    private List<string> MatchArmBinderNames(AstNode arm) {
+        let names = new List<string>()
+        let pat = arm.Left
+        if (pat == null) { return names }
+        if (pat.Kind == NodeKind.IDENTIFIER && pat.Name != "_") { names.Add(pat.Name) }
+        if (pat.Kind == NodeKind.CALL) {
+            let capCount: int = pat.Args.Count()
+            for ci in 0..capCount {
+                let cap: AstNode = pat.Args.Get(ci)
+                if (cap.Kind == NodeKind.IDENTIFIER) { names.Add(cap.Name) }
+            }
+        }
+        return names
+    }
+
+    // Records the C type of each binder of the arm for the guard and
+    // body; returns the previous types for MatchArmRestoreBinders.
+    private List<string> MatchArmTypeBinders(AstNode arm, string subjType, string algType) {
+        let saved = new List<string>()
+        let pat = arm.Left
+        if (String_Length(this.MatchPatVariant(pat, algType)) > 0) { return saved }
+        if (pat.Kind == NodeKind.IDENTIFIER && pat.Name != "_") {
+            saved.Add(this.LocalTypeGet(pat.Name))
+            this.LocalTypeSet(pat.Name, subjType)
+            return saved
+        }
+        if (pat.Kind == NodeKind.CALL) {
+            let capCount: int = pat.Args.Count()
+            for ci in 0..capCount {
+                let cap: AstNode = pat.Args.Get(ci)
+                if (cap.Kind != NodeKind.IDENTIFIER) { continue }
+                saved.Add(this.LocalTypeGet(cap.Name))
+                let key: string = algType + "." + pat.Name + "." + String_FromInt(ci)
+                var ct: string = "i64"
+                if (this.AlgPayloadCType.Has(key)) { ct = this.AlgPayloadCType.Get(key) }
+                this.LocalTypeSet(cap.Name, ct)
+            }
+        }
+        return saved
+    }
+
+    private void MatchArmRestoreBinders(AstNode arm, List<string> saved) {
+        let names = this.MatchArmBinderNames(arm)
+        let nc: int = names.Count()
+        for i in 0..nc {
+            if (i < saved.Count()) { this.LocalTypeSet(names.Get(i), saved.Get(i)) }
+        }
+    }
+
+    // One arm of a match expression that binds names or has a guard:
+    //   if (<pattern test> && ({ <binders> <guard>; })) { <binders> __mr = (<body>); }
+    private string EmitMatchExprBindingArm(AstNode arm, string subjectStr, string subjType, string algType) {
+        let pat = arm.Left
+        let pk = pat.Kind
+        var cond = "1"
+        var binds = ""
+        let unitVariant: string = this.MatchPatVariant(pat, algType)
+        if (String_Length(unitVariant) > 0) {
+            // `Empty` / `Shape.Empty`: a tag test, binds nothing.
+            cond = subjectStr + ".tag == " + algType + "_TAG_" + unitVariant
+        } else if (pk == NodeKind.IDENTIFIER && pat.Name != "_") {
+            binds = "__auto_type " + pat.Name + " = " + subjectStr + "; "
+        } else if (pk == NodeKind.CALL && String_Length(algType) > 0) {
+            cond = subjectStr + ".tag == " + algType + "_TAG_" + pat.Name
+            let capCount: int = pat.Args.Count()
+            for ci in 0..capCount {
+                let cap: AstNode = pat.Args.Get(ci)
+                if (cap.Kind != NodeKind.IDENTIFIER || cap.Name == "_") { continue }
+                binds = binds + "__auto_type " + cap.Name + " = " + subjectStr + "." + pat.Name + "._" + String_FromInt(ci) + "; "
+            }
+        } else if (pk == NodeKind.BINARY && pat.Str == "..") {
+            let lo = this.EmitExprStr(pat.Left)
+            let hi = this.EmitExprStr(pat.Right)
+            cond = subjectStr + " >= " + lo + " && " + subjectStr + " <= " + hi
+        } else if (pk == NodeKind.LITERAL_STRING) {
+            cond = "strcmp(" + subjectStr + ", " + this.EmitExprStr(pat) + ") == 0"
+        } else if (!(pk == NodeKind.IDENTIFIER && pat.Name == "_")) {
+            cond = subjectStr + " == " + this.EmitExprStr(pat)
+        }
+        let saved = this.MatchArmTypeBinders(arm, subjType, algType)
+        if (arm.Cond != null) {
+            let guardStr = this.EmitExprStr(arm.Cond)
+            if (String_Length(binds) > 0) {
+                cond = "(" + cond + ") && (({ " + binds + guardStr + "; }))"
+            } else {
+                cond = "(" + cond + ") && (" + guardStr + ")"
+            }
+        }
+        let bodyStr = this.EmitExprStr(arm.Right)
+        this.MatchArmRestoreBinders(arm, saved)
+        return "if (" + cond + ") { " + binds + "__mr = (" + bodyStr + "); }"
     }
 
     // ── List comprehension ────────────────────────────
@@ -8012,6 +9044,43 @@ public class CGen {
         }
     }
 
+    // Declared (raw Amalgame) return type of a method call
+    // `Recv.M(...)`, `local.M(...)` or `this.M(...)`; "" when unknown.
+    // Same lookups as the `let x = recv.M()` tracking in
+    // EmitVarDeclStmt.
+    private string CallRetRaw(AstNode call) {
+        let callee = call.Left
+        if (callee == null) { return "" }
+        // Unqualified `M(...)` inside its own class.
+        if (callee.Kind == NodeKind.IDENTIFIER) {
+            if (String_Length(this.LocalTypeGet(callee.Name)) > 0) { return "" }
+            return this.MethodRetRawGet(this.CurrentClass, callee.Name)
+        }
+        if (callee.Kind != NodeKind.MEMBER || callee.Left == null) { return "" }
+        if (callee.Left.Kind == NodeKind.THIS_EXPR) {
+            return this.MethodRetRawGet(this.CurrentClass, callee.Name)
+        }
+        if (callee.Left.Kind != NodeKind.IDENTIFIER) { return "" }
+        let recvName = callee.Left.Name
+        let recvType = this.LocalTypeGet(recvName)
+        if (String_Length(recvType) > 0) {
+            let bareT = String_Replace(recvType, "*", "")
+            if (String_Length(bareT) > 0) { return this.MethodRetRawGet(bareT, callee.Name) }
+            return ""
+        }
+        var retRaw = this.MethodRetRawGet(recvName, callee.Name)
+        if (String_Length(retRaw) == 0 && String_Length(this.NsPrefix) > 0) {
+            retRaw = this.MethodRetRawGet(this.NsPrefix + "_" + recvName, callee.Name)
+        }
+        if (String_Length(retRaw) == 0) {
+            let extMangled = this.ExternalClassMangled(recvName)
+            if (String_Length(extMangled) > 0) {
+                retRaw = this.MethodRetRawGet(extMangled, callee.Name)
+            }
+        }
+        return retRaw
+    }
+
     private string ClosureArgC(string scope, string name, int i) {
         return this.ListElemGet(scope + "__closure_arg" + String_FromInt(i) + "__", name)
     }
@@ -8141,5 +9210,738 @@ public class CGen {
             if (this.EnumNames.Get(ei2) == algKey) { return sym }
         }
         return sym + "*"
+    }
+}
+
+// ── Virtual dispatch plan (#748) ──────────────────────
+//
+// Decides, from the class declarations alone, which classes carry a
+// vtable pointer and which methods dispatch on the runtime type. Shared
+// by the typechecker (which refuses a call through a base reference that
+// cannot dispatch) and the cgen (which emits the vtables), so both see
+// the same answer.
+//
+// Classes are keyed "<unit>|<Name>", the unit being the namespace of the
+// file that declares the class. A package is compiled with all its files
+// in one namespace and a consumer sees the same files as externals in
+// that namespace, so the package and its consumers compute the same
+// layout for the package's classes.
+//
+// Rules:
+//   - A method M of class C is eligible when it is an instance method
+//     (not a constructor, static or async), with no variadic parameter
+//     and no tuple return.
+//   - C introduces a slot for M when C is not generic and a descendant
+//     of C in the same unit redeclares M with the same signature (same
+//     return type and parameter types, as written).
+//   - A hierarchy carries a vtable pointer, as the first member of its
+//     root, when a class of the root's unit introduces a slot in it.
+//     Every class of such a hierarchy has the pointer (inherited
+//     layout); classes of every other hierarchy are unchanged.
+//   - A class's slots are its parent's slots, then the slots it
+//     introduces. Redeclaring an inherited slot with the same signature
+//     overrides it; with another signature the method only shadows it
+//     (statically bound, as before).
+// A class of another unit (a consumer extending a package class) can
+// override the package's slots and introduce slots of its own under a
+// package class that has a vtable, but it cannot add a vtable to a
+// package hierarchy that has none: those calls stay statically bound.
+public class DispatchPlan {
+    public Keys:   List<string>
+    public Units:  List<string>
+    public CNames: List<string>
+    public Decls:  List<AstNode>
+    private Index:     Map<string, string>
+    private ByC:       Map<string, string>
+    private ParentIdx: List<string>
+    private BuiltCount: int
+    private VtTree:    Map<string, string>
+    private SlotCsv:   Map<string, string>
+    private OwnerOf:   Map<string, string>
+    private IntroOf:   Map<string, string>
+    private Done:      Map<string, string>
+    private HasKids:   Map<string, string>
+
+    public DispatchPlan() {
+        this.Keys   = new List<string>()
+        this.Units  = new List<string>()
+        this.CNames = new List<string>()
+        this.Decls  = new List<AstNode>()
+        this.Index  = new Map<string, string>()
+        this.ByC    = new Map<string, string>()
+        this.ParentIdx = new List<string>()
+        this.BuiltCount = -1
+        this.VtTree  = new Map<string, string>()
+        this.SlotCsv = new Map<string, string>()
+        this.OwnerOf = new Map<string, string>()
+        this.IntroOf = new Map<string, string>()
+        this.Done    = new Map<string, string>()
+        this.HasKids = new Map<string, string>()
+    }
+
+    // Register a class (interfaces are ignored). `cname` is its C name
+    // ("" when the caller has none, e.g. the typechecker).
+    public void Add(string unit, AstNode decl, string cname) {
+        if (decl == null) { return }
+        if (decl.Kind != NodeKind.CLASS_DECL || decl.Flag2) { return }
+        let key: string = unit + "|" + decl.Name
+        if (this.Index.Has(key)) { return }
+        this.Index.Set(key, String_FromInt(this.Keys.Count()))
+        this.Keys.Add(key)
+        this.Units.Add(unit)
+        this.CNames.Add(cname)
+        this.Decls.Add(decl)
+        if (String_Length(cname) > 0 && !this.ByC.Has(cname)) { this.ByC.Set(cname, key) }
+    }
+
+    public bool Empty() {
+        return this.Keys.Count() == 0
+    }
+
+    // Key of the class whose C name is `cname`, "" when unknown.
+    public string KeyOfC(string cname) {
+        if (this.ByC.Has(cname)) { return this.ByC.Get(cname) }
+        return ""
+    }
+
+    // First class named `name` (registration order), "" when none.
+    public string KeyForName(string name) {
+        let n: int = this.Keys.Count()
+        for i in 0..n {
+            let di: AstNode = this.Decls.Get(i)
+            if (di.Name == name) { return this.Keys.Get(i) }
+        }
+        return ""
+    }
+
+    public string CNameOf(string key) {
+        let i: int = this.Idx(key)
+        if (i < 0) { return "" }
+        return this.CNames.Get(i)
+    }
+
+    public AstNode DeclOf(string key) {
+        let i: int = this.Idx(key)
+        if (i < 0) { return null }
+        return this.Decls.Get(i)
+    }
+
+    public string ParentOf(string key) {
+        this.Build()
+        let i: int = this.Idx(key)
+        if (i < 0) { return "" }
+        let p: int = String_ToInt(this.ParentIdx.Get(i))
+        if (p < 0) { return "" }
+        return this.Keys.Get(p)
+    }
+
+    // True when the class carries the vtable pointer.
+    public bool HasVt(string key) {
+        this.Build()
+        let r: string = this.RootOf(key)
+        if (String_Length(r) == 0) { return false }
+        return this.VtTree.Has(r)
+    }
+
+    // True when the class has no parent in the plan.
+    public bool IsRoot(string key) {
+        return String_Length(this.ParentOf(key)) == 0
+    }
+
+    // Slot names of the class, in vtable order.
+    public List<string> Slots(string key) {
+        this.Build()
+        let out: List<string> = new List<string>()
+        if (!this.SlotCsv.Has(key)) { return out }
+        let csv: string = this.SlotCsv.Get(key)
+        if (String_Length(csv) == 0) { return out }
+        return String_Split(csv, ",")
+    }
+
+    public bool IsSlot(string key, string m) {
+        this.Build()
+        return this.OwnerOf.Has(key + "." + m)
+    }
+
+    // Class whose implementation fills slot `m` in the vtable of `key`.
+    public string SlotOwner(string key, string m) {
+        this.Build()
+        let k: string = key + "." + m
+        if (this.OwnerOf.Has(k)) { return this.OwnerOf.Get(k) }
+        return ""
+    }
+
+    // Class that introduced slot `m` (its declaration gives the slot type).
+    public string SlotIntro(string key, string m) {
+        this.Build()
+        let k: string = key + "." + m
+        if (this.IntroOf.Has(k)) { return this.IntroOf.Get(k) }
+        return ""
+    }
+
+    // True when a call `recv.m(...)` with `recv` statically of class
+    // `key` dispatches on the runtime type: the nearest class from `key`
+    // up that declares `m` fills slot `m` with its own declaration.
+    public bool CallDispatches(string key, string m) {
+        this.Build()
+        var cur: string = key
+        var hops: int = 0
+        while (String_Length(cur) > 0 && hops < 64) {
+            let d: AstNode = this.DeclOf(cur)
+            if (d == null) { return false }
+            if (this.DeclaresMethod(d, m)) {
+                return this.SlotOwner(cur, m) == cur
+            }
+            cur = this.ParentOf(cur)
+            hops = hops + 1
+        }
+        return false
+    }
+
+    // The eligible instance method `m` declared by class `key`, or null.
+    public AstNode EligibleMethod(string key, string m) {
+        let d: AstNode = this.DeclOf(key)
+        if (d == null) { return null }
+        return this.EligibleIn(d, m)
+    }
+
+    // ── internals ─────────────────────────────────────
+
+    private int Idx(string key) {
+        if (!this.Index.Has(key)) { return -1 }
+        return String_ToInt(this.Index.Get(key))
+    }
+
+    private bool DeclaresMethod(AstNode d, string m) {
+        let mc: int = d.Children.Count()
+        for i in 0..mc {
+            let x: AstNode = d.Children.Get(i)
+            if (x.Kind == NodeKind.METHOD_DECL && x.Name == m && x.Name != d.Name) { return true }
+        }
+        return false
+    }
+
+    private bool Eligible(AstNode d, AstNode x) {
+        if (x.Kind != NodeKind.METHOD_DECL) { return false }
+        if (x.Name == d.Name) { return false }
+        if (x.Flag2 || x.Flag3) { return false }
+        if (String_StartsWith(String_Trim(x.Str), "(")) { return false }
+        let pc: int = x.Params.Count()
+        for i in 0..pc {
+            let xp: AstNode = x.Params.Get(i)
+            if (xp.Flag) { return false }
+        }
+        return true
+    }
+
+    private AstNode EligibleIn(AstNode d, string m) {
+        let mc: int = d.Children.Count()
+        for i in 0..mc {
+            let x: AstNode = d.Children.Get(i)
+            if (x.Kind == NodeKind.METHOD_DECL && x.Name == m && x.Name != d.Name) {
+                if (this.Eligible(d, x)) { return x }
+                return null
+            }
+        }
+        return null
+    }
+
+    private bool SameSig(AstNode a, AstNode b) {
+        if (String_Trim(a.Str) != String_Trim(b.Str)) { return false }
+        let pc: int = a.Params.Count()
+        if (pc != b.Params.Count()) { return false }
+        for i in 0..pc {
+            let ap: AstNode = a.Params.Get(i)
+            let bp: AstNode = b.Params.Get(i)
+            if (String_Trim(ap.Str) != String_Trim(bp.Str)) { return false }
+        }
+        return true
+    }
+
+    private bool IsGeneric(AstNode d) {
+        if (String_Length(d.Str3) > 0) { return true }
+        return String_Contains(d.Str, "<")
+    }
+
+    private string ParentName(AstNode d) {
+        var p: string = String_Trim(d.Str)
+        let lt: int = String_IndexOf(p, "<")
+        if (lt > 0) { p = String_Trim(String_Substring(p, 0, lt)) }
+        return p
+    }
+
+    private string RootOf(string key) {
+        var cur: string = key
+        var hops: int = 0
+        while (hops < 64) {
+            let p: string = this.ParentOf(cur)
+            if (String_Length(p) == 0) { return cur }
+            cur = p
+            hops = hops + 1
+        }
+        return ""
+    }
+
+    // True when class index `j` strictly descends from class index `i`.
+    private bool Descends(int j, int i) {
+        var cur: int = String_ToInt(this.ParentIdx.Get(j))
+        var hops: int = 0
+        while (cur >= 0 && hops < 64) {
+            if (cur == i) { return true }
+            cur = String_ToInt(this.ParentIdx.Get(cur))
+            hops = hops + 1
+        }
+        return false
+    }
+
+    // Class index `i` would introduce a slot for its method `x`: a
+    // descendant in the same unit redeclares it with the same signature.
+    private bool Candidate(int i, AstNode x) {
+        if (!this.HasKids.Has(String_FromInt(i))) { return false }
+        let d: AstNode = this.Decls.Get(i)
+        if (this.IsGeneric(d)) { return false }
+        if (!this.Eligible(d, x)) { return false }
+        let n: int = this.Keys.Count()
+        for j in 0..n {
+            if (j == i) { continue }
+            if (this.Units.Get(j) != this.Units.Get(i)) { continue }
+            if (!this.Descends(j, i)) { continue }
+            let y: AstNode = this.EligibleIn(this.Decls.Get(j), x.Name)
+            if (y != null && this.SameSig(x, y)) { return true }
+        }
+        return false
+    }
+
+    private void Build() {
+        let n: int = this.Keys.Count()
+        if (this.BuiltCount == n) { return }
+        this.BuiltCount = n
+        this.ParentIdx = new List<string>()
+        this.VtTree  = new Map<string, string>()
+        this.SlotCsv = new Map<string, string>()
+        this.OwnerOf = new Map<string, string>()
+        this.IntroOf = new Map<string, string>()
+        this.Done    = new Map<string, string>()
+        this.HasKids = new Map<string, string>()
+        // Parents: a class of the same unit first, else the first class
+        // of that name in another unit.
+        for i in 0..n {
+            let pn: string = this.ParentName(this.Decls.Get(i))
+            var p: int = -1
+            if (String_Length(pn) > 0) {
+                let same: string = this.Units.Get(i) + "|" + pn
+                if (this.Index.Has(same)) {
+                    p = String_ToInt(this.Index.Get(same))
+                } else {
+                    for j in 0..n {
+                        let dj: AstNode = this.Decls.Get(j)
+                        if (dj.Name == pn) { p = j; break }
+                    }
+                }
+                if (p == i) { p = -1 }
+            }
+            this.ParentIdx.Add(String_FromInt(p))
+            if (p >= 0) { this.HasKids.Set(String_FromInt(p), "1") }
+        }
+        // Hierarchies carrying a vtable pointer.
+        for i in 0..n {
+            let d: AstNode = this.Decls.Get(i)
+            let mc: int = d.Children.Count()
+            var cand: bool = false
+            for mi in 0..mc {
+                if (this.Candidate(i, d.Children.Get(mi))) { cand = true; break }
+            }
+            if (!cand) { continue }
+            let root: string = this.RootOf(this.Keys.Get(i))
+            if (String_Length(root) == 0) { continue }
+            if (this.Units.Get(this.Idx(root)) == this.Units.Get(i)) { this.VtTree.Set(root, "1") }
+        }
+        for i in 0..n { this.BuildSlots(i, 0) }
+    }
+
+    private void BuildSlots(int i, int depth) {
+        let key: string = this.Keys.Get(i)
+        if (this.Done.Has(key) || depth > 64) { return }
+        this.Done.Set(key, "1")
+        let p: int = String_ToInt(this.ParentIdx.Get(i))
+        if (p >= 0) { this.BuildSlots(p, depth + 1) }
+        let root: string = this.RootOf(key)
+        if (String_Length(root) == 0 || !this.VtTree.Has(root)) { return }
+        var csv: string = ""
+        if (p >= 0) {
+            let pk: string = this.Keys.Get(p)
+            if (this.SlotCsv.Has(pk)) { csv = this.SlotCsv.Get(pk) }
+            if (String_Length(csv) > 0) {
+                let inh: List<string> = String_Split(csv, ",")
+                let ic: int = inh.Count()
+                for si in 0..ic {
+                    let s: string = inh.Get(si)
+                    this.OwnerOf.Set(key + "." + s, this.OwnerOf.Get(pk + "." + s))
+                    this.IntroOf.Set(key + "." + s, this.IntroOf.Get(pk + "." + s))
+                }
+            }
+        }
+        let d: AstNode = this.Decls.Get(i)
+        let mc: int = d.Children.Count()
+        for mi in 0..mc {
+            let x: AstNode = d.Children.Get(mi)
+            if (!this.Eligible(d, x)) { continue }
+            let k: string = key + "." + x.Name
+            if (this.IntroOf.Has(k)) {
+                // Inherited slot: same signature overrides, another shadows.
+                let ik: string = this.IntroOf.Get(k)
+                let im: AstNode = this.EligibleMethod(ik, x.Name)
+                if (im != null && this.SameSig(im, x)) { this.OwnerOf.Set(k, key) }
+            } else if (this.Candidate(i, x)) {
+                if (String_Length(csv) > 0) { csv = csv + "," }
+                csv = csv + x.Name
+                this.OwnerOf.Set(k, key)
+                this.IntroOf.Set(k, key)
+            }
+        }
+        this.SlotCsv.Set(key, csv)
+    }
+}
+
+// ── C-reserved identifiers (#765) ─────────────────────
+//
+// Locals, parameters and instance fields keep their Amalgame name in
+// the generated C, so one named like a C keyword (`long`, `auto`), a
+// macro of the C prelude (`errno`, `stdout`, gcc's `unix`), a runtime
+// typedef (`i64`) or the receiver the cgen declares (`self`) broke the
+// C. ApplyAll renames those declarations and their uses to
+// `<name>_amc` in the parsed programs, before any pass reads them; any
+// other name is left as is, so the generated C of programs without such
+// names does not change. Method, class and enum names are not renamed:
+// their C symbols are prefixed (`Ns_Class_long`). Static fields lower to
+// prefixed globals too.
+public class CNames {
+    private static string Reserved() {
+        return ",auto,break,case,char,const,continue,default,do,double,else,enum,extern,float,for,goto,if,inline,int,long,register,restrict,return,short,signed,sizeof,static,struct,switch,typedef,union,unsigned,void,volatile,while,alignas,alignof,bool,constexpr,false,nullptr,static_assert,thread_local,true,typeof,typeof_unqual,asm,unix,linux,errno,stdin,stdout,stderr,NULL,EOF,i64,i32,f64,f32,u8,code_string,code_bool,self,"
+    }
+
+    public static bool IsReserved(string n) {
+        if (String_Length(n) == 0) { return false }
+        return String_Contains(CNames.Reserved(), "," + n + ",")
+    }
+
+    public static string Mangle(string n) { return n + "_amc" }
+
+    private static bool Has(List<string> xs, string n) {
+        let c: int = xs.Count()
+        for i in 0..c {
+            if (xs.Get(i) == n) { return true }
+        }
+        return false
+    }
+
+    private static void AddOnce(List<string> xs, string n) {
+        if (!CNames.Has(xs, n)) { xs.Add(n) }
+    }
+
+    // Rename across every program of one compile (inputs and attached
+    // package / stdlib facades), so `b.long` in one file and the field
+    // `long` declared in another agree.
+    public static void ApplyAll(List<AstNode> progs, List<AstNode> externals) {
+        let fields: List<string> = new List<string>()
+        let pc: int = progs.Count()
+        for i in 0..pc { CNames.CollectFields(progs.Get(i), fields) }
+        let ec: int = externals.Count()
+        for j in 0..ec { CNames.CollectFields(externals.Get(j), fields) }
+        for i2 in 0..pc { CNames.Apply(progs.Get(i2), fields) }
+        for j2 in 0..ec { CNames.Apply(externals.Get(j2), fields) }
+    }
+
+    // Reserved names of instance fields (static fields are globals with
+    // a prefixed name).
+    private static void CollectFields(AstNode prog, List<string> out) {
+        let n: int = prog.Children.Count()
+        for i in 0..n {
+            let decl: AstNode = prog.Children.Get(i)
+            if (decl.Kind != NodeKind.CLASS_DECL) { continue }
+            let mc: int = decl.Children.Count()
+            for j in 0..mc {
+                let m: AstNode = decl.Children.Get(j)
+                if (m.Kind == NodeKind.VAR_DECL && !m.Flag3 && CNames.IsReserved(m.Name)) {
+                    CNames.AddOnce(out, m.Name)
+                }
+            }
+        }
+    }
+
+    private static void Apply(AstNode prog, List<string> fields) {
+        let n: int = prog.Children.Count()
+        for i in 0..n {
+            let decl: AstNode = prog.Children.Get(i)
+            if (decl.Kind != NodeKind.CLASS_DECL) { continue }
+            // Reserved fields of this class: reachable as bare names in
+            // its methods (`long` for `this.long`).
+            let own: List<string> = new List<string>()
+            let mc: int = decl.Children.Count()
+            for j in 0..mc {
+                let m: AstNode = decl.Children.Get(j)
+                if (m.Kind == NodeKind.VAR_DECL && !m.Flag3 && CNames.IsReserved(m.Name)) {
+                    CNames.AddOnce(own, m.Name)
+                    m.Name = CNames.Mangle(m.Name)
+                }
+            }
+            for k in 0..mc {
+                let m2: AstNode = decl.Children.Get(k)
+                if (m2.Kind == NodeKind.METHOD_DECL) {
+                    let locals: List<string> = new List<string>()
+                    CNames.CollectLocals(m2, locals)
+                    if (locals.Count() == 0 && own.Count() == 0 && fields.Count() == 0) { continue }
+                    CNames.Walk(m2, locals, own, fields, false)
+                }
+            }
+        }
+    }
+
+    // Reserved names a method declares: parameters (its own and its
+    // lambdas'), `let`/`var` locals, tuple-destructured names, for-in
+    // and catch variables, match binders.
+    private static void CollectLocals(AstNode node, List<string> out) {
+        if (node == null) { return }
+        let k = node.Kind
+        if (k == NodeKind.PARAM || k == NodeKind.FOR_IN_STMT || k == NodeKind.TRY_STMT) {
+            if (CNames.IsReserved(node.Name)) { CNames.AddOnce(out, node.Name) }
+        }
+        if (k == NodeKind.VAR_DECL) {
+            if (CNames.IsReserved(node.Name)) { CNames.AddOnce(out, node.Name) }
+            if (node.Str == "__tuple_destructure__") {
+                let tc: int = node.Children.Count()
+                for t in 0..tc {
+                    let tv: AstNode = node.Children.Get(t)
+                    if (CNames.IsReserved(tv.Name)) { CNames.AddOnce(out, tv.Name) }
+                }
+            }
+        }
+        if (k == NodeKind.IF_STMT && node.Name == "__match__") {
+            let ac: int = node.Children.Count()
+            for a in 0..ac {
+                let arm: AstNode = node.Children.Get(a)
+                let pat: AstNode = arm.Left
+                if (pat == null) { continue }
+                if (pat.Kind == NodeKind.IDENTIFIER && CNames.IsReserved(pat.Name)) { CNames.AddOnce(out, pat.Name) }
+                if (pat.Kind == NodeKind.CALL) {
+                    let cc: int = pat.Args.Count()
+                    for c in 0..cc {
+                        let cap: AstNode = pat.Args.Get(c)
+                        if (cap.Kind == NodeKind.IDENTIFIER && CNames.IsReserved(cap.Name)) { CNames.AddOnce(out, cap.Name) }
+                    }
+                }
+            }
+        }
+        if (node.Left  != null) { CNames.CollectLocals(node.Left, out) }
+        if (node.Right != null) { CNames.CollectLocals(node.Right, out) }
+        if (node.Cond  != null) { CNames.CollectLocals(node.Cond, out) }
+        if (node.Body  != null) { CNames.CollectLocals(node.Body, out) }
+        if (node.Else  != null) { CNames.CollectLocals(node.Else, out) }
+        let cn: int = node.Children.Count()
+        for i in 0..cn { CNames.CollectLocals(node.Children.Get(i), out) }
+        let pn: int = node.Params.Count()
+        for j in 0..pn { CNames.CollectLocals(node.Params.Get(j), out) }
+        let an: int = node.Args.Count()
+        for l in 0..an { CNames.CollectLocals(node.Args.Get(l), out) }
+    }
+
+    // `isCallee`: node is the callee of a CALL (`x.long()` names a
+    // method, not a field).
+    private static void Walk(AstNode node, List<string> locals, List<string> own, List<string> fields, bool isCallee) {
+        if (node == null) { return }
+        let k = node.Kind
+        if (k == NodeKind.PARAM || k == NodeKind.VAR_DECL || k == NodeKind.FOR_IN_STMT || k == NodeKind.TRY_STMT) {
+            if (CNames.Has(locals, node.Name)) { node.Name = CNames.Mangle(node.Name) }
+        }
+        if (k == NodeKind.IDENTIFIER) {
+            if (CNames.Has(locals, node.Name) || CNames.Has(own, node.Name)) { node.Name = CNames.Mangle(node.Name) }
+        }
+        if (k == NodeKind.MEMBER && !isCallee && CNames.Has(fields, node.Name)) {
+            // `Cls.long` is a static member or an enum variant: left as is.
+            var isStatic: bool = false
+            if (node.Left != null && node.Left.Kind == NodeKind.IDENTIFIER) {
+                let first: string = String_Substring(node.Left.Name, 0, 1)
+                isStatic = first != String_ToLower(first)
+            }
+            if (!isStatic) { node.Name = CNames.Mangle(node.Name) }
+        }
+        if (k == NodeKind.LITERAL_STRING && String_Contains(node.Str, "{")) {
+            node.Str = CNames.RewriteInterp(node.Str, locals, own, fields)
+        }
+        // `@c { … }` inside the method: the C names a renamed local by
+        // its Amalgame name (`(const char*) self`), as it did before the
+        // rename.
+        if (k == NodeKind.INLINE_C && locals.Count() > 0) {
+            node.Str = CNames.RewriteC(node.Str, locals)
+        }
+        if (node.Left  != null) { CNames.Walk(node.Left, locals, own, fields, k == NodeKind.CALL) }
+        if (node.Right != null) { CNames.Walk(node.Right, locals, own, fields, false) }
+        if (node.Cond  != null) { CNames.Walk(node.Cond, locals, own, fields, false) }
+        if (node.Body  != null) { CNames.Walk(node.Body, locals, own, fields, false) }
+        if (node.Else  != null) { CNames.Walk(node.Else, locals, own, fields, false) }
+        let cn: int = node.Children.Count()
+        for i in 0..cn { CNames.Walk(node.Children.Get(i), locals, own, fields, false) }
+        let pn: int = node.Params.Count()
+        for j in 0..pn { CNames.Walk(node.Params.Get(j), locals, own, fields, false) }
+        let an: int = node.Args.Count()
+        for l in 0..an { CNames.Walk(node.Args.Get(l), locals, own, fields, false) }
+    }
+
+    // Same shape test as CGen.IsValidInterpExpr: only `{…}` segments the
+    // cgen lowers as interpolations are rewritten.
+    private static bool IsInterp(string s) {
+        let n = String_Length(s)
+        if (n == 0) { return false }
+        let identStart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+        if (!String_Contains(identStart, String_Substring(s, 0, 1))) { return false }
+        let identCont = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_."
+        var i = 1
+        while (i < n) {
+            let ch = String_Substring(s, i, 1)
+            if (ch == "(") { return String_Substring(s, n - 1, 1) == ")" }
+            if (!String_Contains(identCont, ch)) { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    // Rename the reserved names inside the `{…}` interpolations of a
+    // string literal: a name after `.` is a field (unless called), any
+    // other a local, a parameter or a field of the current class.
+    private static string RewriteInterp(string raw, List<string> locals, List<string> own, List<string> fields) {
+        let len: int = String_Length(raw)
+        var out: string = ""
+        var seg: int = 0
+        var i: int = 0
+        while (i < len) {
+            if (String_Substring(raw, i, 1) != "{") {
+                i = i + 1
+                continue
+            }
+            let rest: string = String_Substring(raw, i + 1, len - i - 1)
+            let close: int = String_IndexOf(rest, "}")
+            if (close <= 0) {
+                i = i + 1
+                continue
+            }
+            let inner: string = String_Substring(raw, i + 1, close)
+            if (!CNames.IsInterp(inner)) {
+                i = i + 1
+                continue
+            }
+            out = out + String_Substring(raw, seg, i + 1 - seg) + CNames.RewriteNames(inner, locals, own, fields) + "}"
+            seg = i + 1 + close + 1
+            i = seg
+        }
+        if (seg == 0) { return raw }
+        return out + String_Substring(raw, seg, len - seg)
+    }
+
+    // Rename the reserved locals of the method in the body of an `@c`
+    // block: identifiers only, not after `.` or `->` (a C member), not in
+    // the body of a struct / union (member declarations), not in C string
+    // or character literals, comments or numbers.
+    private static string RewriteC(string s, List<string> locals) {
+        let n: int = String_Length(s)
+        let identStart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+        let identCont = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+        let digits = "0123456789"
+        var depth: int = 0
+        var aggPending: bool = false
+        let aggOpen: List<int> = new List<int>()
+        var out: string = ""
+        var seg: int = 0
+        var i: int = 0
+        while (i < n) {
+            let ch: string = String_Substring(s, i, 1)
+            if (ch == "\"" || ch == "'") {
+                var j: int = i + 1
+                while (j < n && String_Substring(s, j, 1) != ch) {
+                    if (String_Substring(s, j, 1) == "\\") { j = j + 1 }
+                    j = j + 1
+                }
+                i = j + 1
+                continue
+            }
+            if (ch == "/" && i + 1 < n && String_Substring(s, i + 1, 1) == "*") {
+                var j2: int = i + 2
+                while (j2 + 1 < n && String_Substring(s, j2, 2) != "*/") { j2 = j2 + 1 }
+                i = j2 + 2
+                continue
+            }
+            if (ch == "/" && i + 1 < n && String_Substring(s, i + 1, 1) == "/") {
+                var j3: int = i + 2
+                while (j3 < n && String_Substring(s, j3, 1) != "\n") { j3 = j3 + 1 }
+                i = j3
+                continue
+            }
+            if (String_Contains(digits, ch)) {
+                var j4: int = i + 1
+                while (j4 < n && (String_Contains(identCont, String_Substring(s, j4, 1)) || String_Substring(s, j4, 1) == ".")) { j4 = j4 + 1 }
+                i = j4
+                continue
+            }
+            if (!String_Contains(identStart, ch)) {
+                // Braces: the body of a struct / union declares members,
+                // whatever their names.
+                if (ch == "{") {
+                    depth = depth + 1
+                    if (aggPending) { aggOpen.Add(depth) }
+                    aggPending = false
+                }
+                if (ch == "}") {
+                    let ac: int = aggOpen.Count()
+                    if (ac > 0 && aggOpen.Get(ac - 1) == depth) { aggOpen.RemoveAt(ac - 1) }
+                    depth = depth - 1
+                }
+                if (ch == ";" || ch == "(" || ch == ")" || ch == "=" || ch == ",") { aggPending = false }
+                i = i + 1
+                continue
+            }
+            var j5: int = i + 1
+            while (j5 < n && String_Contains(identCont, String_Substring(s, j5, 1))) { j5 = j5 + 1 }
+            let word: string = String_Substring(s, i, j5 - i)
+            if (word == "struct" || word == "union") { aggPending = true }
+            var member: bool = aggOpen.Count() > 0
+            if (i > 0 && String_Substring(s, i - 1, 1) == ".") { member = true }
+            if (i > 1 && String_Substring(s, i - 2, 2) == "->") { member = true }
+            if (!member && CNames.Has(locals, word)) {
+                out = out + String_Substring(s, seg, i - seg) + CNames.Mangle(word)
+                seg = j5
+            }
+            i = j5
+        }
+        if (seg == 0) { return s }
+        return out + String_Substring(s, seg, n - seg)
+    }
+
+    private static string RewriteNames(string s, List<string> locals, List<string> own, List<string> fields) {
+        let n: int = String_Length(s)
+        let identStart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+        let identCont = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+        var out: string = ""
+        var i: int = 0
+        while (i < n) {
+            let ch: string = String_Substring(s, i, 1)
+            if (!String_Contains(identStart, ch)) {
+                out = out + ch
+                i = i + 1
+                continue
+            }
+            var j: int = i + 1
+            while (j < n && String_Contains(identCont, String_Substring(s, j, 1))) { j = j + 1 }
+            let word: string = String_Substring(s, i, j - i)
+            let afterDot: bool = i > 0 && String_Substring(s, i - 1, 1) == "."
+            let called: bool = j < n && String_Substring(s, j, 1) == "("
+            var rename: bool = false
+            if (afterDot) {
+                rename = !called && CNames.Has(fields, word)
+            } else {
+                rename = CNames.Has(locals, word) || CNames.Has(own, word)
+            }
+            if (rename) { out = out + CNames.Mangle(word) } else { out = out + word }
+            i = j
+        }
+        return out
     }
 }

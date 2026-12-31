@@ -81,6 +81,8 @@ public class TypeChecker {
     // #748: "<Class>.<Method>" -> name of a subclass of Class that
     // redefines Method (instance methods). Rebuilt by Check().
     private RedefinedBy:   Map<string, string>
+    // #748: which calls dispatch on the runtime type (shared with the cgen).
+    private Plan:          DispatchPlan
     // Local symbol stack — owned by the TypeChecker (Resolver scopes are popped after resolution)
     private LocalNames:    List<string>
     private LocalTypes:    List<string>
@@ -99,6 +101,18 @@ public class TypeChecker {
     // and the arena↛persistent escape check (§6.4). No-op when false → hosted
     // behavior unchanged.
     public  Embedded:      bool
+    // #748: set while checking a package program attached to this
+    // compilation (not compiled here). Its calls were checked when the
+    // package was compiled, against the subclasses it could see; a
+    // subclass declared here must not turn them into errors.
+    public  CheckingExternal: bool
+    // #815: the super(...) call allowed in the constructor being checked
+    // (its first statement), the class being checked, and the classes
+    // of the package programs attached to this compilation (a super()
+    // to one of them cannot run its body: it is compiled elsewhere).
+    private SuperOkNode:      AstNode?
+    private CurrentClassDecl: AstNode?
+    private ExternalClassNames: List<string>
     // Escape-check origin tracking (per method, embedded-only). PersistLocals
     // = locals bound via persist(...); ArenaLocals = locals bound to a fresh
     // arena allocation. PersistDepth > 0 inside a setup{} block, where
@@ -179,6 +193,7 @@ public class TypeChecker {
         this.Filename      = filename
         this.Symbols       = symbols
         this.RedefinedBy   = new Map<string, string>()
+        this.Plan          = new DispatchPlan()
         this.LocalNames    = new List<string>()
         this.LocalTypes    = new List<string>()
         this.ScopeStarts   = new List<int>()
@@ -186,6 +201,10 @@ public class TypeChecker {
         this.SubstArgs     = new List<string>()
         this.Sources       = new SourceMap()
         this.Embedded      = false
+        this.CheckingExternal = false
+        this.SuperOkNode = null
+        this.CurrentClassDecl = null
+        this.ExternalClassNames = new List<string>()
         this.PersistLocals = new List<string>()
         this.ArenaLocals   = new List<string>()
         this.PersistDepth  = 0
@@ -358,18 +377,20 @@ public class TypeChecker {
         return false
     }
 
-    // #748: methods are bound to the receiver's declared class (no
-    // dispatch on the runtime type). Index, for every class C and
-    // instance method M, a subclass of C that declares M: a call
-    // `c.M()` through a C reference would then silently run C's (or
-    // C's ancestor's) M on a subclass instance. Classes considered:
-    // every class of the programs the resolver knows in this
-    // compilation (the sources being compiled and the package facades
-    // they load). A subclass declared in a compilation that this one
-    // cannot see (a consumer extending a package class) is not known
-    // here, so the package's own calls are not checked against it.
+    // #748: a method that a subclass overrides (same signature)
+    // dispatches on the runtime type through a vtable (DispatchPlan,
+    // shared with the cgen). A redefinition that cannot dispatch (another
+    // return type, a generic class introducing it, an override of a
+    // package class that has no vtable) is still bound to the receiver's
+    // declared class, so a call `c.M()` through a C reference would run
+    // C's M on a subclass instance: CheckStaticDispatch refuses it. Index,
+    // for every class C and instance method M, a subclass of C that
+    // declares M. Classes considered: every class of the programs the
+    // resolver knows in this compilation (the sources being compiled and
+    // the package facades they load).
     private void BuildRedefinedIndex() {
         this.RedefinedBy = new Map<string, string>()
+        this.Plan = new DispatchPlan()
         let pn: int = this.Symbols.ProgramCount()
         for ip in 0..pn {
             let prog = this.Symbols.ProgramAt(ip)
@@ -377,6 +398,7 @@ public class TypeChecker {
             for ic in 0..cn {
                 let d: AstNode = prog.Children.Get(ic)
                 if (d.Kind != NodeKind.CLASS_DECL || d.Flag2) { continue }
+                this.Plan.Add(prog.Str, d, "")
                 if (String_Length(this.ParentNameOf(d)) == 0) { continue }
                 let mc: int = d.Children.Count()
                 for im in 0..mc {
@@ -423,6 +445,7 @@ public class TypeChecker {
     // `recv.M(...)` where recv's static type is class C and a subclass of
     // C redefines M: refuse rather than run C's M on a subclass instance.
     private void CheckStaticDispatch(AstNode mem) {
+        if (this.CheckingExternal) { return }
         if (this.RedefinedBy.Size() == 0) { return }
         var recv: string = this.GetType(mem.Left)
         if (String_EndsWith(recv, "?") || String_EndsWith(recv, "*")) { recv = String_Substring(recv, 0, String_Length(recv) - 1) }
@@ -431,11 +454,50 @@ public class TypeChecker {
         if (!this.RedefinedBy.Has(key)) { return }
         // A static call (`Shape.Make()`) or a name that is not an instance
         // method of the receiver's class is not a dispatch question.
-        if (this.FindInstanceMethodOnChain(recv, mem.Name) == null) { return }
-        let sub: string = this.RedefinedBy.Get(key)
+        let reached = this.FindInstanceMethodOnChain(recv, mem.Name)
+        if (reached == null) { return }
+        // The call dispatches on the runtime type (vtable): fine.
+        let pk: string = this.Plan.KeyForName(recv)
+        if (String_Length(pk) > 0 && this.Plan.CallDispatches(pk, mem.Name)) { return }
+        // Only a redefinition with the same parameter types can be
+        // mistaken for an override; another parameter list is another
+        // method, and the base one is the right call.
+        let sub: string = this.RedefinerWithSameParams(recv, mem.Name, reached)
+        if (String_Length(sub) == 0) { return }
         this.Error(recv + "." + mem.Name + "() is called through a '" + recv + "' reference, but "
-            + sub + " redefines " + mem.Name + "; amc does not dispatch on the runtime type yet (#748). "
+            + sub + " redefines " + mem.Name + " in a way that cannot dispatch on the runtime type "
+            + "(another signature, a generic class, or a class of another package or namespace; #748). "
             + "Call it on a '" + sub + "', or use an interface.", mem)
+    }
+
+    // #748: a strict subclass of `cls` that declares instance method
+    // `name` with the same parameter types as `m`, "" when none.
+    private string RedefinerWithSameParams(string cls, string name, AstNode m) {
+        let pn: int = this.Symbols.ProgramCount()
+        for ip in 0..pn {
+            let prog = this.Symbols.ProgramAt(ip)
+            let cn = prog.Children.Count()
+            for ic in 0..cn {
+                let d: AstNode = prog.Children.Get(ic)
+                if (d.Kind != NodeKind.CLASS_DECL || d.Flag2) { continue }
+                if (!this.IsSubclassOf(d.Name, cls)) { continue }
+                let mc: int = d.Children.Count()
+                for im in 0..mc {
+                    let x: AstNode = d.Children.Get(im)
+                    if (x.Kind != NodeKind.METHOD_DECL || x.Flag2 || x.Name != name || x.Name == d.Name) { continue }
+                    let xc: int = x.Params.Count()
+                    if (xc != m.Params.Count()) { continue }
+                    var same: bool = true
+                    for pi in 0..xc {
+                        let xp: AstNode = x.Params.Get(pi)
+                        let mp: AstNode = m.Params.Get(pi)
+                        if (String_Trim(xp.Str) != String_Trim(mp.Str)) { same = false }
+                    }
+                    if (same) { return d.Name }
+                }
+            }
+        }
+        return ""
     }
 
     // #748: true when class `actual` extends `expected`, directly or not.
@@ -457,28 +519,21 @@ public class TypeChecker {
     }
 
     // #748: field names of class `cls` in C struct order, mirroring the
-    // cgen (EmitClass): the parent's fields in the order the parent
-    // registered them (its own fields first, then its inherited ones),
-    // then the class's own fields. For a grandchild whose parent and
-    // grandparent both declare fields this is not a prefix-extension of
-    // the parent struct, so such an upcast is refused (no pointer cast
-    // can make it read the right fields).
+    // cgen (EmitClass): the parent's struct (in its own struct order),
+    // then the class's own fields. A vtable pointer, when the hierarchy
+    // has one, is the first member of every class of it, so it does not
+    // change prefixes.
     private string LayoutOf(string cls) {
-        let decl = this.FindClassDecl(cls)
-        if (decl == null) { return "" }
-        var inherited: string = ""
-        let p: string = this.ParentNameOf(decl)
-        if (String_Length(p) > 0) { inherited = this.FieldOrderOf(p, 0) }
-        return this.JoinCsvTc(inherited, this.OwnFieldsCsv(decl))
+        return this.LayoutOfDepth(cls, 0)
     }
 
-    private string FieldOrderOf(string cls, int depth) {
+    private string LayoutOfDepth(string cls, int depth) {
         let decl = this.FindClassDecl(cls)
         if (decl == null || depth > 64) { return "" }
         var inherited: string = ""
         let p: string = this.ParentNameOf(decl)
-        if (String_Length(p) > 0) { inherited = this.FieldOrderOf(p, depth + 1) }
-        return this.JoinCsvTc(this.OwnFieldsCsv(decl), inherited)
+        if (String_Length(p) > 0) { inherited = this.LayoutOfDepth(p, depth + 1) }
+        return this.JoinCsvTc(inherited, this.OwnFieldsCsv(decl))
     }
 
     private bool LayoutIsPrefix(string sub, string base) {
@@ -512,6 +567,90 @@ public class TypeChecker {
         if (String_Length(a) == 0) { return b }
         if (String_Length(b) == 0) { return a }
         return a + "," + b
+    }
+
+    // #815: remember the classes of a package program attached to this
+    // compilation (called by the driver before Check).
+    public void NoteExternalProgram(AstNode prog) {
+        let cn: int = prog.Children.Count()
+        for i in 0..cn {
+            let d: AstNode = prog.Children.Get(i)
+            if (d.Kind == NodeKind.CLASS_DECL) { this.ExternalClassNames.Add(d.Name) }
+        }
+    }
+
+    public static bool IsSuperCall(AstNode n) {
+        if (n == null) { return false }
+        if (n.Kind != NodeKind.CALL) { return false }
+        if (n.Left == null) { return false }
+        return n.Left.Kind == NodeKind.IDENTIFIER && n.Left.Name == "super"
+    }
+
+    // `super(args)`: runs the parent constructor's body on this object.
+    private void CheckSuperCall(AstNode expr) {
+        let argc: int = expr.Args.Count()
+        for i in 0..argc { this.CheckExpr(expr.Args.Get(i)) }
+        this.SetType(expr, "void")
+        if (this.SuperOkNode == null || this.SuperOkNode != expr) {
+            this.Error("super(...) is only allowed as the first statement of a constructor", expr)
+            return
+        }
+        let cls: AstNode? = this.CurrentClassDecl
+        if (cls == null) { return }
+        let parent: string = this.ParentNameOf(cls)
+        if (String_Length(parent) == 0) {
+            this.Error("super(...) needs a parent class: '" + cls.Name + "' does not extend another class", expr)
+            return
+        }
+        if (String_Contains(cls.Str, "<")) {
+            this.Error("super(...) to a generic parent class ('" + String_Trim(cls.Str) + "') is not supported yet", expr)
+            return
+        }
+        if (!this.CheckingExternal) {
+            let en: int = this.ExternalClassNames.Count()
+            for ei in 0..en {
+                if (this.ExternalClassNames.Get(ei) == parent) {
+                    this.Error("super(...) to '" + parent + "', a class from a package, is not supported yet", expr)
+                    return
+                }
+            }
+        }
+        let pdecl = this.FindClassDecl(parent)
+        if (pdecl == null) { return }
+        var ctor: AstNode? = null
+        let mc: int = pdecl.Children.Count()
+        for mi in 0..mc {
+            let m: AstNode = pdecl.Children.Get(mi)
+            if (m.Kind == NodeKind.METHOD_DECL && m.Name == pdecl.Name) { ctor = m }
+        }
+        if (ctor == null) {
+            if (argc > 0) {
+                this.Error("'" + parent + "' has no constructor: super() takes no arguments, got " + String_FromInt(argc), expr)
+            }
+            return
+        }
+        let c: AstNode = ctor
+        let pc: int = c.Params.Count()
+        var variadic: bool = false
+        if (pc > 0) {
+            let lastP: AstNode = c.Params.Get(pc - 1)
+            variadic = lastP.Flag
+        }
+        var fixed: int = pc
+        if (variadic) { fixed = pc - 1 }
+        if ((!variadic && argc != pc) || (variadic && argc < fixed)) {
+            this.Error("super(...) passes " + String_FromInt(argc) + " argument(s), the constructor of '" + parent + "' takes " + String_FromInt(pc), expr)
+            return
+        }
+        for ai in 0..argc {
+            var pi: int = ai
+            if (pi >= pc) { pi = pc - 1 }
+            let p: AstNode = c.Params.Get(pi)
+            let at: string = this.GetType(expr.Args.Get(ai))
+            if (!this.IsAssignable(p.Str, at)) {
+                this.Error("Cannot pass '" + at + "' to parameter '" + p.Name + "' of type '" + p.Str + "' in super(...)", expr.Args.Get(ai))
+            }
+        }
     }
 
     private AstNode? FindClassDecl(string name) {
@@ -626,9 +765,10 @@ public class TypeChecker {
         if (op == "|>") { return right }
         // Arithmetic
         if (op == "+" || op == "-" || op == "*" || op == "/" || op == "%" || op == "^") {
+            // String first: `"a" + 1.5` is a (rejected) concatenation, not a float.
+            if (left == "string" || right == "string")  { return "string" }
             if (left == "double" || right == "double") { return "double" }
             if (left == "float"  || right == "float")  { return "float" }
-            if (left == "string" || right == "string")  { return "string" }
             return left
         }
         return "?"
@@ -780,6 +920,8 @@ public class TypeChecker {
     private void CheckClass(AstNode cls) {
         let prevClass      = this.CurrentClass
         this.CurrentClass  = cls.Name
+        let prevDecl: AstNode? = this.CurrentClassDecl
+        this.CurrentClassDecl = cls
         let members        = cls.Children.Count()
         // Check field initialisers and methods
         for i in 0..members {
@@ -799,6 +941,7 @@ public class TypeChecker {
             this.CheckImplementsContract(cls)
         }
         this.CurrentClass = prevClass
+        this.CurrentClassDecl = prevDecl
     }
 
     // ── Interface contract verification ───────────────
@@ -979,7 +1122,9 @@ public class TypeChecker {
         if (field.Left != null) {
             this.CheckExpr(field.Left)
             let initType = this.GetType(field.Left)
-            if (!this.IsAssignable(fieldType, initType)) {
+            if (this.CheckListToCArray(fieldType, field.Left, "field '" + field.Name + "'")) {
+                // reported (#789)
+            } else if (!this.IsAssignable(fieldType, initType)) {
                 this.Error("Field '" + field.Name + "' declared as '" + fieldType + "' but initialised with '" + initType + "'", field.Left)
             }
         }
@@ -1005,17 +1150,36 @@ public class TypeChecker {
             if (p.Left != null) {
                 this.CheckExpr(p.Left)
                 let defType = this.GetType(p.Left)
-                if (!this.IsAssignable(p.Str, defType)) {
+                if (this.CheckListToCArray(p.Str, p.Left, "parameter '" + p.Name + "'")) {
+                    // reported (#789)
+                } else if (!this.IsAssignable(p.Str, defType)) {
                     this.Error("Parameter '" + p.Name + "' is '" + p.Str + "' but default is '" + defType + "'", p.Left)
                 }
             }
-            this.DeclareLocal(p.Name, p.Str)
+            // A variadic parameter `...xs: T` is a List<T> in the body.
+            if (p.Flag) {
+                this.DeclareLocal(p.Name, "List<" + p.Str + ">")
+            } else {
+                this.DeclareLocal(p.Name, p.Str)
+            }
+        }
+
+        // #815: `super(...)` is allowed as the first statement of a
+        // constructor only.
+        let prevSuperOk: AstNode? = this.SuperOkNode
+        this.SuperOkNode = null
+        if (method.Name == this.CurrentClass && method.Body != null) {
+            if (method.Body.Children.Count() > 0) {
+                let first: AstNode = method.Body.Children.Get(0)
+                if (TypeChecker.IsSuperCall(first)) { this.SuperOkNode = first }
+            }
         }
 
         // Check body
         if (method.Body != null) {
             this.CheckBlock(method.Body)
         }
+        this.SuperOkNode = prevSuperOk
 
         // MCU §6.2: an @isr handler must be allocation-free — it can preempt
         // mid-tick (even mid-reset), owns no arena, and may touch only
@@ -2971,8 +3135,14 @@ public class TypeChecker {
                 this.Error("Cannot assign '" + inferredType + "' to '" + stmt.Name + "' of type '" + declaredType + "'", stmt)
             }
         }
-        // Register in local scope
-        this.DeclareLocal(stmt.Name, finalType)
+        // Register in local scope. #789: a `T[]` local is a List<T> (the
+        // cgen declares it AmalgameList*, see ArrayAsList), so it is
+        // tracked as one: CheckListToCArray then knows it holds a list.
+        var localType: string = finalType
+        if (String_EndsWith(declaredType, "[]")) {
+            localType = "List<" + String_Substring(declaredType, 0, String_Length(declaredType) - 2) + ">"
+        }
+        this.DeclareLocal(stmt.Name, localType)
         // MCU escape check: remember whether this local holds an arena or a
         // persistent value, for later store-site checks (§6.4).
         this.TrackLocalOrigin(stmt.Name, stmt.Left)
@@ -2999,6 +3169,8 @@ public class TypeChecker {
         let valType = this.GetType(stmt.Left)
         if (this.CurrentReturn == "void") {
             this.Error("Cannot return a value from a void method", stmt)
+        } else if (this.CheckListToCArray(this.CurrentReturn, stmt.Left, "the return type")) {
+            // reported (#789)
         } else if (!this.IsAssignable(this.CurrentReturn, valType)) {
             this.Error("Return type mismatch: expected '" + this.CurrentReturn + "', got '" + valType + "'", stmt)
         }
@@ -3199,6 +3371,19 @@ public class TypeChecker {
             && this.IsArenaOrigin(expr.Right) && !this.IsPersistOrigin(expr.Right)) {
             this.Error("arena value escapes into persistent state (it dies at the next loop tick) — wrap it with persist(...)", expr)
         }
+        // #789: a list stored into a C array `T[]` (a field or a parameter;
+        // a `T[]` local is a List<T> and accepts it).
+        // #804: then the general check, as for `let` and `return`
+        // (assignments are BINARY "=", never NodeKind.ASSIGN).
+        if (op == "=" && expr.Left != null && expr.Right != null) {
+            let listErr: bool = this.CheckListToCArray(lt, expr.Right, this.TargetLabel(expr.Left))
+            if (!listErr && !this.IsAssignable(lt, rt)) {
+                this.Error("Cannot assign '" + rt + "' to " + this.TargetLabel(expr.Left) + " of type '" + lt + "'", expr)
+            }
+        }
+        if (expr.Left != null && expr.Right != null && this.IsCompoundAssignOp(op)) {
+            this.CheckCompoundAssign(expr, op, lt, rt)
+        }
 
         // Logical operators require bool operands
         if (op == "&&" || op == "||") {
@@ -3216,6 +3401,24 @@ public class TypeChecker {
             }
             if (!this.IsNumeric(rt) && rt != "?") {
                 this.Error("Operator '" + op + "' requires numeric operands, got '" + rt + "'", expr.Right)
+            }
+        }
+        // `%` is an integer remainder: on a float it is invalid C.
+        if (op == "%") {
+            if (this.IsNumeric(lt) && !this.IsIntegerType(lt)) {
+                this.Error("Operator '%' needs integer operands, got '" + lt + "'", expr.Left)
+            } else if (this.IsNumeric(rt) && !this.IsIntegerType(rt)) {
+                this.Error("Operator '%' needs integer operands, got '" + rt + "'", expr.Right)
+            }
+        }
+        // `"a" + 3`: concatenation takes strings only (invalid C otherwise).
+        if (op == "+") {
+            let ls: string = this.StripNullable(lt)
+            let rs: string = this.StripNullable(rt)
+            if (ls == "string" && this.IsScalarNonString(rs)) {
+                this.Error("Cannot concatenate '" + rs + "' to a string: convert it first with " + this.ToStringHint(rs), expr.Right)
+            } else if (rs == "string" && this.IsScalarNonString(ls)) {
+                this.Error("Cannot concatenate '" + ls + "' to a string: convert it first with " + this.ToStringHint(ls), expr.Left)
             }
         }
         // Null coalescing: left must be nullable
@@ -3272,6 +3475,10 @@ public class TypeChecker {
     }
 
     private void CheckCallExpr(AstNode expr) {
+        if (TypeChecker.IsSuperCall(expr)) {
+            this.CheckSuperCall(expr)
+            return
+        }
         // MCU (§5.3): persist(x) is type-transparent — the persistent copy
         // has exactly x's type, so member access on the result still checks.
         if (expr.Left != null && expr.Left.Kind == NodeKind.IDENTIFIER
@@ -3315,7 +3522,14 @@ public class TypeChecker {
             if ((String_Length(recvClass) == 0 || recvClass == "?") && mem.Left.Kind == NodeKind.IDENTIFIER) { recvClass = mem.Left.Name }
             if (String_Length(recvClass) > 0 && recvClass != "?") {
                 this.CheckObjectToStringArgs(this.Symbols.FindMethodInPrograms(recvClass, mem.Name), expr, recvClass + "." + mem.Name)
+                this.CheckListArgs(this.Symbols.FindMethodInPrograms(recvClass, mem.Name), expr, recvClass + "." + mem.Name)
             }
+        }
+        // #789: same for an unqualified call to a method of the current class.
+        if (expr.Left != null && expr.Left.Kind == NodeKind.IDENTIFIER
+            && String_Length(this.CurrentClass) > 0
+            && String_Length(this.LookupLocal(expr.Left.Name)) == 0) {
+            this.CheckListArgs(this.Symbols.FindMethodInPrograms(this.CurrentClass, expr.Left.Name), expr, this.CurrentClass + "." + expr.Left.Name)
         }
         // Return type: look up callee symbol if it's a simple identifier
         var calleeType = "?"
@@ -3398,6 +3612,7 @@ public class TypeChecker {
             this.CheckExpr(expr.Args.Get(i))
         }
         this.CheckObjectToStringArgs(this.Symbols.FindMethodInPrograms(expr.Name, expr.Name), expr, "new " + expr.Name)
+        this.CheckListArgs(this.Symbols.FindMethodInPrograms(expr.Name, expr.Name), expr, "new " + expr.Name)
         this.SetType(expr, expr.Name)
     }
 
@@ -3422,6 +3637,128 @@ public class TypeChecker {
                     this.Error("argument " + String_FromInt(i + 1) + " of " + what + ": expected string, got " + at + " (an object is not a string)", arg)
                 }
             }
+        }
+    }
+
+    // ── #789: a list where a C array `T[]` is expected ─────────────────
+    // `T[]` on a field, a parameter or a return type is a C array: it
+    // lowers to `T*` (argv, C interop), and these declarations stay as
+    // they are. No Amalgame expression builds one: `[...]` is a List<T>,
+    // and so is a `T[]` local (ArrayAsList in the cgen). Storing a list
+    // there used to reach the C compiler (incompatible pointer types:
+    // an error with gcc 14, a warning and garbage at run time with
+    // older compilers). Reported here, with the fix: declare List<T>.
+    // Returns true when it reported, so the caller skips its generic
+    // mismatch message.
+    private bool CheckListToCArray(string target0, AstNode value, string what) {
+        var target: string = target0
+        if (String_EndsWith(target, "?")) { target = String_Substring(target, 0, String_Length(target) - 1) }
+        if (!String_EndsWith(target, "[]")) { return false }
+        if (!this.IsListValue(value)) { return false }
+        let elem: string = String_Substring(target, 0, String_Length(target) - 2)
+        this.Error(what + " is '" + target + "', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<" + elem + ">' instead", value)
+        return true
+    }
+
+    private bool IsListValue(AstNode e) {
+        if (e == null) { return false }
+        if (e.Kind == NodeKind.LIST_LITERAL || e.Kind == NodeKind.LIST_COMP) { return true }
+        var t: string = this.GetType(e)
+        if (String_EndsWith(t, "?")) { t = String_Substring(t, 0, String_Length(t) - 1) }
+        return t == "List" || String_StartsWith(t, "List<")
+    }
+
+    private bool IsCompoundAssignOp(string op) {
+        return op == "+=" || op == "-=" || op == "*=" || op == "/=" || op == "%="
+            || op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>="
+    }
+
+    private string StripNullable(string t) {
+        if (String_EndsWith(t, "?") && String_Length(t) > 1) { return String_Substring(t, 0, String_Length(t) - 1) }
+        return t
+    }
+
+    // A number or a bool: what `string + x` cannot take as is.
+    private bool IsScalarNonString(string t) {
+        return this.IsNumeric(t) || t == "bool"
+    }
+
+    private string ToStringHint(string t) {
+        if (t == "bool") { return "String_FromBool(...)" }
+        if (this.IsIntegerType(t)) { return "String_FromInt(...)" }
+        return "String_FromFloat(...)"
+    }
+
+    private bool IsIntegerType(string t) {
+        return this.IsNumeric(t) && t != "float" && t != "double" && t != "f32" && t != "f64"
+    }
+
+    // Compound assignments get the rules of their operator: `+=` on a
+    // string concatenates; arithmetic ones need a numeric target and
+    // value, and the result must fit the target (`int += float` would
+    // truncate); bitwise and shift ones need integers (or bools for
+    // `&=` `|=` `^=`). A target of another type (a class, a collection,
+    // an unknown "?") is left alone.
+    private void CheckCompoundAssign(AstNode expr, string op, string lt0, string rt0) {
+        var lt = lt0
+        var rt = rt0
+        if (String_EndsWith(lt, "?")) { lt = String_Substring(lt, 0, String_Length(lt) - 1) }
+        if (String_EndsWith(rt, "?")) { rt = String_Substring(rt, 0, String_Length(rt) - 1) }
+        if (lt == "" || rt == "" || lt == "?" || rt == "?") { return }
+        let target: string = this.TargetLabel(expr.Left)
+        let baseOp: string = String_Substring(op, 0, String_Length(op) - 1)
+        if (lt == "string") {
+            if (op != "+=") {
+                this.Error("Operator '" + op + "' does not apply to " + target + " of type 'string' (only '+=' concatenates)", expr)
+            } else if (this.IsScalarNonString(rt)) {
+                this.Error("Cannot concatenate '" + rt + "' to " + target + " of type 'string': convert it first with " + this.ToStringHint(rt), expr)
+            }
+            return
+        }
+        if (lt == "bool") {
+            if (op == "&=" || op == "|=" || op == "^=") {
+                if (rt != "bool") {
+                    this.Error("Operator '" + op + "' on " + target + " of type 'bool' needs a bool value, got '" + rt + "'", expr)
+                }
+            } else {
+                this.Error("Operator '" + op + "' does not apply to " + target + " of type 'bool'", expr)
+            }
+            return
+        }
+        if (!this.IsNumeric(lt)) { return }
+        if (op == "%=" || op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>=") {
+            if (!this.IsIntegerType(lt)) {
+                this.Error("Operator '" + op + "' needs an integer target, " + target + " is '" + lt + "'", expr)
+            } else if (!this.IsIntegerType(rt)) {
+                this.Error("Operator '" + op + "' on " + target + " of type '" + lt + "' needs an integer value, got '" + rt + "'", expr)
+            }
+            return
+        }
+        if (!this.IsNumeric(rt)) {
+            this.Error("Operator '" + op + "' on " + target + " of type '" + lt + "' needs a numeric value, got '" + rt + "'", expr)
+            return
+        }
+        let result: string = this.BinaryResultType(baseOp, lt, rt)
+        if (!this.IsAssignable(lt, result)) {
+            this.Error("Cannot assign '" + result + "' (result of '" + op + "') to " + target + " of type '" + lt + "'", expr)
+        }
+    }
+
+    private string TargetLabel(AstNode target) {
+        if (target != null && target.Kind == NodeKind.MEMBER) { return "field '" + target.Name + "'" }
+        if (target != null && target.Kind == NodeKind.IDENTIFIER) { return "'" + target.Name + "'" }
+        return "the target"
+    }
+
+    // Arguments of a call to a known declaration (no overloading: one
+    // declaration per name).
+    private void CheckListArgs(AstNode decl, AstNode call, string what) {
+        if (decl == null) { return }
+        let argc = call.Args.Count()
+        if (decl.Params.Count() != argc) { return }
+        for i in 0..argc {
+            let pn: AstNode = decl.Params.Get(i)
+            this.CheckListToCArray(pn.Str, call.Args.Get(i), "parameter '" + pn.Name + "' of " + what)
         }
     }
 

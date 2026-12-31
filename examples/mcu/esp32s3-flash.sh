@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # esp32s3-flash.sh — build an .am for --target=esp32s3 and flash a real board.
 #
 # Why the copy dance: the Xtensa toolchain truncates non-ASCII paths, and this

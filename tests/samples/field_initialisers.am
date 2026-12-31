@@ -1,0 +1,70 @@
+// Instance field initialisers run in the constructor (#803): with or
+// without an explicit constructor, before its body, and for the fields
+// of the ancestors of a subclass.
+namespace Samples.FieldInitialisers
+
+public class Defaults {
+    public Count: int = 8
+    public Ratio: float = 1.5
+    public On: bool = true
+    public Title: string = "hi"
+    public Empty: string = ""
+    public Zero: int = 0
+    public Items: List<string> = ["a", "b"]
+    public Scores: Map<string, int> = new Map<string, int>()
+}
+
+public class WithCtor {
+    public Count: int = 3
+    public Names: List<string> = new List<string>()
+    public WithCtor(int extra) {
+        this.Count = this.Count + extra
+        this.Names.Add("x")
+    }
+}
+
+public class Root {
+    public Tags: List<string> = ["root"]
+}
+
+public class Middle extends Root {
+    public Level: int = 1
+}
+
+public class Leaf extends Middle {
+    public Name: string = "leaf"
+}
+
+public class Box<T> {
+    public Items: List<T> = new List<T>()
+    public Cap: int = 4
+}
+
+public class Program {
+    public static void Check(bool ok, string label) {
+        if (ok) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label)
+        }
+    }
+
+    public static void Main(string[] args) {
+        let d = new Defaults()
+        Program.Check(d.Count == 8 && d.Ratio == 1.5 && d.On && d.Zero == 0, "scalar initialisers")
+        Program.Check(d.Title == "hi" && String_Length(d.Empty) == 0, "string initialisers")
+        d.Scores.Set("k", 1)
+        Program.Check(d.Items.Count() == 2 && d.Items.Get(1) == "b" && d.Scores.Size() == 1, "list and map initialisers")
+
+        let w = new WithCtor(2)
+        Program.Check(w.Count == 5 && w.Names.Count() == 1, "initialisers run before the constructor body")
+
+        let leaf = new Leaf()
+        leaf.Tags.Add("more")
+        Program.Check(leaf.Tags.Count() == 2 && leaf.Level == 1 && leaf.Name == "leaf", "initialisers of the ancestors")
+
+        let b = new Box<string>()
+        b.Items.Add("q")
+        Program.Check(b.Items.Count() == 1 && b.Cap == 4, "initialisers of a generic class")
+    }
+}

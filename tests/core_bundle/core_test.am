@@ -253,6 +253,63 @@ class Program {
         }
     }
 
+    // #813: a project whose amalgame.lock points at a fake package
+    // (tests/fixtures/lsp-pkg-cache, via AMALGAME_PACKAGES_DIR):
+    // completion / hover / definition on package classes (header
+    // functions, a sub-header, a facade class) and on bundled stdlib
+    // classes (Json from json.am, String builtins).
+    public static string BuildLspPkgFixture() {
+        let absPath = String_Trim(Program.ShellRead(Program.RealpathCmd("tests/fixtures/lsp-pkg-workspace")) ) + "/src/main.am"
+        let uri = "file://" + absPath
+        let text = "namespace App\\n\\nimport Amalgame.Fake.Db\\nimport Amalgame.Json\\n\\npublic class Program {\\n    public static void Run(s: string) {\\n        let db = FakeDb.Open(1)\\n        let r: string = FakeDb.Query(db, s)\\n        let n: int = FakeRows.Count(r)\\n        let t: int = FakeHelper.Twice(n)\\n        let v = Json.Parse(s)\\n        let k: int = String.Length(r)\\n    }\\n}\\n"
+        let init = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+        let open = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"" + uri + "\",\"languageId\":\"amalgame\",\"version\":1,\"text\":\"" + text + "\"}}}"
+        var seq = Program.LspFrame(init) + Program.LspFrame(open)
+        seq = seq + Program.LspFrame(Program.LspPosReq(41, "textDocument/completion", uri, 7, 24))
+        seq = seq + Program.LspFrame(Program.LspPosReq(42, "textDocument/completion", uri, 9, 30))
+        seq = seq + Program.LspFrame(Program.LspPosReq(43, "textDocument/completion", uri, 10, 32))
+        seq = seq + Program.LspFrame(Program.LspPosReq(44, "textDocument/completion", uri, 11, 21))
+        seq = seq + Program.LspFrame(Program.LspPosReq(45, "textDocument/completion", uri, 12, 28))
+        seq = seq + Program.LspFrame(Program.LspPosReq(46, "textDocument/hover", uri, 8, 32))
+        seq = seq + Program.LspFrame(Program.LspPosReq(47, "textDocument/hover", uri, 9, 31))
+        seq = seq + Program.LspFrame(Program.LspPosReq(48, "textDocument/definition", uri, 7, 25))
+        seq = seq + Program.LspFrame(Program.LspPosReq(49, "textDocument/definition", uri, 9, 31))
+        seq = seq + Program.LspFrame(Program.LspPosReq(50, "textDocument/definition", uri, 10, 33))
+        seq = seq + Program.LspFrame(Program.LspPosReq(51, "textDocument/definition", uri, 11, 22))
+        seq = seq + Program.LspFrame("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}")
+        seq = seq + Program.LspFrame("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}")
+        let dest = Program.TempDir() + "/amc_core_lsp_pkg.bin"
+        File.WriteAll(dest, seq)
+        return dest
+    }
+
+    public static string LspPosReq(int id, string method, string uri, int line, int chr) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + String_FromInt(id) + ",\"method\":\"" + method + "\",\"params\":{\"textDocument\":{\"uri\":\"" + uri + "\"},\"position\":{\"line\":" + String_FromInt(line) + ",\"character\":" + String_FromInt(chr) + "}}}"
+    }
+
+    // The reply to request `id` in an LSP transcript ("" when absent).
+    public static string LspReply(string out, int id) {
+        let key = "{\"jsonrpc\":\"2.0\",\"id\":" + String_FromInt(id) + ","
+        let at: int = String_IndexOf(out, key)
+        if (at < 0) { return "" }
+        let rest: string = String_From(out, at)
+        let next: int = String_IndexOf(rest, "Content-Length:")
+        if (next < 0) { return rest }
+        return String_Substring(rest, 0, next)
+    }
+
+    public static void LspPkgCheck(string label, string out, int id, string needle, bool present) {
+        let reply: string = Program.LspReply(out, id)
+        var shown: string = reply
+        if (String_Length(shown) > 300) { shown = String_Substring(shown, 0, 300) }
+        let has: bool = String_Contains(reply, needle)
+        if (String_Length(reply) > 0 && has == present) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label + " (reply " + String_FromInt(id) + ": " + shown + ")")
+        }
+    }
+
     // Build the xdir fixture at runtime: the JSON body embeds the
     // ABSOLUTE path to tests/fixtures/lsp-workspace/tests/byteio_test.am
     // so the LSP resolves the file. Path varies per machine — Python's
@@ -832,6 +889,32 @@ class Program {
         g_closure_ret.Add(new CoreCase("closure return: closure values yield R", "[PASS] closure values still yield R"))
         Program.RunGroup("./tests/samples/static_closure_return.am", "static_closure_return", g_closure_ret)
 
+        // ── closure_assign_call (11 cases): lambda in a plain assignment (#757),
+        //    calling a call's closure result (#756) ──
+        let g_closure_ac: List<CoreCase> = new List<CoreCase>()
+        g_closure_ac.Add(new CoreCase("closure assign: field", "[PASS] assign lambda to field"))
+        g_closure_ac.Add(new CoreCase("closure assign: local", "[PASS] assign lambda to local"))
+        g_closure_ac.Add(new CoreCase("closure assign: paren + capture", "[PASS] assign parenthesized lambda with capture"))
+        g_closure_ac.Add(new CoreCase("closure assign: block body", "[PASS] assign block lambda"))
+        g_closure_ac.Add(new CoreCase("closure call: static result", "[PASS] static call result called"))
+        g_closure_ac.Add(new CoreCase("closure call: instance result", "[PASS] instance call result called"))
+        g_closure_ac.Add(new CoreCase("closure call: string result", "[PASS] call result returning string"))
+        g_closure_ac.Add(new CoreCase("closure call: two arguments", "[PASS] call result with two arguments"))
+        g_closure_ac.Add(new CoreCase("closure call: this result", "[PASS] this call result called"))
+        g_closure_ac.Add(new CoreCase("closure call: unqualified result", "[PASS] unqualified call result called"))
+        g_closure_ac.Add(new CoreCase("closure call: local unchanged", "[PASS] closure local unchanged"))
+        Program.RunGroup("./tests/samples/closure_assign_call.am", "closure_assign_call", g_closure_ac)
+
+        // ── bug14_charat_capture (5 cases): String.CharAt is a string (#763),
+        //    captures of `new X().M()` and call chains (#766) ──
+        let g_bug14: List<CoreCase> = new List<CoreCase>()
+        g_bug14.Add(new CoreCase("bug14: CharAt returns a string", "[PASS] CharAt returns a string"))
+        g_bug14.Add(new CoreCase("bug14: CharAt out of range", "[PASS] CharAt out of range is empty"))
+        g_bug14.Add(new CoreCase("bug14: CharAt in expressions", "[PASS] CharAt in expressions"))
+        g_bug14.Add(new CoreCase("bug14: capture of new X().M()", "[PASS] capture of new X().M()"))
+        g_bug14.Add(new CoreCase("bug14: capture of a call chain", "[PASS] capture of a call chain"))
+        Program.RunGroup("./tests/samples/bug14_charat_capture.am", "bug14_charat_capture", g_bug14)
+
         // ── generic_classes (5 cases) ──
         let g_generic_classes: List<CoreCase> = new List<CoreCase>()
         g_generic_classes.Add(new CoreCase("generics: int", "[PASS] generic int"))
@@ -851,6 +934,43 @@ class Program {
         g_let_block_scope.Add(new CoreCase("let_block_scope: post-nested", "[PASS] post-nested outer=7"))
         Program.RunGroup("./tests/samples/let_block_scope.am", "let_block_scope", g_let_block_scope)
 
+        // ── decl_order (6 cases): methods using a class declared later (#768) ──
+        let g_decl_order: List<CoreCase> = new List<CoreCase>()
+        g_decl_order.Add(new CoreCase("decl order: via local", "[PASS] later class via local"))
+        g_decl_order.Add(new CoreCase("decl order: via call chain", "[PASS] later class via call chain"))
+        g_decl_order.Add(new CoreCase("decl order: field of a parameter", "[PASS] later class field of a parameter"))
+        g_decl_order.Add(new CoreCase("decl order: interpolation", "[PASS] later class field in interpolation"))
+        g_decl_order.Add(new CoreCase("decl order: string method compared", "[PASS] later class string method compared"))
+        g_decl_order.Add(new CoreCase("decl order: enum field", "[PASS] later class with an enum field"))
+        Program.RunGroup("./tests/samples/decl_order.am", "decl_order", g_decl_order)
+        // #768: the first file reads a field of a class of the second.
+        Program.RunMultiFile("multifile: field of a class in a later file", "Late: cross-file 10",
+            "'./tests/samples/decl_order_multi/main.am' './tests/samples/decl_order_multi/late.am'")
+
+        // ── binders (8 cases): tuple and match-expression binders ──
+        let g_binders: List<CoreCase> = new List<CoreCase>()
+        g_binders.Add(new CoreCase("binders: tuple binders in expressions", "[PASS] tuple binders in expressions"))
+        g_binders.Add(new CoreCase("binders: var tuple binders", "[PASS] var tuple binders"))
+        g_binders.Add(new CoreCase("binders: tuple binder captured by a lambda", "[PASS] tuple binder captured by a lambda"))
+        g_binders.Add(new CoreCase("binders: match expression guard binder", "[PASS] match expression guard binder"))
+        g_binders.Add(new CoreCase("binders: match expression bare binder and guard", "[PASS] match expression bare binder and guard"))
+        g_binders.Add(new CoreCase("binders: match expression variant binders", "[PASS] match expression variant binders"))
+        g_binders.Add(new CoreCase("binders: variant guard and string payload", "[PASS] match expression variant guard and string payload"))
+        g_binders.Add(new CoreCase("binders: match expression on a call subject", "[PASS] match expression on a call subject"))
+        Program.RunGroup("./tests/samples/binders.am", "binders", g_binders)
+
+        // ── match_patterns (7 cases): qualified and payload-less variant
+        // patterns, tuple literal destructuring, match statement binders ──
+        let g_match_patterns: List<CoreCase> = new List<CoreCase>()
+        g_match_patterns.Add(new CoreCase("match patterns: qualified variants in a match expression", "[PASS] qualified variant patterns in a match expression"))
+        g_match_patterns.Add(new CoreCase("match patterns: qualified variants in a match statement", "[PASS] qualified variant patterns in a match statement"))
+        g_match_patterns.Add(new CoreCase("match patterns: tuple literal destructuring", "[PASS] tuple literal destructuring"))
+        g_match_patterns.Add(new CoreCase("match patterns: payload-less variant value", "[PASS] payload-less variant value"))
+        g_match_patterns.Add(new CoreCase("match patterns: payload-less variant patterns", "[PASS] payload-less variant patterns"))
+        g_match_patterns.Add(new CoreCase("match patterns: payload-less variant in a match statement", "[PASS] payload-less variant in a match statement"))
+        g_match_patterns.Add(new CoreCase("match patterns: match statement binders", "[PASS] match statement binders"))
+        Program.RunGroup("./tests/samples/match_patterns.am", "match_patterns", g_match_patterns)
+
         // ── static_fields (7 cases): static fields (#746) ──
         let g_static_fields: List<CoreCase> = new List<CoreCase>()
         g_static_fields.Add(new CoreCase("static fields: read and write", "[PASS] read and write"))
@@ -861,6 +981,46 @@ class Program {
         g_static_fields.Add(new CoreCase("static fields: lazy initializers", "[PASS] lazy initializers"))
         g_static_fields.Add(new CoreCase("static fields: assign a new value", "[PASS] assign a new value"))
         Program.RunGroup("./tests/samples/static_fields.am", "static_fields", g_static_fields)
+
+        // ── c_reserved_names (7 cases): names that are C keywords or
+        //    prelude names get a C-safe name (#765) ──
+        let g_c_reserved: List<CoreCase> = new List<CoreCase>()
+        g_c_reserved.Add(new CoreCase("c reserved: locals", "[PASS] reserved locals"))
+        g_c_reserved.Add(new CoreCase("c reserved: for-in and params", "[PASS] reserved for-in variable and parameters"))
+        g_c_reserved.Add(new CoreCase("c reserved: lambdas", "[PASS] reserved lambda parameters and captures"))
+        g_c_reserved.Add(new CoreCase("c reserved: fields", "[PASS] reserved fields"))
+        g_c_reserved.Add(new CoreCase("c reserved: interpolations", "[PASS] reserved names in interpolations"))
+        g_c_reserved.Add(new CoreCase("c reserved: catch and match", "[PASS] reserved catch and match binders"))
+        g_c_reserved.Add(new CoreCase("c reserved: @c blocks", "[PASS] reserved locals in @c blocks"))
+        Program.RunGroup("./tests/samples/c_reserved_names.am", "c_reserved_names", g_c_reserved)
+
+        // ── unary_lambda_static (5 cases): #777, #781 ──
+        let g_unary_ls: List<CoreCase> = new List<CoreCase>()
+        g_unary_ls.Add(new CoreCase("lambda static: own class", "[PASS] lambda calls a static method of its class"))
+        g_unary_ls.Add(new CoreCase("lambda static: with a capture", "[PASS] lambda static call next to a capture"))
+        g_unary_ls.Add(new CoreCase("unary: negative int literal", "[PASS] let with a negative int literal"))
+        g_unary_ls.Add(new CoreCase("unary: negative float literal", "[PASS] let with a negative float literal"))
+        g_unary_ls.Add(new CoreCase("unary: minus and complement", "[PASS] let with unary minus and complement"))
+        Program.RunGroup("./tests/samples/unary_lambda_static.am", "unary_lambda_static", g_unary_ls)
+
+        // ── closure_zero_arg (5 cases): #792 ──
+        let g_zero_arg: List<CoreCase> = new List<CoreCase>()
+        g_zero_arg.Add(new CoreCase("zero-arg closure: local", "[PASS] zero-arg lambda local"))
+        g_zero_arg.Add(new CoreCase("zero-arg closure: string result", "[PASS] zero-arg lambda returning a string"))
+        g_zero_arg.Add(new CoreCase("zero-arg closure: block body", "[PASS] zero-arg block lambda in an expression"))
+        g_zero_arg.Add(new CoreCase("zero-arg closure: field", "[PASS] zero-arg closure field"))
+        g_zero_arg.Add(new CoreCase("zero-arg closure: string field", "[PASS] zero-arg closure field returning a string"))
+        Program.RunGroup("./tests/samples/closure_zero_arg.am", "closure_zero_arg", g_zero_arg)
+
+        // ── eval_order_arrays_captures (6 cases): #788, #789, #790, #791 ──
+        let g_eoac: List<CoreCase> = new List<CoreCase>()
+        g_eoac.Add(new CoreCase("eval order: concatenation", "[PASS] concatenation left to right"))
+        g_eoac.Add(new CoreCase("eval order: interpolation", "[PASS] interpolation left to right"))
+        g_eoac.Add(new CoreCase("arrays: string[] local", "[PASS] string[] local from a list literal"))
+        g_eoac.Add(new CoreCase("arrays: int[] local", "[PASS] int[] local, passed as a list and captured"))
+        g_eoac.Add(new CoreCase("captures: nested lambda", "[PASS] nested lambda capture through the outer lambda"))
+        g_eoac.Add(new CoreCase("list element field", "[PASS] field of a list element"))
+        Program.RunGroup("./tests/samples/eval_order_arrays_captures.am", "eval_order_arrays_captures", g_eoac)
 
         // ── lambda_v25_nonint (4 cases) ──
         let g_lambda_v25_nonint: List<CoreCase> = new List<CoreCase>()
@@ -1221,7 +1381,7 @@ class Program {
         g_foreach.Add(new CoreCase("for-in list", "list total: 3"))
         Program.RunGroup("./tests/samples/foreach.am", "foreach", g_foreach)
 
-        // ── subclass_upcast (6 cases): subclass where the base is expected (#748) ──
+        // ── subclass_upcast (7 cases): subclass where the base is expected (#748) ──
         let g_upcast: List<CoreCase> = new List<CoreCase>()
         g_upcast.Add(new CoreCase("upcast: subclass argument", "[PASS] subclass argument"))
         g_upcast.Add(new CoreCase("upcast: annotated local and assignment", "[PASS] annotated local and assignment"))
@@ -1229,7 +1389,53 @@ class Program {
         g_upcast.Add(new CoreCase("upcast: list of base class", "[PASS] list of base class"))
         g_upcast.Add(new CoreCase("upcast: non-redefined method through a base reference", "[PASS] non-redefined method through a base reference"))
         g_upcast.Add(new CoreCase("upcast: inherited methods", "[PASS] inherited methods"))
+        g_upcast.Add(new CoreCase("upcast: three levels with fields", "[PASS] three levels with fields"))
         Program.RunGroup("./tests/samples/subclass_upcast.am", "subclass_upcast", g_upcast)
+
+        // ── field_initialisers (6 cases): instance field initialisers run in the constructor (#803) ──
+        let g_finit: List<CoreCase> = new List<CoreCase>()
+        g_finit.Add(new CoreCase("finit: scalar initialisers", "[PASS] scalar initialisers"))
+        g_finit.Add(new CoreCase("finit: string initialisers", "[PASS] string initialisers"))
+        g_finit.Add(new CoreCase("finit: list and map initialisers", "[PASS] list and map initialisers"))
+        g_finit.Add(new CoreCase("finit: before the constructor body", "[PASS] initialisers run before the constructor body"))
+        g_finit.Add(new CoreCase("finit: ancestors", "[PASS] initialisers of the ancestors"))
+        g_finit.Add(new CoreCase("finit: generic class", "[PASS] initialisers of a generic class"))
+        Program.RunGroup("./tests/samples/field_initialisers.am", "field_initialisers", g_finit)
+
+        // ── super_ctor (6 cases): super(args) runs the parent constructor (#815) ──
+        let g_super: List<CoreCase> = new List<CoreCase>()
+        g_super.Add(new CoreCase("super: parent body runs", "[PASS] parent constructor body runs"))
+        g_super.Add(new CoreCase("super: three levels", "[PASS] chained over three levels"))
+        g_super.Add(new CoreCase("super: order and dispatch", "[PASS] order: parent body first, redefined method dispatches"))
+        g_super.Add(new CoreCase("super: parent without ctor", "[PASS] super() to a parent without constructor"))
+        g_super.Add(new CoreCase("super: variadic parent", "[PASS] super() to a variadic constructor"))
+        g_super.Add(new CoreCase("super: base reference", "[PASS] subclass through a base reference"))
+        Program.RunGroup("./tests/samples/super_ctor.am", "super_ctor", g_super)
+
+        // ── mixed_float_let (4 cases): an unannotated let of a float/int mix is a double (#809) ──
+        let g_mfl: List<CoreCase> = new List<CoreCase>()
+        g_mfl.Add(new CoreCase("mixed float let: literals", "[PASS] float and int literals"))
+        g_mfl.Add(new CoreCase("mixed float let: locals", "[PASS] float and int locals"))
+        g_mfl.Add(new CoreCase("mixed float let: nested", "[PASS] nested int expression times a float"))
+        g_mfl.Add(new CoreCase("mixed float let: int stays int", "[PASS] int expressions stay int"))
+        Program.RunGroup("./tests/samples/mixed_float_let.am", "mixed_float_let", g_mfl)
+
+        // ── virtual_dispatch (13 cases): overrides dispatch on the runtime type (#748) ──
+        let g_vdisp: List<CoreCase> = new List<CoreCase>()
+        g_vdisp.Add(new CoreCase("vdispatch: through a base reference", "[PASS] dispatch through a base reference"))
+        g_vdisp.Add(new CoreCase("vdispatch: through this in the base class", "[PASS] dispatch through this in the base class"))
+        g_vdisp.Add(new CoreCase("vdispatch: four levels with fields", "[PASS] four-level hierarchy with fields at every level"))
+        g_vdisp.Add(new CoreCase("vdispatch: slot introduced by a middle class", "[PASS] slot introduced by a middle class"))
+        g_vdisp.Add(new CoreCase("vdispatch: inherited implementation", "[PASS] inherited implementation"))
+        g_vdisp.Add(new CoreCase("vdispatch: void method with arguments", "[PASS] void method with arguments"))
+        g_vdisp.Add(new CoreCase("vdispatch: in a constructor", "[PASS] dispatch in a constructor"))
+        g_vdisp.Add(new CoreCase("vdispatch: list of base class", "[PASS] list of base class"))
+        g_vdisp.Add(new CoreCase("vdispatch: override and interface", "[PASS] override and interface"))
+        g_vdisp.Add(new CoreCase("vdispatch: other signature shadows", "[PASS] other signature shadows"))
+        g_vdisp.Add(new CoreCase("vdispatch: closure field and static factory", "[PASS] closure field and static factory"))
+        g_vdisp.Add(new CoreCase("vdispatch: generic subclass override", "[PASS] generic subclass override"))
+        g_vdisp.Add(new CoreCase("vdispatch: class without overrides unchanged", "[PASS] class without overrides unchanged"))
+        Program.RunGroup("./tests/samples/virtual_dispatch.am", "virtual_dispatch", g_vdisp)
 
         // ── map_int_keys (14 cases, issue #662) ──
         let g_map_int_keys: List<CoreCase> = new List<CoreCase>()
@@ -1390,17 +1596,94 @@ class Program {
         Program.RunCheckFail("amm: region value to an async method", ammBad, "AMM011: 'n' is allocated in the region {} opened at line 95 but is sent to another thread or fiber by 'Program.Background'")
         Program.RunCheckFail("amm: method keeps its receiver", ammBad, "escapes into a call to 'r.Register', which may keep the object it is called on beyond the region")
         Program.RunCheckFail("amm: method overridden by a subclass", ammBad, "AMM003: 'n' is allocated in the region {} opened at line 134 but escapes into a call to 'p.Take'")
-        // #748: a grandchild whose struct does not start with the base's.
-        Program.RunCheckFail("upcast with incompatible layout rejected",
-            "./tests/samples/subclass_upcast_bad.am",
-            "Cannot assign 'Cube' to 's' of type 'Shape'")
-        // #748: a redefined method called through a base-class reference.
+        // #748: a method redefined with another return type (not an
+        // override) called through a base-class reference.
         Program.RunCheckFail("redefined method through a base reference rejected",
             "./tests/samples/subclass_dispatch_bad.am",
-            "Shape.Area() is called through a 'Shape' reference, but Square redefines Area; amc does not dispatch on the runtime type yet (#748). Call it on a 'Square', or use an interface.")
+            "Shape.Area() is called through a 'Shape' reference, but Square redefines Area in a way that cannot dispatch on the runtime type")
         Program.RunCheckFail("redefined method through an intermediate class rejected",
             "./tests/samples/subclass_dispatch_bad.am",
             "Polygon.Area() is called through a 'Polygon' reference, but Square redefines Area")
+        // #780: match statement arms are resolved.
+        Program.RunCheckFail("unknown symbol in a match statement arm rejected",
+            "./tests/samples/match_stmt_unknown_bad.am",
+            "Unknown symbol 'undefinedThing'")
+        // #779: tuple literal destructured into the wrong number of names.
+        Program.RunCheckFail("tuple literal arity mismatch rejected",
+            "./tests/samples/tuple_literal_arity_bad.am",
+            "Tuple destructuring binds 2 names but the tuple literal has 3 elements")
+        // #789: a list where a C array `T[]` (field, parameter, return) is expected.
+        Program.RunCheckFail("list into a T[] field initialiser rejected",
+            "./tests/samples/array_list_bad.am",
+            "field 'Tags' is 'string[]', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<string>' instead")
+        Program.RunCheckFail("list assigned to a T[] field rejected",
+            "./tests/samples/array_list_bad.am",
+            "field 'Labels' is 'string[]', a C array")
+        Program.RunCheckFail("list returned as T[] rejected",
+            "./tests/samples/array_list_bad.am",
+            "the return type is 'string[]', a C array")
+        Program.RunCheckFail("T[] local passed to a T[] parameter rejected",
+            "./tests/samples/array_list_bad.am",
+            "parameter 'xs' of Bag.First is 'int[]', a C array")
+        Program.RunCheckFail("List passed to a T[] parameter (unqualified call) rejected",
+            "./tests/samples/array_list_bad.am",
+            "parameter 'xs' of Bag.Show is 'int[]', a C array")
+        Program.RunCheckFail("list literal passed to a T[] constructor parameter rejected",
+            "./tests/samples/array_list_bad.am",
+            "parameter 'counts' of new Bag is 'int[]', a C array (T[] is for C interop): a list cannot be stored there; declare it 'List<int>' instead")
+        // #804: assignments are type-checked.
+        Program.RunCheckFail("int assigned to a string field rejected",
+            "./tests/samples/assign_type_bad.am",
+            "Cannot assign 'int' to field 'Name' of type 'string'")
+        Program.RunCheckFail("float assigned to an int field rejected",
+            "./tests/samples/assign_type_bad.am",
+            "Cannot assign 'float' to field 'Count' of type 'int'")
+        Program.RunCheckFail("Map assigned to a List field rejected",
+            "./tests/samples/assign_type_bad.am",
+            "Cannot assign 'Map' to field 'Items' of type 'List<string>'")
+        Program.RunCheckFail("string assigned to an int local rejected",
+            "./tests/samples/assign_type_bad.am",
+            "Cannot assign 'string' to 'n' of type 'int'")
+        // Compound assignments follow the rules of their operator; `string +
+        // number` and `float % x` are rejected (they were invalid C).
+        Program.RunCheckFail("float added into an int field rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Cannot assign 'float' (result of '+=') to field 'Total' of type 'int'")
+        Program.RunCheckFail("-= on a string rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '-=' does not apply to field 'Label' of type 'string' (only '+=' concatenates)")
+        Program.RunCheckFail("int concatenated with += rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Cannot concatenate 'int' to field 'Label' of type 'string': convert it first with String_FromInt(...)")
+        Program.RunCheckFail("+= on a bool rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '+=' does not apply to 'ok' of type 'bool'")
+        Program.RunCheckFail("float bit operand rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '^=' on 'n' of type 'int' needs an integer value, got 'float'")
+        Program.RunCheckFail("%= on a float rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '%=' needs an integer target, 'f' is 'float'")
+        Program.RunCheckFail("string + int rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Cannot concatenate 'int' to a string: convert it first with String_FromInt(...)")
+        Program.RunCheckFail("float % int rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '%' needs integer operands, got 'float'")
+
+        // #815: super(...) misuse.
+        Program.RunCheckFail("super() without a parent rejected",
+            "./tests/samples/super_ctor_bad.am",
+            "super(...) needs a parent class: 'NoParent' does not extend another class")
+        Program.RunCheckFail("super() after another statement rejected",
+            "./tests/samples/super_ctor_bad.am",
+            "super(...) is only allowed as the first statement of a constructor")
+        Program.RunCheckFail("super() argument count rejected",
+            "./tests/samples/super_ctor_bad.am",
+            "super(...) passes 2 argument(s), the constructor of 'Base' takes 1")
+        Program.RunCheckFail("super() argument type rejected",
+            "./tests/samples/super_ctor_bad.am",
+            "Cannot pass 'int' to parameter 'n' of type 'string' in super(...)")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",
@@ -1422,6 +1705,11 @@ class Program {
         Program.RunMultiFile("multifile: logger",          "[LOG] Game started",   mfFiles)
         Program.RunMultiFile("multifile: cross-file clamp", "Clamped: 100",        mfFiles)
         Program.RunMultiFile("multifile: enemy",           "Enemy: Dragon",        mfFiles)
+        // #767: an input named json.am (another namespace) keeps the
+        // bundled json.am attached, so `Json` resolves.
+        Program.RunCmdGrep("multifile: input named json.am",
+            "./amc --check './tests/samples/json_named_input/main.am' './tests/samples/json_named_input/json.am'",
+            "Check OK")
 
         // ── Phase 3: LSP cases (38) ────────────────────
         // Fixtures pre-built at tests/core_bundle/fixtures/lsp_*.bin
@@ -1513,6 +1801,30 @@ class Program {
         Program.RunLspCheck("lsp: import Net",          fImp, "\"label\":\"Amalgame.Net\",\"kind\":9")
         Program.RunLspCheck("lsp: import Formats.Json", fImp, "\"label\":\"Amalgame.Formats.Json\",\"kind\":9")
         Program.RunLspCheck("lsp: import bundled tag",  fImp, "\"detail\":\"bundled stdlib\"")
+
+        // #813: package and bundled-stdlib classes
+        let fPkgLsp = Program.BuildLspPkgFixture()
+        let pkgCache = String_Trim(Program.ShellRead(Program.RealpathCmd("tests/fixtures/lsp-pkg-cache")))
+        let pkgRun = Process.RunCapture(Program.Sh("cat '" + fPkgLsp + "' | AMALGAME_PACKAGES_DIR='" + pkgCache + "' ./amc lsp 2>&1"))
+        let po: string = pkgRun.Stdout
+        Program.LspPkgCheck("lsp pkg: FakeDb. lists Open",            po, 41, "\"label\":\"Open\"", true)
+        Program.LspPkgCheck("lsp pkg: FakeDb. lists Query",           po, 41, "\"label\":\"Query\"", true)
+        Program.LspPkgCheck("lsp pkg: FakeDb. not FakeRows' Count",   po, 41, "\"label\":\"Count\"", false)
+        Program.LspPkgCheck("lsp pkg: FakeRows. lists Count",         po, 42, "\"label\":\"Count\"", true)
+        Program.LspPkgCheck("lsp pkg: facade FakeHelper. lists Twice", po, 43, "\"label\":\"Twice\"", true)
+        Program.LspPkgCheck("lsp pkg: stdlib Json. lists Parse",      po, 44, "\"label\":\"Parse\"", true)
+        Program.LspPkgCheck("lsp pkg: builtin String. lists Length",  po, 45, "\"label\":\"Length\"", true)
+        Program.LspPkgCheck("lsp pkg: hover Query signature",         po, 46, "FakeDb.Query(db: AmalgameFakeDb, sql: string): string", true)
+        Program.LspPkgCheck("lsp pkg: hover Count (sub-header)",      po, 47, "FakeRows.Count(rows: string): int", true)
+        Program.LspPkgCheck("lsp pkg: def Open in header",            po, 48, "fake_db.h\",\"range\":{\"start\":{\"line\":5", true)
+        Program.LspPkgCheck("lsp pkg: def Count in sub-header",       po, 49, "fake_db_rows.h\"", true)
+        Program.LspPkgCheck("lsp pkg: def Twice in facade",           po, 50, "facade.am\"", true)
+        Program.LspPkgCheck("lsp pkg: def Json.Parse in json.am",     po, 51, "json.am\"", true)
+        if (!String_Contains(po, "Unknown symbol")) {
+            Console.WriteLine("[PASS] lsp pkg: no Unknown symbol diagnostic")
+        } else {
+            Console.WriteLine("[FAIL] lsp pkg: no Unknown symbol diagnostic")
+        }
 
         // ── DAP (3 cases, conditional on gdb) ───────────
 

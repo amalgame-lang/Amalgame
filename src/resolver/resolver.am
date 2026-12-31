@@ -377,6 +377,9 @@ public class FullResolver {
         // hosted target it's the identity (a runtime macro). Declared here so
         // the bare call resolves instead of raising "Unknown symbol".
         this.DeclareGlobal("persist", "?", false)
+        // #815: `super(args)` in a constructor runs the parent constructor
+        // (checked by the typechecker, lowered by the cgen).
+        this.DeclareGlobal("super", "?", false)
         // Stdlib namespaces / static classes — declared as types so calls like
         // String.Method(s) or List.<Util>(...) don't raise "Unknown symbol".
         // The CGen maps `Foo.Method(...)` to `Foo_Method(...)` via the isStdlib
@@ -854,6 +857,11 @@ public class FullResolver {
         let idx = this.IndexOfLocal(name)
         if (idx == -1) { return }
         if (idx >= this.LambdaBoundary) { return }
+        // #777: names of the class scope (methods, fields, the
+        // constructor, which is named like the class) are not locals of
+        // the method: `Box.Twice(x)` in a lambda of class Box must not
+        // capture `Box`.
+        if (idx < this.MethodScopeStart) { return }
         var typeName = this.LocalTypes.Get(idx)
         if (String_Length(typeName) == 0 || typeName == "?") {
             typeName = this.LocalCapHints.Get(idx)
@@ -862,6 +870,12 @@ public class FullResolver {
             typeName = "int"
         }
         this.AddCapture(this.LambdaInProgress, name, typeName, line, col)
+    }
+
+    // Typed-parameter helper for the nested-lambda capture propagation
+    // (a chained `.Get(i).Name` erases to void* in the emitted C).
+    private void PropagateCapture(AstNode cap) {
+        this.TryCaptureLocalByName(cap.Name, cap.Line, cap.Column)
     }
 
     // Walk the inside of a `{…}` interpolation segment and trigger
@@ -1203,6 +1217,11 @@ public class FullResolver {
                 if (String_Length(declType) == 0 && stmt.Left != null) {
                     declType = this.InferExprType(stmt.Left)
                 }
+                // `let (a, b) = expr`: each binder is a local of the
+                // enclosing scope.
+                if (stmt.Str == "__tuple_destructure__") {
+                    this.DeclareTupleBinders(stmt, isLet)
+                }
                 if (this.DeclareCurrent(stmt.Name, declType, isLet)) {
                     if (String_Length(declType) == 0 || declType == "?") {
                         let hint: string = this.InferCaptureHint(stmt.Left)
@@ -1218,6 +1237,13 @@ public class FullResolver {
                 return
             }
             NodeKind.IF_STMT => {
+                // A match statement reuses IF_STMT (Name="__match__"):
+                // its subject and arms live in Left / Children, not in
+                // Cond / Body.
+                if (stmt.Name == "__match__") {
+                    this.ResolveMatch(stmt)
+                    return
+                }
                 this.ResolveIf(stmt)
                 return
             }
@@ -1356,13 +1382,63 @@ public class FullResolver {
     private void ResolveMatchArm(AstNode arm) {
         if (arm == null) { return }
         this.PushScope("match-arm")
-        // arm.Left = pattern, arm.Right = body
-        if (arm.Left  != null) { this.ResolveExpr(arm.Left) }
+        // arm.Left = pattern, arm.Cond = optional guard, arm.Right = body.
+        // A pattern may introduce binders (`Circle(r)`, bare `x`); they
+        // are declared in the arm scope before the guard and the body
+        // are resolved.
+        if (arm.Left  != null) { this.ResolveMatchPattern(arm.Left) }
+        if (arm.Cond  != null) { this.ResolveExpr(arm.Cond) }
         let armBody = arm.Right
         if (armBody != null) {
             this.ResolveArmBody(armBody)
         }
         this.PopScope()
+    }
+
+    // Pattern of a match arm (shapes built by Parser.ParseMatchPattern):
+    //   `_`               wildcard, binds nothing
+    //   `x`               bare identifier: binds the subject (always matches)
+    //   `Circle(r, h)`    CALL whose Args are the payload binders
+    //   `Direction.North` MEMBER, `1..9` range, literals: plain values
+    private void ResolveMatchPattern(AstNode pat) {
+        let pk = pat.Kind
+        if (pk == NodeKind.IDENTIFIER) {
+            if (pat.Name != "_" && pat.Name != "_unknown_") {
+                this.DeclareCurrent(pat.Name, "?", false)
+            }
+            return
+        }
+        if (pk == NodeKind.CALL && pat.Left == null) {
+            let capCount = pat.Args.Count()
+            for ci in 0..capCount {
+                let cap: AstNode = pat.Args.Get(ci)
+                if (cap.Kind == NodeKind.IDENTIFIER && cap.Name != "_") {
+                    this.DeclareCurrent(cap.Name, "?", false)
+                }
+            }
+            return
+        }
+        this.ResolveExpr(pat)
+    }
+
+    // Binders of `let (a, b) = expr`: the Children of the "__tuple__"
+    // VarDecl. Their types stay unknown here; the codegen types each
+    // binder from the callee's tuple return type.
+    private void DeclareTupleBinders(AstNode stmt, bool isLet) {
+        let nc = stmt.Children.Count()
+        // A tuple literal on the right (`let (a, b) = (1, "x")`) must
+        // have exactly one element per binder.
+        let rhs = stmt.Left
+        if (rhs != null && rhs.Kind == NodeKind.CALL && rhs.Name == "__tuple_literal__") {
+            let ec = rhs.Args.Count()
+            if (ec != nc) {
+                this.Error("Tuple destructuring binds " + String_FromInt(nc) + " names but the tuple literal has " + String_FromInt(ec) + " elements", stmt)
+            }
+        }
+        for i in 0..nc {
+            let vnode: AstNode = stmt.Children.Get(i)
+            this.DeclareCurrent(vnode.Name, "?", isLet)
+        }
     }
 
     private void ResolveArmBody(AstNode body) {
@@ -1735,6 +1811,18 @@ public class FullResolver {
             this.PopScope()
             this.LambdaInProgress = prevLam
             this.LambdaBoundary   = prevBoundary
+            // A local of an enclosing scope that only this (inner)
+            // lambda uses must also be captured by the enclosing lambda,
+            // which copies it into the inner one's env when it builds
+            // the inner closure. TryCaptureLocalByName applies the outer
+            // boundary, so a local declared inside the outer lambda is
+            // left alone.
+            if (prevLam != null) {
+                let capn: int = expr.Args.Count()
+                for ci in 0..capn {
+                    this.PropagateCapture(expr.Args.Get(ci))
+                }
+            }
             return
         }
         NodeKind.LITERAL_STRING => {
@@ -1868,6 +1956,15 @@ public class FullResolver {
             }
         } else if (callee.Left.Kind == NodeKind.THIS_EXPR) {
             recvType = this.CurrentClass
+        } else if (callee.Left.Kind == NodeKind.NEW_EXPR) {
+            // #766: `new Builder().With(x)` — the class being built
+            // (a generic one is rejected below like a generic local).
+            recvType = callee.Left.Name
+            if (String_Length(callee.Left.Str2) > 0) { return "" }
+        } else if (callee.Left.Kind == NodeKind.CALL) {
+            // #766: a chain, `new B().With(a).With(b)` or `Make(1).Twin()`:
+            // the receiver is what the inner call returns.
+            recvType = this.InferCaptureHint(callee.Left)
         } else {
             return ""
         }
@@ -2077,6 +2174,52 @@ public class FullResolver {
         let cts: List<string> = String_Split(sig2, "|")
         if (i >= cts.Count()) { return "" }
         return this.AmTypeFromParamC(cts.Get(i))
+    }
+
+    // #813 — read-only views for the LSP (completion / hover /
+    // definition on package and standard-library classes).
+
+    // Namespace of a package class ("" when `cls` is not one).
+    public string PackageNsOf(string cls) {
+        if (this.PkgClassNs.Has(cls)) { return this.PkgClassNs.Get(cls) }
+        return ""
+    }
+
+    // Runtime header path of a package namespace ("" when none).
+    public string PackageHeaderOf(string ns) {
+        if (this.PkgHeaderByNs.Has(ns)) { return this.PkgHeaderByNs.Get(ns) }
+        return ""
+    }
+
+    // The global behind `Cls.M` for a package class (`<ns>_Cls_M`,
+    // else `<ns>_M`, as the resolver tries them) or a builtin static
+    // class (`Cls_M`). "" when there is none.
+    public string StaticFuncGlobal(string cls, string mname) {
+        let ns: string = this.PackageNsOf(cls)
+        if (String_Length(ns) > 0) {
+            let g1: string = PackageRegistry.ManglePackageSymbol(ns, cls + "_" + mname)
+            if (this.GlobalIndex.Has(g1)) { return g1 }
+            let g2: string = PackageRegistry.ManglePackageSymbol(ns, mname)
+            if (this.GlobalIndex.Has(g2)) { return g2 }
+            return ""
+        }
+        let g3: string = cls + "_" + mname
+        if (this.GlobalIndex.Has(g3)) { return g3 }
+        return ""
+    }
+
+    // Type of a global by name ("" when unknown).
+    public string GlobalTypeOf(string name) {
+        if (!this.GlobalIndex.Has(name)) { return "" }
+        return this.GlobalTypes.Get(this.GlobalIndex.Get(name))
+    }
+
+    // A C parameter type as shown to a user: its Amalgame type when
+    // there is one, the C type otherwise.
+    public string DisplayTypeFromParamC(string cType) {
+        let t: string = this.AmTypeFromParamC(cType)
+        if (String_Length(t) == 0 || String_StartsWith(t, "!")) { return String_Trim(cType) }
+        return t
     }
 
     // A C parameter type as the Amalgame type a lambda parameter

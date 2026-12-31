@@ -29,6 +29,11 @@ import Amalgame.Process
         #include <mach-o/dyld.h>
         #include <stdlib.h>
     #endif
+    #ifdef __FreeBSD__
+        // FreeBSD: sysctl(KERN_PROC_PATHNAME) for ResolveSelfPath.
+        #include <sys/types.h>
+        #include <sys/sysctl.h>
+    #endif
 }
 
 public class MonoTimer {
@@ -336,6 +341,7 @@ public class AmalgameCompiler {
             // can consume it for #include filtering.
             let inputNs:    List<string> = new List<string>()
             let inputLeafs: List<string> = new List<string>()
+            let inputLeafNs: List<string> = new List<string>()
 
             // Build the list of files whose imports we want to scan:
             // the user's CLI inputs PLUS each registered package's
@@ -374,6 +380,7 @@ public class AmalgameCompiler {
                     } else {
                         inputLeafs.Add(ipath)
                     }
+                    inputLeafNs.Add(AmalgameCompiler.DeclaredNamespace(ipath))
                 }
                 let isrc: string = File.ReadAll(ipath)
                 let ilines: List<string> = String_Split(isrc, "\n")
@@ -452,11 +459,15 @@ public class AmalgameCompiler {
                 // De-duplicate against inputs (by leaf basename — the
                 // path strings may differ between relative and absolute
                 // forms) and against explicit externals (full path
-                // expected to match).
+                // expected to match). #767: a same-named file is the
+                // bundled one only if it declares the same namespace —
+                // a package source or input that happens to be called
+                // json.am must not hide the bundled json.am.
                 var dup: bool = false
+                let candNs: string = AmalgameCompiler.DeclaredNamespace(candidate)
                 let ilc: int = inputLeafs.Count()
                 for ilf in 0..ilc {
-                    if (inputLeafs.Get(ilf) == leaf) { dup = true }
+                    if (inputLeafs.Get(ilf) == leaf && inputLeafNs.Get(ilf) == candNs) { dup = true }
                 }
                 let ecc: int = this.ExternalFiles.Count()
                 for ec in 0..ecc {
@@ -465,7 +476,7 @@ public class AmalgameCompiler {
                     let extSlash: int = String_LastIndexOf(extPath, "/")
                     if (extSlash >= 0) {
                         let extLeaf: string = String_Substring(extPath, extSlash + 1, String_Length(extPath) - extSlash - 1)
-                        if (extLeaf == leaf) { dup = true }
+                        if (extLeaf == leaf && AmalgameCompiler.DeclaredNamespace(extPath) == candNs) { dup = true }
                     }
                 }
                 if (!dup) {
@@ -532,7 +543,13 @@ public class AmalgameCompiler {
                 this.ExitCode = 1
                 parseOk = false
             }
-            gen.AddFilePass1(prog)
+        }
+        // #765: locals, parameters and fields named like a C keyword or
+        // prelude name get a C-safe name, in every program (inputs and
+        // externals) before any pass reads them.
+        CNames.ApplyAll(progs, externalProgs)
+        for p1 in 0..inputCount {
+            gen.AddFilePass1(progs.Get(p1))
         }
         // External facades were parsed up-front (before BeginMulti) into
         // externalProgs; their decls are registered with the cgen below.
@@ -627,9 +644,15 @@ public class AmalgameCompiler {
         // External programs are type-checked too so referenced
         // signatures stay consistent; cgen will still skip their
         // emission in pass 2.
+        // #815: classes of the attached package programs
+        for ti3 in 0..extCount {
+            tc.NoteExternalProgram(externalProgs.Get(ti3))
+        }
+        tc.CheckingExternal = true
         for ti2 in 0..extCount {
             tc.Check(externalProgs.Get(ti2))
         }
+        tc.CheckingExternal = false
         if (tc.AmmReport) {
             Console.WriteError("amm-report: " + String_FromInt(tc.AmmReportCount) + " would-be diagnostic(s)")
         }
@@ -743,11 +766,17 @@ public class AmalgameCompiler {
             } else if (String_Contains(genSrc, mainFunc + "(code_string*")) {
                 argsExpr = "(code_string*)argv"
             }
+            // #776: defines the per-thread pointer to the current exception
+            // handler where _runtime.h does not (Windows: no weak symbols).
+            // The program's own handler below is current until a try is
+            // entered.
+            File.AppendAll(outC, "\nAM_EX_TOP_DEFINE\n")
             File.AppendAll(outC, "\nint main(int argc, char** argv) {\n")
             File.AppendAll(outC, "    GC_INIT();\n")
             File.AppendAll(outC, "    code_runtime_init_args(argc, argv);\n")
             // v0.8.99: an exception nobody catches lands here instead of
             // longjmp-ing into a zeroed jmp_buf (crash).
+            File.AppendAll(outC, "    _am_ex_top = &_am_ex;\n")
             File.AppendAll(outC, "    if (setjmp(_am_ex.env) != 0) {\n")
             File.AppendAll(outC, "        fflush(stdout);\n")
             File.AppendAll(outC, "        fprintf(stderr, \"Unhandled exception: %s: %s\\n\", _am_ex.type, _am_ex.message);\n")
@@ -766,6 +795,27 @@ public class AmalgameCompiler {
             Console.WriteError("  cgen:      " + phaseSw.Reset())
         }
         this.Diag.PrintCompileOk("Build")
+    }
+
+    // The namespace a .am file declares (its first `namespace X.Y`
+    // line outside `//` comments), "" if none or unreadable. #767: the
+    // bundled-stdlib auto-attach uses it to tell the bundled json.am
+    // from another file that only shares its base name.
+    public static string DeclaredNamespace(string path) {
+        if (!File.Exists(path)) { return "" }
+        let lines: List<string> = String_Split(File.ReadAll(path), "\n")
+        let ln: int = lines.Count()
+        for i in 0..ln {
+            let trimmed: string = String_TrimStart(lines.Get(i))
+            if (String_StartsWith(trimmed, "//")) { continue }
+            if (String_StartsWith(trimmed, "namespace ")) {
+                var body: string = String_From(trimmed, 10)
+                let cmt: int = String_IndexOf(body, "//")
+                if (cmt >= 0) { body = String_Substring(body, 0, cmt) }
+                return String_Trim(body)
+            }
+        }
+        return ""
     }
 
     // v0.8.51: walk a list of .am file paths, append every `import X.Y`
@@ -1133,6 +1183,18 @@ public class Program {
         }
     }
 
+    // True on FreeBSD, where ports/pkg install into /usr/local, which
+    // the base clang does not search (#755).
+    public static bool IsFreeBSD() {
+        @c {
+        #ifdef __FreeBSD__
+            return 1;
+        #else
+            return 0;
+        #endif
+        }
+    }
+
     // Include/library flags for a package-manager prefix that the C
     // compiler does not search by default. Apple Silicon Homebrew lives
     // in /opt/homebrew (not on clang's default paths), MacPorts in
@@ -1146,6 +1208,7 @@ public class Program {
         if (String_Length(hb) > 0) { cands.Add(hb) }
         cands.Add("/opt/homebrew")
         cands.Add("/opt/local")
+        if (Program.IsFreeBSD()) { cands.Add("/usr/local") }
         let n: int = cands.Count()
         for i in 0..n {
             let p: string = cands.Get(i)
@@ -1281,6 +1344,16 @@ public class Program {
                 char* out = (char*) GC_MALLOC(n + 1);
                 memcpy(out, src, n + 1);
                 return (code_string) out;
+            #elif defined(__FreeBSD__)
+                /* FreeBSD does not mount /proc by default: ask the kernel. */
+                char buf[4096];
+                int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1 };
+                size_t len = sizeof(buf);
+                if (sysctl(mib, 4, buf, &len, NULL, 0) != 0 || len <= 1) { return (code_string) ""; }
+                size_t n = strlen(buf);
+                char* out = (char*) GC_MALLOC(n + 1);
+                memcpy(out, buf, n + 1);
+                return (code_string) out;
             #else
                 char buf[4096];
                 ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
@@ -1398,8 +1471,10 @@ public class Program {
         Console.WriteError("  test [<dir>]  Discover *_test.am, compile + run each, aggregate")
         Console.WriteError("                [PASS]/[FAIL]/[SKIP] lines from their stdout.")
         Console.WriteError("  telemetry     on | off | status: the opt-in daily usage ping.")
-        Console.WriteError("  lsp           Run a minimal LSP server (stdio JSON-RPC).")
-        Console.WriteError("                v1 publishes diagnostics on didOpen/didChange.")
+        Console.WriteError("  lsp           Run the language server (stdio JSON-RPC): diagnostics,")
+        Console.WriteError("                completion, hover, signature help, definition, references,")
+        Console.WriteError("                rename, symbols, call hierarchy, inlay hints, code actions,")
+        Console.WriteError("                folding; packages and bundled stdlib included.")
         Console.WriteError("  dap           Run a DAP proxy over stdio (forwards to lldb-dap / gdb --dap).")
         Console.WriteError("                Use `amc build -g entry.am` first to embed DWARF info.")
         Console.WriteError("  migrate <f>   Migrate a source file or directory to Amalgame via LLM.")
@@ -1607,7 +1682,7 @@ public class Program {
             var gccCmd: string = ""
             if (hasCxx) {
                 // Stage (a): gcc -c to .o
-                var compileCmd: string = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
+                var compileCmd: string = AddCommand.CCompiler() + " -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
                 if (String_Length(amcRuntime) > 0) {
                     compileCmd = compileCmd + " -I\"" + amcRuntime + "\""
                 }
@@ -1623,9 +1698,9 @@ public class Program {
                     continue
                 }
                 // Stage (b): g++ link
-                gccCmd = "g++ -O2" + Program.HostPrefixFlags() + " " + objOut
+                gccCmd = AddCommand.CxxCompiler() + " -O2" + Program.HostPrefixFlags() + " " + objOut
             } else {
-                gccCmd = "gcc -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
+                gccCmd = AddCommand.CCompiler() + " -O2 -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
                 if (String_Length(amcRuntime) > 0) {
                     gccCmd = gccCmd + " -I\"" + amcRuntime + "\""
                 }
@@ -1725,7 +1800,10 @@ public class Program {
     //      — persistent, written by `amc package add` when the
     //      manifest declares `[stdlib].precompile = true`. Survives
     //      reboots, shared across all `amc test` invocations.
-    //   2. `<TempDir>/amc-pkg-<class>-<basename>.o` (Program.TempDir)
+    //      Used only when its `amc-version` stamp matches this amc
+    //      (#748, PackageRegistry.PrecompileCacheCurrent).
+    //   2. `<TempDir>/amc-pkg-<version>-<class>-<key>[-<basename>].o`
+    //      (Program.TempDir; <key>: VolatilePkgKey, #785)
     //      — volatile, written here on the lazy path when (1) misses.
     //      Wiped on reboot but cheap to rebuild.
     //   3. Compile fresh.
@@ -1742,12 +1820,95 @@ public class Program {
     public static bool VolatileObjFresh(string obj, List<string> sources) {
         let t: int = File.Mtime(obj)
         if (t <= 0) { return false }
+        if (!Program.BuiltAfterSelf(t)) { return false }
         if (File.Exists("amalgame.lock") && File.Mtime("amalgame.lock") > t) { return false }
         let n: int = sources.Count()
         for i in 0..n {
             if (File.Mtime(sources.Get(i)) > t) { return false }
         }
         return true
+    }
+
+    // #748: false when the running amc binary is newer than an object
+    // stamped `t` (a rebuilt amc with the same version string, e.g. a
+    // development build, may lay out classes differently).
+    public static bool BuiltAfterSelf(int t) {
+        let selfPath: string = Program.ResolveSelfPath()
+        if (String_Length(selfPath) == 0) { return true }
+        let st: int = File.Mtime(selfPath)
+        if (st <= 0) { return true }
+        return st <= t
+    }
+
+    // #748: prefix of the volatile package objects under TempDir. It
+    // carries the amc version so an object compiled by another amc is
+    // never picked up.
+    public static string VolatilePkgPrefix() {
+        return Program.TempDir() + "/amc-pkg-" + PackageRegistry.AmcVersion() + "-"
+    }
+
+    // #785: what a volatile package object depends on besides the amc
+    // version: the package directory (two projects can use two copies
+    // or versions of a package with the same class name) and the
+    // project (the generated C includes the headers of the project's
+    // own packages). Both go into the object's name as a short hash, so
+    // two projects never pick up each other's object.
+    public static string VolatilePkgKey(LoadedPackage p) {
+        return Program.HashHex(p.PkgDir + "\n" + Program.CwdPath())
+    }
+
+    // FNV-1a 64 of `s`, as 16 hex digits.
+    public static string HashHex(string s) {
+        @c {
+            uint64_t h = 1469598103934665603ULL;
+            for (const unsigned char* q = (const unsigned char*) s; q && *q; q++) {
+                h ^= (uint64_t) *q;
+                h *= 1099511628211ULL;
+            }
+            char* out = (char*) GC_MALLOC_ATOMIC(17);
+            snprintf(out, 17, "%016llx", (unsigned long long) h);
+            return (code_string) out;
+        }
+    }
+
+    // The current directory, "" on failure.
+    public static string CwdPath() {
+        @c {
+            char buf[4096];
+        #ifdef _WIN32
+            DWORD n = GetCurrentDirectoryA(sizeof(buf), buf);
+            if (n == 0 || n >= sizeof(buf)) { return (code_string) ""; }
+        #else
+            if (getcwd(buf, sizeof(buf)) == NULL) { return (code_string) ""; }
+        #endif
+            size_t len = strlen(buf);
+            char* out = (char*) GC_MALLOC_ATOMIC(len + 1);
+            memcpy(out, buf, len + 1);
+            return (code_string) out;
+        }
+    }
+
+    public static int SelfPid() {
+        @c {
+        #ifdef _WIN32
+            return (i64) GetCurrentProcessId();
+        #else
+            return (i64) getpid();
+        #endif
+        }
+    }
+
+    // Move `from` over `to` in one step, so a build running at the same
+    // time sees either the old object or the new one, never a partly
+    // written one (#785). False on failure.
+    public static bool ReplaceFile(string from, string to) {
+        @c {
+        #ifdef _WIN32
+            return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) ? 1 : 0;
+        #else
+            return rename(from, to) == 0 ? 1 : 0;
+        #endif
+        }
     }
 
     public static List<string> PreCompilePackageSources(PackageRegistry reg, string amcRuntime) {
@@ -1774,6 +1935,8 @@ public class Program {
             // package (only used if .o is present there; not
             // created here).
             let persistentDir: string = PackageRegistry.PrecompileCacheDir(p.PkgDir)
+            // #748: objects there count only if this amc wrote them.
+            let persistentOk: bool = PackageRegistry.PrecompileCacheCurrent(p.PkgDir)
 
             // Split sources into AM vs C/C++.  AM sources all compile
             // together via a single `amc --lib` invocation (cross-file
@@ -1800,18 +1963,22 @@ public class Program {
                 let pkgMem: string = PackageRegistry.PackageMemoryMode(p.PkgDir)
                 var memSuffix: string = ""
                 if (pkgMem == "amm") { memSuffix = "-amm" }
-                let amObj: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + memSuffix + ".o"
+                let volKey: string = Program.VolatilePkgKey(p)
+                let amObj: string = Program.VolatilePkgPrefix() + p.ClassName + "-" + volKey + memSuffix + ".o"
                 let amCacheObj: string = persistentDir + "/" + p.ClassName + ".o"
                 var skipAm: bool = false
-                if (File.Exists(amCacheObj)) {
+                if (persistentOk && File.Exists(amCacheObj)) {
                     out.Add(amCacheObj); skipAm = true
                 } else if (File.Exists(amObj) && Program.VolatileObjFresh(amObj, amSources)) {
                     out.Add(amObj); skipAm = true
                 }
                 if (!skipAm) {
-                    let amCsrc: string = amObj + ".c"
+                    // #785: build under a name of this process, then move it
+                    // in place: a concurrent build never links a partial object.
+                    let amTmp: string = amObj + "." + String_FromInt(Program.SelfPid())
+                    let amCsrc: string = amTmp + ".c"
                     let amcSelf: string = Program.ResolveSelfPath()
-                    var amcCmd: string = "\"" + amcSelf + "\" --lib --quiet --memory=" + pkgMem + " -o \"" + amObj + "\""
+                    var amcCmd: string = "\"" + amcSelf + "\" --lib --quiet --memory=" + pkgMem + " -o \"" + amTmp + "\""
                     let amCount: int = amSources.Count()
                     for ai in 0..amCount {
                         amcCmd = amcCmd + " \"" + amSources.Get(ai) + "\""
@@ -1821,7 +1988,7 @@ public class Program {
                         Console.WriteError("amc precompile: amc --lib failed for " + p.ClassName)
                         Console.WriteError(amcRes.Stdout)
                     } else {
-                        var cmd: string = "gcc -O2"
+                        var cmd: string = AddCommand.CCompiler() + " -O2"
                         if (String_Length(amcRuntime) > 0) {
                             cmd = cmd + " -I\"" + amcRuntime + "\""
                         }
@@ -1849,14 +2016,19 @@ public class Program {
                         if (String_Length(p.CFlags) > 0) {
                             cmd = cmd + " " + p.CFlags
                         }
-                        cmd = cmd + " -w -c \"" + amCsrc + "\" -o \"" + amObj + "\""
+                        cmd = cmd + " -w -c \"" + amCsrc + "\" -o \"" + amTmp + "\""
                         let gccRes = Process.RunCapture(cmd)
                         if (gccRes.Exit != 0) {
                             Console.WriteError("amc precompile: gcc failed for " + p.ClassName)
                             Console.WriteError(gccRes.Stdout)
                         } else {
                             Console.WriteLine("Pre-compiled " + p.ClassName + " (" + String_FromInt(amCount) + " AM sources)")
-                            out.Add(amObj)
+                            File.Delete(amCsrc)
+                            if (Program.ReplaceFile(amTmp, amObj)) {
+                                out.Add(amObj)
+                            } else {
+                                out.Add(amTmp)
+                            }
                         }
                     }
                 }
@@ -1872,21 +2044,25 @@ public class Program {
                     srcLeaf = String_Substring(srcPath, lastSlash + 1, String_Length(srcPath) - lastSlash - 1)
                 }
                 let persistentObj: string = persistentDir + "/" + p.ClassName + "-" + srcLeaf + ".o"
-                if (File.Exists(persistentObj)) {
+                if (persistentOk && File.Exists(persistentObj)) {
                     out.Add(persistentObj)
                     continue
                 }
-                let objPath: string = Program.TempDir() + "/amc-pkg-" + p.ClassName + "-" + srcLeaf + ".o"
-                if (File.Exists(objPath)) {
+                // #785: keyed like the AM object, and rebuilt when the
+                // source changed.
+                let objPath: string = Program.VolatilePkgPrefix() + p.ClassName + "-" + Program.VolatilePkgKey(p) + "-" + srcLeaf + ".o"
+                let srcOnly: List<string> = new List<string>()
+                srcOnly.Add(srcPath)
+                if (File.Exists(objPath) && Program.VolatileObjFresh(objPath, srcOnly)) {
                     out.Add(objPath)
                     continue
                 }
                 let isCxx: bool = PackageRegistry.IsCxxSource(srcPath)
                 var cmd: string = ""
                 if (isCxx) {
-                    cmd = "g++ -O2"
+                    cmd = AddCommand.CxxCompiler() + " -O2"
                 } else {
-                    cmd = "gcc -O2"
+                    cmd = AddCommand.CCompiler() + " -O2"
                 }
                 if (String_Length(amcRuntime) > 0) {
                     cmd = cmd + " -I\"" + amcRuntime + "\""
@@ -1904,7 +2080,8 @@ public class Program {
                 if (!isCxx && String_Length(p.CFlags) > 0) {
                     cmd = cmd + " " + p.CFlags
                 }
-                cmd = cmd + " -w -c \"" + srcPath + "\" -o \"" + objPath + "\""
+                let objTmp: string = objPath + "." + String_FromInt(Program.SelfPid())
+                cmd = cmd + " -w -c \"" + srcPath + "\" -o \"" + objTmp + "\""
                 let res = Process.RunCapture(cmd)
                 if (res.Exit != 0) {
                     Console.WriteError("amc test: failed to pre-compile " + srcPath)
@@ -1912,7 +2089,11 @@ public class Program {
                     continue
                 }
                 Console.WriteLine("Pre-compiled " + p.ClassName + " source: " + srcLeaf)
-                out.Add(objPath)
+                if (Program.ReplaceFile(objTmp, objPath)) {
+                    out.Add(objPath)
+                } else {
+                    out.Add(objTmp)
+                }
             }
         }
         return out
@@ -2390,7 +2571,7 @@ public class Program {
             // void* casts and string-literal-to-char* coercions that
             // g++ rejects with -fpermissive warnings as errors, so
             // we compile as C first.
-            var compileCmd: string = "gcc " + optFlag + " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
+            var compileCmd: string = AddCommand.CCompiler() + " " + optFlag + " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
             if (String_Length(amcRuntime) > 0) {
                 compileCmd = compileCmd + " -I\"" + amcRuntime + "\""
             }
@@ -2403,9 +2584,9 @@ public class Program {
                 Console.Write(stageA.Stdout)
                 return 1
             }
-            gccCmd = "g++ " + optFlag + Program.HostPrefixFlags() + " " + objOut
+            gccCmd = AddCommand.CxxCompiler() + " " + optFlag + Program.HostPrefixFlags() + " " + objOut
         } else {
-            gccCmd = "gcc " + optFlag + " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
+            gccCmd = AddCommand.CCompiler() + " " + optFlag + " -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable -Iruntime"
             if (String_Length(amcRuntime) > 0) {
                 gccCmd = gccCmd + " -I\"" + amcRuntime + "\""
             }

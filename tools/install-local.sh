@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ─────────────────────────────────────────────────────
 #  tools/install-local.sh — copy ./amc + runtime + lib + stdlib
 #                          into a personal prefix (default ~/.local).

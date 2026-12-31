@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # build_amc.sh — Fast rebuild of amc compiler (~10s total)
 # Usage: ./build_amc.sh
 set -e
@@ -52,7 +52,11 @@ AMC_SOURCES="src/lexer/token.am \
 # Without <gc.h> the snapshot-bootstrap recovery step below fails
 # with "fatal error: gc.h", which is the single most common bootstrap
 # failure on a fresh machine.
-if ! echo '#include <gc.h>' | gcc -E -x c - >/dev/null 2>&1; then
+# C compiler: gcc when present, else the system `cc` (FreeBSD ships
+# only clang as cc, #755).
+if command -v gcc >/dev/null 2>&1; then AMC_CC=gcc; else AMC_CC=cc; fi
+export AMC_CC
+if ! echo '#include <gc.h>' | "$AMC_CC" -E -x c - >/dev/null 2>&1; then
     echo "WARNING: <gc.h> not found — libgc-dev / bdw-gc may be missing." >&2
     echo "         Debian/Ubuntu: apt install libgc-dev" >&2
     echo "         macOS:         brew install bdw-gc" >&2
@@ -105,6 +109,10 @@ fi
 # added but the running amc was compiled before it was registered). Accept
 # that as long as the .c file was produced, then proceed to GCC which is
 # the real correctness gate.
+# The gen_test.c of an earlier build is removed first: when amc rejected
+# its own sources, the check below found that stale file and the build
+# went on with the previous stage's C.
+rm -f gen_test.c
 $AMC $AMC_SOURCES \
      src/generator/gen_test.am \
      -o gen_test || true
@@ -135,7 +143,7 @@ if [ -d "$HOME/.amalgame/packages/github.com/amalgame-lang" ]; then
         fi
     done
 fi
-gcc -O2 -Iruntime $PKG_INCLUDES -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable gen_test.c -lgc -lm -lz $EXTRA_LIBS -o gen_test
+"$AMC_CC" -O2 -Iruntime $PKG_INCLUDES -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable gen_test.c -lgc -lm -lz $EXTRA_LIBS -o gen_test
 
 echo "=== Step 2: Generate all bundles + amc_lib.c ==="
 time ./gen_test
@@ -154,7 +162,7 @@ echo "=== Step 3: Compile amc ==="
 # directly into `src/stdlib/amc_buildinfo.am` as AM literal
 # strings, which are already baked into the amc_lib.c we're
 # about to link.
-gcc -Iruntime $PKG_INCLUDES \
+"$AMC_CC" -Iruntime $PKG_INCLUDES \
     -Wno-unused-variable -Wno-unused-parameter -Wno-unused-but-set-variable \
     src/amc_lib.c \
     -lgc -lm -lz $EXTRA_LIBS -o amc

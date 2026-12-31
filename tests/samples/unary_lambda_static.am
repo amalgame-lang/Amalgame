@@ -1,0 +1,58 @@
+// #777: a lambda calling a static method of its own enclosing class.
+// #781: a local initialized with a unary minus / complement.
+namespace Tests
+
+public class Box {
+    public Box() {}
+
+    public static int Twice(int x) { return x * 2 }
+
+    public static int Run() {
+        let f = (x: int) => { return Box.Twice(x) }
+        return f(21)
+    }
+
+    public static int RunWithCapture() {
+        let base: int = 100
+        let f = (x: int) => Box.Twice(x) + base
+        return f(1)
+    }
+}
+
+public class Program {
+    public static void Main() {
+        if (Box.Run() == 42) {
+            Console.WriteLine("[PASS] lambda calls a static method of its class")
+        } else {
+            Console.WriteLine("[FAIL] lambda calls a static method of its class")
+        }
+        if (Box.RunWithCapture() == 102) {
+            Console.WriteLine("[PASS] lambda static call next to a capture")
+        } else {
+            Console.WriteLine("[FAIL] lambda static call next to a capture")
+        }
+
+        let k = -3
+        let m: int = k * 2
+        if (m == -6 && "{k}" == "-3") {
+            Console.WriteLine("[PASS] let with a negative int literal")
+        } else {
+            Console.WriteLine("[FAIL] let with a negative int literal")
+        }
+        let d = -2.5
+        let e: float = d * 2.0
+        if (e < -4.9 && e > -5.1) {
+            Console.WriteLine("[PASS] let with a negative float literal")
+        } else {
+            Console.WriteLine("[FAIL] let with a negative float literal")
+        }
+        let x = 4
+        let y = -x
+        let z = ~0
+        if (y + x == 0 && z == -1) {
+            Console.WriteLine("[PASS] let with unary minus and complement")
+        } else {
+            Console.WriteLine("[FAIL] let with unary minus and complement")
+        }
+    }
+}

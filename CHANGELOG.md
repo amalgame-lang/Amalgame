@@ -7,6 +7,272 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.12] — 2026-12-31
+
+Compound assignments are type-checked, and an unannotated `let` of a float/int mix is a double again.
+
+### Fixed
+- Un `let` sans annotation dont la valeur mélange un float et un entier
+  (`let g = 7.5 / 2`) était déclaré `i64` en C : la valeur était
+  tronquée sans avertissement (3 au lieu de 3.75). Un opérande float
+  donne maintenant un `double` ; une expression entière reste `i64`
+  (#809, #811).
+- Les affectations composées (`+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`,
+  `^=`, `<<=`, `>>=`) sont vérifiées selon leur opérateur : `+=` sur une
+  `string` concatène une `string` ; les opérateurs arithmétiques
+  demandent des nombres et un résultat qui tient dans la cible
+  (`int += float` est refusé) ; `%=` et les opérateurs bit à bit
+  demandent des entiers (ou deux `bool` pour `&=` `|=` `^=`) (#810).
+- `"a" + 3` (nombre ou `bool` concaténé à une chaîne) et `7.5 % 2`
+  (`%` sur un float) produisaient du C invalide : ce sont maintenant des
+  erreurs du typechecker, avec la conversion à utiliser
+  (`String_FromInt(...)`, `String_FromFloat(...)`,
+  `String_FromBool(...)`) (#810).
+
+### Tests
+- `compound_assign_bad.am` (11 erreurs, 9 formes acceptées) et 8 cas
+  d'erreur dans `core_test.am`.
+- `mixed_float_let.am` (4 cas).
+
+## [v0.9.11] — 2026-12-31
+
+Assignments are now type-checked, like `let` and `return`.
+
+### Fixed
+- Les affectations (`this.Name = 3`, `n = "one"`) n'étaient jamais
+  vérifiées par le typechecker : le C généré échouait ou se comportait
+  mal. Elles passent maintenant par la même vérification que `let` et
+  `return` (« Cannot assign 'int' to field 'Name' of type 'string' ») ;
+  l'élargissement `int` → `float`, `null` dans un type nullable et une
+  sous-classe à la place de sa classe de base restent acceptés. Les
+  affectations composées (`+=`, …) ne sont pas encore vérifiées (#804,
+  #807).
+- Dans le corps d'une fonction, un paramètre variadique `...xs: T` est
+  typé `List<T>` (il était typé `T`) (#807).
+
+### Tests
+- `assign_type_bad.am` et 4 cas d'erreur dans `core_test.am`.
+
+## [v0.9.10] — 2026-12-30
+
+Instance field initialisers now run in the constructor, and a list stored where a C array `T[]` is expected is a compile error.
+
+### Fixed
+- Les valeurs initiales des champs d'instance (`public N: int = 8`,
+  `public Items: List<string> = ["a"]`) étaient ignorées : le
+  constructeur généré ne faisait que l'allocation, donc le champ gardait
+  0 ou `null`, et le premier usage d'une liste plantait. Le constructeur
+  les affecte maintenant juste après l'allocation, avant son corps,
+  celles des classes parentes d'abord. Les valeurs nulles (`0`, `0.0`,
+  `false`, `null`) ne génèrent rien, la mémoire allouée étant déjà à
+  zéro ; un champ `string` initialisé à `""` vaut maintenant `""` et non
+  plus `null` (#803, #805).
+- Une liste (littéral, compréhension ou valeur `List<T>`) placée dans un
+  `T[]` (champ, paramètre, valeur par défaut, retour, affectation,
+  argument d'appel ou de `new`) compilait en C invalide ou plantait.
+  C'est maintenant une erreur de compilation qui explique que `T[]` est
+  un tableau C, réservé à l'interopérabilité, et propose `List<T>` ;
+  le guide présente `List<T>` comme la collection du langage (#789,
+  #802).
+
+### Tests
+- `field_initialisers.am` (6 cas : scalaires, chaînes, liste et map,
+  constructeur explicite, héritage sur trois niveaux, classe générique).
+- `array_list_bad.am` et 6 cas d'erreur dans `core_test.am`.
+
+## [v0.9.9] — 2026-12-29
+
+A lambda that takes no parameter can be called through its local or field.
+
+### Fixed
+- Appeler une lambda sans paramètre via sa variable locale (`f()`) ou
+  un champ (`o.Make()`, `this.Make()`) générait un appel C du pointeur
+  de closure, qui ne compilait pas. L'appel passe maintenant par la
+  fonction de la lambda avec son environnement, et le résultat est
+  converti comme pour les appels à 1, 2 ou 3 arguments ; le receveur
+  d'un champ n'est lu qu'une fois (#792, #800).
+
+### Tests
+- `closure_zero_arg.am` (5 cas : locale, résultat chaîne, corps en
+  bloc, champs `Closure<int>` et `Closure<string>`).
+
+## [v0.9.8] — 2026-12-29
+
+`Json.Parse` is 7 to 40 times faster and allocates 20 times less memory; parsing time now grows linearly with the document size.
+
+### Performance
+- `Json.Parse` lit les octets de la source directement : une chaîne
+  sans échappement est copiée en une fois, une chaîne avec
+  échappements est décodée dans un seul tampon, un nombre est converti
+  sans découper la source (le découpage mesurait toute la source à
+  chaque nombre : coût quadratique). Les listes d'une `JsonValue`
+  démarrent à une place au lieu de 64 (trois listes de 528 octets par
+  valeur). Mesuré (`tools/bench/json_bench.sh`) : 1,4 Ko ×7,8,
+  66 Ko ×12, 1 Mo ×40 ; de ~300 à ~15 octets alloués par octet lu.
+  Un serveur OCPI sous charge passe de 113 à 259 requêtes/s (1 eMSP)
+  et de 28 à 118 (10 eMSPs) (#798).
+- API, valeurs, messages et positions d'erreur inchangés (comparaison
+  différentielle sur 150 000 documents) ; aucune déclaration C
+  publique ne change.
+
+### Tests
+- 5 nouveaux cas `stdlib_json` (surrogates, `\u0000`, échappements
+  mélangés, grands nombres, positions d'erreur) ; banc
+  `tools/bench/json_bench.am`.
+
+## [v0.9.7] — 2026-12-29
+
+A `try` now catches a `throw` across the program / package boundary, strings concatenate left to right, and twelve code-generation and resolver bugs are fixed (match patterns, tuple literals, lambda captures, `T[]` locals, `let k = -3`, reserved names in `@c` blocks, temporary package objects).
+
+### Changed
+- Exceptions entre programme et paquets : un `try` d'un paquet attrape
+  un `throw` du programme, et un `try` du programme attrape un `throw`
+  d'un paquet (ce cas plantait). Le gestionnaire courant est
+  maintenant partagé par toutes les unités C, un par thread
+  (`_am_ex_top`) ; une exception non attrapée d'un paquet atteint
+  `Unhandled exception: …` (#776, #786).
+- Le `main()` généré gagne trois lignes (`AM_EX_TOP_DEFINE` et
+  `_am_ex_top = &_am_ex;`). `_am_ex`, `_am_throw` et la disposition
+  de `AmalgameException` sont inchangés ; le C compilé par un amc
+  précédent continue de fonctionner. **Windows uniquement** : un objet
+  `--lib` qui contient `try`/`throw`, lié à la main dans un programme
+  dont amc n'a pas généré le `main()`, doit écrire `AM_EX_TOP_DEFINE`
+  une fois. Le C écrit à la main qui sauvegarde la cible d'un `catch`
+  (changement de fibre) peut tester `AM_EX_SHARED` ; amalgame-async
+  v0.5.2 le fait (#786).
+- Concaténation de chaînes : `a + b` évalue `a` avant `b` quand les
+  deux côtés appellent une méthode (le C n'impose pas d'ordre aux
+  arguments, et gcc évaluait de droite à gauche) ; idem pour chaque
+  segment d'une chaîne interpolée (#788, #793).
+
+### Fixed
+- `Shape.Circle(r) =>` : un motif de variante qualifié par son enum
+  nomme la variante (#778, #784).
+- `let (a, b) = (1, "x")` : un tuple littéral à droite d'une
+  déstructuration ; `(b, a)` échange. Une arité différente est une
+  erreur du résolveur (#779, #784).
+- Une instruction `match` résout son sujet et ses branches : un nom
+  inconnu dans une branche est une erreur du résolveur, plus du
+  compilateur C (#780, #784).
+- Une variante sans contenu d'un enum algébrique (`Shape.Empty`) se
+  construit comme valeur et se teste comme motif (#782, #784).
+- Une lambda qui appelle une méthode statique de sa propre classe ne
+  capture plus le nom de la classe (#777, #787).
+- `let k = -3` était déclaré `void*` (#781, #787).
+- L'exemple « Language at a glance » du README compile tel quel
+  (#783, #787).
+- `amc build` : les objets temporaires des paquets ont une clé (dossier
+  du paquet et dossier courant) ; deux projets qui utilisent deux
+  copies d'un paquet avec la même classe ne lient plus l'objet de
+  l'autre (#785, #787).
+- Une variable locale `string[]` / `int[]` est une liste (`for … in`,
+  `.Get(i)`, capture). Les champs, paramètres et retours `T[]` gardent
+  leur déclaration C (#789, #793).
+- Une lambda imbriquée qui capture une variable de la méthode
+  englobante (#790, #793).
+- `l.Get(i).Field` et `l.Get(i)?.Field` généraient du C invalide
+  (#791, #793).
+- Régression v0.9.6 : un bloc `@c` qui nomme une variable locale au
+  nom réservé C (`self`, `stdout`…) ne compilait plus, ou utilisait en
+  silence le nom de la bibliothèque C ; le bloc reçoit le nom renommé
+  (#794, #795).
+- docs/VERSIONING.md décrit le cache des paquets par version d'amc
+  (#793).
+- `build_amc.sh` s'arrête quand amc refuse ses propres sources (il
+  reprenait le `gen_test.c` de l'étape précédente) ; une variable
+  `let` réaffectée dans le générateur, que la v0.9.6 laissait passer
+  (#797).
+
+### Tests
+- `match_patterns.am` (7 cas), `unary_lambda_static.am` (5 cas),
+  `eval_order_arrays_captures.am` (6 cas), nouveau cas « reserved
+  locals in @c blocks » dans `c_reserved_names.am`, fixtures
+  `pm-exceptions` (6 cas) et `RunPmVolatileE2E`, cas d'erreur
+  `match_stmt_unknown_bad.am` et `tuple_literal_arity_bad.am`.
+
+## [v0.9.6] — 2026-12-27
+
+A method redefined by a subclass now runs the subclass version through a base-class reference (virtual dispatch), three-level hierarchies with fields compile, and nine code-generation and resolver bugs are fixed (tuple and match bindings, C keywords as names, classes declared later, `String.CharAt`, JSON control characters).
+
+### Changed
+- Appel virtuel : une méthode qu'une sous-classe redéfinit avec la
+  même signature exécute maintenant la version de la classe réelle de
+  l'objet, aussi via une référence de la classe de base et via `this`
+  dans la classe de base (`let s: Shape = new Square(3); s.Area()`
+  appelle `Square.Area`). Seules les hiérarchies qui contiennent une
+  telle redéfinition reçoivent une table virtuelle ; le C de toutes
+  les autres classes est inchangé (#748, #762).
+- **ABI** : la disposition C des classes de ces hiérarchies change
+  (pointeur de table virtuelle en tête de la classe racine, champs du
+  parent dans l'ordre du parent). Les objets précompilés des paquets
+  sont donc maintenant rangés par version d'amc
+  (`build/<os-arch>/amc-version`) : un cache écrit par une autre
+  version n'est plus lié, il est recompilé (#748, #761).
+- Une classe de paquet qui a une redéfinition dans son propre paquet
+  peut être étendue par le programme, et les appels du paquet
+  atteignent la redéfinition du programme (#762).
+
+### Fixed
+- Une hiérarchie à trois niveaux où chaque niveau déclare des champs
+  (`Cube extends Square extends Shape`) se convertit correctement vers
+  chaque classe parente (#748, #762).
+- `let (a, b) = f()` : les noms liés étaient inconnus hors d'une
+  interpolation (#772, #774).
+- `match` utilisé comme expression : les noms liés par un motif
+  (`Circle(r)`, `x if x < 0`) étaient inconnus, les gardes étaient
+  ignorées et les variantes d'enum à contenu n'étaient pas gérées
+  (#773, #774).
+- Une variable, un paramètre ou un champ nommé comme un mot-clé C
+  (`long`, `default`, `errno`…) générait du C invalide ; il est
+  renommé dans le C (`long_amc`) (#765, #770).
+- Une méthode qui lit un champ d'une classe déclarée plus loin dans le
+  fichier ne compilait pas (« incomplete type ») (#768, #771).
+- `String.CharAt` renvoyait un `char` C et le C généré ne compilait
+  pas ; il renvoie une chaîne d'un caractère (`""` hors bornes) via la
+  nouvelle fonction runtime `String_CharAtString` (#763, #769).
+- `Json.EscapeString` ne laisse plus passer aucun caractère de contrôle : tout
+  caractère sous 0x20 devient `\u00XX` (#764, #769).
+- Une lambda qui capture `let b = new X().M()` typait `b` en entier
+  (#766, #769).
+- Un fichier du programme ou d'un paquet nommé `json.am` empêchait
+  d'attacher le `json.am` de la bibliothèque standard (#767, #769).
+
+### Tests
+- `virtual_dispatch.am` (13 cas), `binders.am` (8 cas),
+  `c_reserved_names.am`, `decl_order.am`, `decl_order_multi/`,
+  `bug14_charat_capture.am`, `json_named_input/`, nouveau cas à trois
+  niveaux dans `subclass_upcast.am`, paquet de test `pm-virtual`.
+
+## [v0.9.5] — 2026-12-24
+
+amc now builds and runs on FreeBSD without gcc, a lambda can be assigned to an existing variable or field, and the result of a call returning a closure can be called directly.
+
+### Fixed
+- FreeBSD : amc ne trouvait pas son propre exécutable (`/proc` n'est
+  pas monté par défaut), donc ni la bibliothèque standard intégrée ni
+  le registre de paquets. Il interroge maintenant le noyau
+  (`sysctl KERN_PROC_PATHNAME`) (#755, #754).
+- FreeBSD : `amc build`, `amc test` et la précompilation des paquets
+  appellent `cc` / `c++` (FreeBSD n'a pas `gcc`), et `amc build`
+  ajoute `/usr/local` quand `gc.h` s'y trouve. Les commandes ne
+  changent pas sur Linux, macOS et Windows (#755, #758).
+- Une lambda à droite d'une affectation simple (`h = n => n + 2`,
+  `this.Champ = n => …`) était refusée (« symbole `n` inconnu ») ;
+  elle est maintenant lue comme une lambda (#757, #759).
+- Appeler directement le résultat d'un appel qui retourne une closure
+  (`Maker.Adder(2)(5)`, `m.Times(3)(5)`, `this.M(a)(b)`) générait du
+  C invalide (#756, #759).
+
+### Changed
+- `build_amc.sh` et `tools/build-stdlib.sh` utilisent `gcc` s'il est
+  présent, sinon `cc`. Les scripts commencent par
+  `#!/usr/bin/env bash` au lieu de `#!/bin/bash` (#755, #758).
+- La CI construit et teste amc sur FreeBSD (VM), sans `gcc` pour la
+  construction et `amc build` (#754, #758).
+
+### Tests
+- `closure_assign_call.am` (11 cas).
+
 ## [v0.9.4] — 2026-12-24
 
 String `+=`, static fields, methods returning closures and subclass-to-base conversions now compile; calling a redefined method through a base reference is reported instead of silently calling the base version.
@@ -6064,3 +6330,8 @@ inference for `List<T>` and `Map<K,V>`. The full test suite is
 [v0.9.2]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.2
 [v0.9.3]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.3
 [v0.9.4]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.4
+[v0.9.5]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.5
+[v0.9.6]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.6
+[v0.9.7]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.7
+[v0.9.8]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.8
+[v0.9.9]: https://github.com/amalgame-lang/Amalgame/releases/tag/v0.9.9
