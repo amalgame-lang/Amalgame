@@ -387,6 +387,17 @@ static inline AMM_PROTO_UNUSED void amm_proto_persist_end_(void* s) {
     __typeof__(e) amm_fw_v_ = (e); \
     amm_proto_current_set(amm_fw_s_); \
     amm_fw_v_; })
+/* AMM phase 9 prototype (amm-phase9.md): AMM_IN(r, e) evaluates e with
+ * region r as the allocation target (NULL: the GC). Hand-edited app C uses
+ * it for what amc would emit as a region variant `<fn>__amm(r, ...)` of a
+ * stdlib method whose whole call graph was audited (json parse path,
+ * Result.Ok / Err): everything the call allocates goes to r. */
+#define AMM_IN(r, e) ({ \
+    AmmProtoRegion* amm_in_s_ = amm_proto_current(); \
+    amm_proto_current_set((AmmProtoRegion*) (r)); \
+    __typeof__(e) amm_in_v_ = (e); \
+    amm_proto_current_set(amm_in_s_); \
+    amm_in_v_; })
 #endif
 
 #endif /* AMM_PROTO_H */
