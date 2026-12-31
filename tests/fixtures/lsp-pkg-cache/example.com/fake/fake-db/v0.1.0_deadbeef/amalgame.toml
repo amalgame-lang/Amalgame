@@ -1,0 +1,20 @@
+# Manifest of the fake package used by the LSP package tests (#813):
+# two classes whose functions live in the runtime header and in a
+# header it includes, plus a pure-Amalgame facade class.
+
+[package]
+name           = "fake-db"
+version        = "0.1.0"
+license        = "Apache-2.0"
+schema-version = 1
+
+[stdlib]
+classes   = ["FakeDb", "FakeRows", "FakeHelper"]
+header    = "runtime/fake_db.h"
+namespace = "Amalgame.Fake.Db"
+facade    = "facade.am"
+
+[stdlib.functions]
+FakeDb_Open    = { returns = "AmalgameFakeDb*" }
+FakeDb_Query   = { returns = "code_string" }
+FakeRows_Count = { returns = "i64" }

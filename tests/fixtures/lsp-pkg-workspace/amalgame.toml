@@ -1,0 +1,8 @@
+# Fixture for the LSP package tests (#813): a project whose
+# amalgame.lock points at a fake package in ../lsp-pkg-cache
+# (AMALGAME_PACKAGES_DIR). The document under test is sent by the
+# test itself (didOpen) as src/main.am.
+
+[package]
+name    = "lsp-pkg-workspace"
+version = "0.1.0"

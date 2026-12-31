@@ -253,6 +253,63 @@ class Program {
         }
     }
 
+    // #813: a project whose amalgame.lock points at a fake package
+    // (tests/fixtures/lsp-pkg-cache, via AMALGAME_PACKAGES_DIR):
+    // completion / hover / definition on package classes (header
+    // functions, a sub-header, a facade class) and on bundled stdlib
+    // classes (Json from json.am, String builtins).
+    public static string BuildLspPkgFixture() {
+        let absPath = String_Trim(Program.ShellRead(Program.RealpathCmd("tests/fixtures/lsp-pkg-workspace")) ) + "/src/main.am"
+        let uri = "file://" + absPath
+        let text = "namespace App\\n\\nimport Amalgame.Fake.Db\\nimport Amalgame.Json\\n\\npublic class Program {\\n    public static void Run(s: string) {\\n        let db = FakeDb.Open(1)\\n        let r: string = FakeDb.Query(db, s)\\n        let n: int = FakeRows.Count(r)\\n        let t: int = FakeHelper.Twice(n)\\n        let v = Json.Parse(s)\\n        let k: int = String.Length(r)\\n    }\\n}\\n"
+        let init = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+        let open = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"" + uri + "\",\"languageId\":\"amalgame\",\"version\":1,\"text\":\"" + text + "\"}}}"
+        var seq = Program.LspFrame(init) + Program.LspFrame(open)
+        seq = seq + Program.LspFrame(Program.LspPosReq(41, "textDocument/completion", uri, 7, 24))
+        seq = seq + Program.LspFrame(Program.LspPosReq(42, "textDocument/completion", uri, 9, 30))
+        seq = seq + Program.LspFrame(Program.LspPosReq(43, "textDocument/completion", uri, 10, 32))
+        seq = seq + Program.LspFrame(Program.LspPosReq(44, "textDocument/completion", uri, 11, 21))
+        seq = seq + Program.LspFrame(Program.LspPosReq(45, "textDocument/completion", uri, 12, 28))
+        seq = seq + Program.LspFrame(Program.LspPosReq(46, "textDocument/hover", uri, 8, 32))
+        seq = seq + Program.LspFrame(Program.LspPosReq(47, "textDocument/hover", uri, 9, 31))
+        seq = seq + Program.LspFrame(Program.LspPosReq(48, "textDocument/definition", uri, 7, 25))
+        seq = seq + Program.LspFrame(Program.LspPosReq(49, "textDocument/definition", uri, 9, 31))
+        seq = seq + Program.LspFrame(Program.LspPosReq(50, "textDocument/definition", uri, 10, 33))
+        seq = seq + Program.LspFrame(Program.LspPosReq(51, "textDocument/definition", uri, 11, 22))
+        seq = seq + Program.LspFrame("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}")
+        seq = seq + Program.LspFrame("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}")
+        let dest = Program.TempDir() + "/amc_core_lsp_pkg.bin"
+        File.WriteAll(dest, seq)
+        return dest
+    }
+
+    public static string LspPosReq(int id, string method, string uri, int line, int chr) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + String_FromInt(id) + ",\"method\":\"" + method + "\",\"params\":{\"textDocument\":{\"uri\":\"" + uri + "\"},\"position\":{\"line\":" + String_FromInt(line) + ",\"character\":" + String_FromInt(chr) + "}}}"
+    }
+
+    // The reply to request `id` in an LSP transcript ("" when absent).
+    public static string LspReply(string out, int id) {
+        let key = "{\"jsonrpc\":\"2.0\",\"id\":" + String_FromInt(id) + ","
+        let at: int = String_IndexOf(out, key)
+        if (at < 0) { return "" }
+        let rest: string = String_From(out, at)
+        let next: int = String_IndexOf(rest, "Content-Length:")
+        if (next < 0) { return rest }
+        return String_Substring(rest, 0, next)
+    }
+
+    public static void LspPkgCheck(string label, string out, int id, string needle, bool present) {
+        let reply: string = Program.LspReply(out, id)
+        var shown: string = reply
+        if (String_Length(shown) > 300) { shown = String_Substring(shown, 0, 300) }
+        let has: bool = String_Contains(reply, needle)
+        if (String_Length(reply) > 0 && has == present) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label + " (reply " + String_FromInt(id) + ": " + shown + ")")
+        }
+    }
+
     // Build the xdir fixture at runtime: the JSON body embeds the
     // ABSOLUTE path to tests/fixtures/lsp-workspace/tests/byteio_test.am
     // so the LSP resolves the file. Path varies per machine — Python's
@@ -1651,6 +1708,30 @@ class Program {
         Program.RunLspCheck("lsp: import Net",          fImp, "\"label\":\"Amalgame.Net\",\"kind\":9")
         Program.RunLspCheck("lsp: import Formats.Json", fImp, "\"label\":\"Amalgame.Formats.Json\",\"kind\":9")
         Program.RunLspCheck("lsp: import bundled tag",  fImp, "\"detail\":\"bundled stdlib\"")
+
+        // #813: package and bundled-stdlib classes
+        let fPkgLsp = Program.BuildLspPkgFixture()
+        let pkgCache = String_Trim(Program.ShellRead(Program.RealpathCmd("tests/fixtures/lsp-pkg-cache")))
+        let pkgRun = Process.RunCapture(Program.Sh("cat '" + fPkgLsp + "' | AMALGAME_PACKAGES_DIR='" + pkgCache + "' ./amc lsp 2>&1"))
+        let po: string = pkgRun.Stdout
+        Program.LspPkgCheck("lsp pkg: FakeDb. lists Open",            po, 41, "\"label\":\"Open\"", true)
+        Program.LspPkgCheck("lsp pkg: FakeDb. lists Query",           po, 41, "\"label\":\"Query\"", true)
+        Program.LspPkgCheck("lsp pkg: FakeDb. not FakeRows' Count",   po, 41, "\"label\":\"Count\"", false)
+        Program.LspPkgCheck("lsp pkg: FakeRows. lists Count",         po, 42, "\"label\":\"Count\"", true)
+        Program.LspPkgCheck("lsp pkg: facade FakeHelper. lists Twice", po, 43, "\"label\":\"Twice\"", true)
+        Program.LspPkgCheck("lsp pkg: stdlib Json. lists Parse",      po, 44, "\"label\":\"Parse\"", true)
+        Program.LspPkgCheck("lsp pkg: builtin String. lists Length",  po, 45, "\"label\":\"Length\"", true)
+        Program.LspPkgCheck("lsp pkg: hover Query signature",         po, 46, "FakeDb.Query(db: AmalgameFakeDb, sql: string): string", true)
+        Program.LspPkgCheck("lsp pkg: hover Count (sub-header)",      po, 47, "FakeRows.Count(rows: string): int", true)
+        Program.LspPkgCheck("lsp pkg: def Open in header",            po, 48, "fake_db.h\",\"range\":{\"start\":{\"line\":5", true)
+        Program.LspPkgCheck("lsp pkg: def Count in sub-header",       po, 49, "fake_db_rows.h\"", true)
+        Program.LspPkgCheck("lsp pkg: def Twice in facade",           po, 50, "facade.am\"", true)
+        Program.LspPkgCheck("lsp pkg: def Json.Parse in json.am",     po, 51, "json.am\"", true)
+        if (!String_Contains(po, "Unknown symbol")) {
+            Console.WriteLine("[PASS] lsp pkg: no Unknown symbol diagnostic")
+        } else {
+            Console.WriteLine("[FAIL] lsp pkg: no Unknown symbol diagnostic")
+        }
 
         // ── DAP (3 cases, conditional on gdb) ───────────
 
