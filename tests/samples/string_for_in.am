@@ -1,0 +1,94 @@
+// Stdlib test: `for c in s` walks the UTF-8 characters of a string
+// (issue #821). Run by tests/stdlib_bundle/stdlib_test.am; each [PASS]
+// line below is one assertion.
+namespace Tests
+
+import Amalgame.String
+
+public class Holder {
+    public Text: string = "x€y"
+
+    public string Get() { return "ab" }
+}
+
+public class Program {
+    public static void Check(string label, bool ok) {
+        if (ok) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label)
+        }
+    }
+
+    public static string Spaced(string s) {
+        var out = ""
+        for c in s {
+            if (String.Length(out) > 0) { out = out + " " }
+            out = out + c
+        }
+        return out
+    }
+
+    public static void Main() {
+        // ASCII: every character, in order, each a one-character string.
+        var joined = ""
+        var n = 0
+        for c in "abc" {
+            joined = joined + c + "."
+            n = n + String.Length(c)
+        }
+        Program.Check("ascii", joined == "a.b.c." && n == 3)
+
+        // Multi-byte characters come out whole.
+        let word = "héllo €😀"
+        var runes = 0
+        var rebuilt = ""
+        for ch in word {
+            runes = runes + 1
+            rebuilt = rebuilt + ch
+        }
+        Program.Check("utf8", runes == 8 && rebuilt == word && Program.Spaced("añ€") == "a ñ €")
+
+        // Empty string: the body never runs.
+        var empty = 0
+        for c in "" { empty = empty + 1 }
+        Program.Check("empty", empty == 0)
+
+        // break and continue.
+        var digits = ""
+        for c in "a1b2;c3" {
+            if (c == ";") { break }
+            if (c == "a" || c == "b") { continue }
+            digits = digits + c
+        }
+        Program.Check("break continue", digits == "12")
+
+        // Nested loops over two strings.
+        var pairs = 0
+        for a in "ab" {
+            for b in "xyz" {
+                if (a != b) { pairs = pairs + 1 }
+            }
+        }
+        Program.Check("nested", pairs == 6)
+
+        // A field, a call result and a local variable as the string.
+        let h = new Holder()
+        var fromField = ""
+        for c in h.Text { fromField = c + fromField }
+        var fromCall = 0
+        for c in h.Get() { fromCall = fromCall + 1 }
+        Program.Check("field and call", fromField == "y€x" && fromCall == 2)
+
+        // A lone invalid byte is one character, kept as is.
+        let broken = String_Substring("é", 0, 1) + "a"
+        var parts = 0
+        for c in broken { parts = parts + 1 }
+        Program.Check("invalid byte", parts == 2)
+
+        // A list of characters still iterates as a list.
+        var fromList = 0
+        for c in String.Runes("añ") { fromList = fromList + 1 }
+        Program.Check("list unchanged", fromList == 2)
+    }
+}

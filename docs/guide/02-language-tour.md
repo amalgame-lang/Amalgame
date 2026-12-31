@@ -327,7 +327,8 @@ while (n > 0) {
 }
 
 for i in 0..10 { /* exclusive end: 0..9 */ }
-for c in characters { /* iterate a List<T> */ }
+for x in items { /* iterate a List<T> */ }
+for c in "héllo" { /* iterate the characters of a string */ }
 
 break
 continue

@@ -337,7 +337,8 @@ while (n > 0) {
 }
 
 for i in 0..10 { /* fin exclusive : 0..9 */ }
-for c in characters { /* itère une List<T> */ }
+for x in items { /* itère une List<T> */ }
+for c in "héllo" { /* itère les caractères d'une chaîne */ }
 
 break
 continue

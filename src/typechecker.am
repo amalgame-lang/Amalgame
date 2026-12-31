@@ -1333,7 +1333,9 @@ public class TypeChecker {
         if (stmt.Left != null) {
             this.CheckExpr(stmt.Left)
             let colType  = this.GetType(stmt.Left)
-            let elemType = this.CollectionElementType(colType)
+            var elemType = this.CollectionElementType(colType)
+            // #821: for c in s walks the characters of a string.
+            if (colType == "string") { elemType = "string" }
             this.DeclareLocal(stmt.Name, elemType)
         }
         if (stmt.Body != null) { this.CheckBlock(stmt.Body) }

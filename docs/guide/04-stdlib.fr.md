@@ -93,10 +93,15 @@ Console.WriteLine("Hello, " + name + "!")
 
 ### Runes (points de code Unicode)
 
-`Length`, `Substring` et `CharAt` comptent des **octets** : temps constant,
-et c'est ce dont les parseurs et les protocoles ont besoin. Pour traiter
-les caractères tels qu'un lecteur les voit, utilisez les fonctions runes,
-qui parcourent le texte UTF-8 :
+`Length`, `Substring` et `CharAt` comptent des **octets** : c'est ce dont
+les parseurs et les protocoles ont besoin. Chaque appel mesure d'abord la
+chaîne, et coûte donc un temps proportionnel à sa longueur : une boucle
+qui appelle `Substring(s, i, 1)` ou `CharAt(s, i)` pour chaque `i` est
+quadratique. Pour parcourir une chaîne, utilisez `for c in s` (ci-dessous),
+ou indexez une seule fois la liste `String.Runes(s)`.
+
+Pour traiter les caractères tels qu'un lecteur les voit, utilisez les
+fonctions runes, qui parcourent le texte UTF-8 :
 
 | `String.RuneCount(s)`                     | int     | nombre de points de code        |
 | `String.RuneAt(s, i)`                     | string  | i-ème point de code, `""` hors limites |
@@ -110,6 +115,17 @@ String.Length(w)       // → 6 (octets)
 String.RuneCount(w)    // → 5
 String.RuneAt(w, 1)    // → "é"
 String.ToUpper(w)      // → "HÉLLO"
+```
+
+`for c in s` parcourt les caractères de `s` en une seule passe. Chaque `c`
+est une `string` qui contient un point de code ; un caractère ASCII ne coûte
+aucune allocation :
+
+```kotlin
+var voyelles = 0
+for c in "héllo wörld" {
+    if (c == "é" || c == "ö" || c == "o") { voyelles = voyelles + 1 }
+}
 ```
 
 `ToUpper` / `ToLower` ne changent jamais la longueur en octets : les
