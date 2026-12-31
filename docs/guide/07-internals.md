@@ -249,9 +249,9 @@ auto-discovery is a possible v2.
 
 ## LSP server (`amc lsp`, `src/lsp.am`)
 
-`amc lsp` runs a minimal LSP 3.x server speaking JSON-RPC 2.0
-over stdio with the standard `Content-Length: N\r\n\r\n<N bytes>`
-framing. v1 implements:
+`amc lsp` runs an LSP 3.x server speaking JSON-RPC 2.0 over stdio
+with the standard `Content-Length: N\r\n\r\n<N bytes>` framing.
+It implements:
 
 - `initialize` / `shutdown` / `exit` — lifecycle
 - `textDocument/didOpen` / `didChange` / `didClose` — document
@@ -263,8 +263,22 @@ framing. v1 implements:
   the 0-based LSP `Position` shape and underlined as a single
   character at the error column.
 
-Hover, completion, and goto-definition are out of scope for v1
-and will land in a follow-up.
+- navigation and editing help: `hover`, `completion` (members
+  after `.`, globals, `import` namespaces), `signatureHelp`,
+  `definition` / `declaration` / `typeDefinition`, `references`,
+  `documentHighlight`, `rename` (with `prepareRename`),
+  `documentSymbol`, `workspace/symbol`, call hierarchy,
+  `inlayHint`, `codeAction` (type annotations, `amc package add`
+  and `import` suggestions) and `foldingRange`.
+
+The resolver behind these requests sees what the compiler sees:
+every `.am` file of the workspace, the packages of the project's
+`amalgame.lock` (their functions from the runtime header and
+`[stdlib.functions]`, their `.am` facade and sources) and the
+bundled stdlib facades (`json.am`, `toml.am`, ...) the workspace
+imports. So `PostgreSQL.`, `Json.` or `String.` complete, hover
+shows the signature (parameters read from the package's runtime
+header) and goto-definition opens the facade or the header (#813).
 
 JSON handling is **ad-hoc** rather than a real parser: the
 `JsonStr(body, key)` and `JsonInt(body, key)` static helpers find

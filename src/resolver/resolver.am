@@ -2173,6 +2173,52 @@ public class FullResolver {
         return this.AmTypeFromParamC(cts.Get(i))
     }
 
+    // #813 — read-only views for the LSP (completion / hover /
+    // definition on package and standard-library classes).
+
+    // Namespace of a package class ("" when `cls` is not one).
+    public string PackageNsOf(string cls) {
+        if (this.PkgClassNs.Has(cls)) { return this.PkgClassNs.Get(cls) }
+        return ""
+    }
+
+    // Runtime header path of a package namespace ("" when none).
+    public string PackageHeaderOf(string ns) {
+        if (this.PkgHeaderByNs.Has(ns)) { return this.PkgHeaderByNs.Get(ns) }
+        return ""
+    }
+
+    // The global behind `Cls.M` for a package class (`<ns>_Cls_M`,
+    // else `<ns>_M`, as the resolver tries them) or a builtin static
+    // class (`Cls_M`). "" when there is none.
+    public string StaticFuncGlobal(string cls, string mname) {
+        let ns: string = this.PackageNsOf(cls)
+        if (String_Length(ns) > 0) {
+            let g1: string = PackageRegistry.ManglePackageSymbol(ns, cls + "_" + mname)
+            if (this.GlobalIndex.Has(g1)) { return g1 }
+            let g2: string = PackageRegistry.ManglePackageSymbol(ns, mname)
+            if (this.GlobalIndex.Has(g2)) { return g2 }
+            return ""
+        }
+        let g3: string = cls + "_" + mname
+        if (this.GlobalIndex.Has(g3)) { return g3 }
+        return ""
+    }
+
+    // Type of a global by name ("" when unknown).
+    public string GlobalTypeOf(string name) {
+        if (!this.GlobalIndex.Has(name)) { return "" }
+        return this.GlobalTypes.Get(this.GlobalIndex.Get(name))
+    }
+
+    // A C parameter type as shown to a user: its Amalgame type when
+    // there is one, the C type otherwise.
+    public string DisplayTypeFromParamC(string cType) {
+        let t: string = this.AmTypeFromParamC(cType)
+        if (String_Length(t) == 0 || String_StartsWith(t, "!")) { return String_Trim(cType) }
+        return t
+    }
+
     // A C parameter type as the Amalgame type a lambda parameter
     // passed there should have.
     private string AmTypeFromParamC(string t0) {
