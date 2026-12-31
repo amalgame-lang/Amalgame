@@ -1,0 +1,8 @@
+// Facade of the fake package (LSP package tests, #813).
+namespace Amalgame.Fake.Db
+
+public class FakeHelper {
+    public static int Twice(n: int) {
+        return n * 2
+    }
+}

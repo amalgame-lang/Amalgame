@@ -7,6 +7,38 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.13] — 2026-12-31
+
+Constructors can call `super(args)`, and the language server knows package and standard-library APIs.
+
+### Added
+- `super(args)` en première instruction d'un constructeur exécute le
+  constructeur de la classe parente, sur l'objet déjà alloué. Les
+  arguments sont vérifiés contre le constructeur parent (nombre, types,
+  queue variadique) ; une chaîne sur plusieurs niveaux fonctionne.
+  Sans `super(...)`, le constructeur parent ne s'exécute toujours pas.
+  Erreurs claires : `super` ailleurs qu'en première instruction, classe
+  sans parent, parent générique ou venant d'un paquet (pas encore pris
+  en charge), arguments passés à un parent sans constructeur (#815,
+  #817).
+
+### Fixed
+- `amc lsp` : la complétion, le survol et la définition fonctionnent
+  sur les API des paquets (`amalgame.lock`, façade, fonctions du
+  header, y compris un sous-header) et de la stdlib (`Json.`,
+  `String.`, …) ; la plupart des faux `Unknown symbol` disparaissent
+  (#813, #816).
+- `amc --help`, l'en-tête de `lsp.am` et `docs/guide/07-internals.md`
+  décrivent ce que fait le serveur de langage (#814).
+- Un paramètre variadique de constructeur parcouru par `for x in param`
+  produisait du C invalide (#817).
+
+### Tests
+- 14 cas LSP dans `core_test.am` sur un faux paquet
+  (`tests/fixtures/lsp-pkg-workspace`, `lsp-pkg-cache`).
+- `super_ctor.am` (6 cas : chaîne sur trois niveaux, parent sans
+  constructeur, parent variadique, appel via une référence au parent).
+
 ## [v0.9.12] — 2026-12-31
 
 Compound assignments are type-checked, and an unannotated `let` of a float/int mix is a double again.

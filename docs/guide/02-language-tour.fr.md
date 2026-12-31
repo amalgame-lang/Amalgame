@@ -167,8 +167,7 @@ public class Animal {
 
 public class Cat extends Animal {
     public Cat(string n) {
-        // Pas encore de `super()` — affectez les champs directement si besoin.
-        this.Name = n
+        super(n)                 // exécute Animal(n) sur cet objet
     }
     public string Speak() { return "meow" }
 }
@@ -189,6 +188,15 @@ retour, redéfinition introduite par une classe générique, ou classe
 utilisateur qui redéfinit la méthode d'une classe de paquet sans
 redéfinition dans son propre paquet) : appelez-la sur la sous-classe ou
 passez par une interface.
+
+`super(args)`, première instruction d'un constructeur de sous-classe,
+exécute le corps du constructeur parent sur l'objet en construction (les
+initialiseurs de champs de tous les ancêtres ont déjà été exécutés). Il
+est vérifié comme un appel au constructeur parent (nombre et types des
+arguments) ; un parent sans constructeur prend `super()` sans argument.
+Sans `super(...)`, le constructeur parent ne s'exécute pas. Pas encore
+pris en charge : `super(...)` vers une classe parente générique ou vers
+une classe d'un paquet.
 
 ### Classes de données / enregistrements
 

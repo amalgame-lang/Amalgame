@@ -1,0 +1,7 @@
+# amalgame.lock — fixture for the LSP package tests (#813).
+
+[[package]]
+name = "fake-db"
+git  = "example.com/fake/fake-db"
+tag  = "v0.1.0"
+rev  = "deadbeefcafebabe0000000000000000000000cd"

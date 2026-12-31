@@ -624,6 +624,10 @@ public class AmalgameCompiler {
         // External programs are type-checked too so referenced
         // signatures stay consistent; cgen will still skip their
         // emission in pass 2.
+        // #815: classes of the attached package programs
+        for ti3 in 0..extCount {
+            tc.NoteExternalProgram(externalProgs.Get(ti3))
+        }
         tc.CheckingExternal = true
         for ti2 in 0..extCount {
             tc.Check(externalProgs.Get(ti2))
@@ -1443,8 +1447,10 @@ public class Program {
         Console.WriteError("  test [<dir>]  Discover *_test.am, compile + run each, aggregate")
         Console.WriteError("                [PASS]/[FAIL]/[SKIP] lines from their stdout.")
         Console.WriteError("  telemetry     on | off | status: the opt-in daily usage ping.")
-        Console.WriteError("  lsp           Run a minimal LSP server (stdio JSON-RPC).")
-        Console.WriteError("                v1 publishes diagnostics on didOpen/didChange.")
+        Console.WriteError("  lsp           Run the language server (stdio JSON-RPC): diagnostics,")
+        Console.WriteError("                completion, hover, signature help, definition, references,")
+        Console.WriteError("                rename, symbols, call hierarchy, inlay hints, code actions,")
+        Console.WriteError("                folding; packages and bundled stdlib included.")
         Console.WriteError("  dap           Run a DAP proxy over stdio (forwards to lldb-dap / gdb --dap).")
         Console.WriteError("                Use `amc build -g entry.am` first to embed DWARF info.")
         Console.WriteError("  migrate <f>   Migrate a source file or directory to Amalgame via LLM.")
