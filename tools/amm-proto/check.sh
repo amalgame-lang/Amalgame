@@ -6,7 +6,7 @@
 export PGHOST=${PGHOST:-127.0.0.1} PGPORT=${PGPORT:-5432} PGDATABASE=$2
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-$HOME/local/usr/lib/x86_64-linux-gnu}
 S=$(cd "$(dirname "$0")" && pwd)
-V=$1; P=$((18200 + RANDOM % 50)); U=http://127.0.0.1:$P
+V=$1; P=${PORT:-$((18200 + RANDOM % 50))}; U=http://127.0.0.1:$P
 O=${W:-$HOME/ammphase2}/load; mkdir -p $O; L=${V}_r$3_c$5_p$6
 cd ${W:-$HOME/ammphase2}/$V/app
 env AMM_REPORT=1 AMM_REGIONS=$3 REFAPP_PORT=$P REFAPP_WORKERS=1 ./refapp > srv.log 2>&1 &

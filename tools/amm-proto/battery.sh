@@ -6,7 +6,7 @@
 # build run on a copy of the same database. PGUSER / PGPASSWORD from the env.
 export PGHOST=${PGHOST:-127.0.0.1} PGPORT=${PGPORT:-5432} PGDATABASE=$2
 export LD_LIBRARY_PATH=~/local/usr/lib/x86_64-linux-gnu
-V=$1; P=$((18120 + RANDOM % 50)); U=http://127.0.0.1:$P
+V=$1; P=${PORT:-$((18120 + RANDOM % 50))}; U=http://127.0.0.1:$P
 OUT=${W:-$HOME/ammphase2}/battery; mkdir -p $OUT; O=$OUT/${V}_$2.txt; : > $O
 cd ${W:-$HOME/ammphase2}/$V/app
 env AMM_REGIONS=${3:-1} REFAPP_PORT=$P REFAPP_WORKERS=1 ./refapp > srv.log 2>&1 &
