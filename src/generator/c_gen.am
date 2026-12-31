@@ -7683,7 +7683,10 @@ public class CGen {
             if (this.AmmFile && this.AmmTagOf(expr) == 6) {
                 let vr: string = this.AmmTarget()
                 if (String_Length(vr) > 0 && this.AmmHasVariant(callee)) {
-                    let restC: string = String_Substring(callStr, String_Length(callee) + 1, String_Length(callStr) - String_Length(callee) - 1)
+                    // #748: callStr starts with calleeEmit (the __vcall dispatcher of a
+                    // method with overrides); the variant is a direct call (the
+                    // check only gives one to a method no subclass redefines).
+                    let restC: string = String_Substring(callStr, String_Length(calleeEmit) + 1, String_Length(callStr) - String_Length(calleeEmit) - 1)
                     if (restC == ")") {
                         callStr = callee + "__amm(" + vr + ")"
                     } else {
