@@ -7,6 +7,33 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.12] — 2026-12-31
+
+Compound assignments are type-checked, and an unannotated `let` of a float/int mix is a double again.
+
+### Fixed
+- Un `let` sans annotation dont la valeur mélange un float et un entier
+  (`let g = 7.5 / 2`) était déclaré `i64` en C : la valeur était
+  tronquée sans avertissement (3 au lieu de 3.75). Un opérande float
+  donne maintenant un `double` ; une expression entière reste `i64`
+  (#809, #811).
+- Les affectations composées (`+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`,
+  `^=`, `<<=`, `>>=`) sont vérifiées selon leur opérateur : `+=` sur une
+  `string` concatène une `string` ; les opérateurs arithmétiques
+  demandent des nombres et un résultat qui tient dans la cible
+  (`int += float` est refusé) ; `%=` et les opérateurs bit à bit
+  demandent des entiers (ou deux `bool` pour `&=` `|=` `^=`) (#810).
+- `"a" + 3` (nombre ou `bool` concaténé à une chaîne) et `7.5 % 2`
+  (`%` sur un float) produisaient du C invalide : ce sont maintenant des
+  erreurs du typechecker, avec la conversion à utiliser
+  (`String_FromInt(...)`, `String_FromFloat(...)`,
+  `String_FromBool(...)`) (#810).
+
+### Tests
+- `compound_assign_bad.am` (11 erreurs, 9 formes acceptées) et 8 cas
+  d'erreur dans `core_test.am`.
+- `mixed_float_let.am` (4 cas).
+
 ## [v0.9.11] — 2026-12-31
 
 Assignments are now type-checked, like `let` and `return`.
