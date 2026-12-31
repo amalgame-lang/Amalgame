@@ -1500,6 +1500,32 @@ class Program {
         Program.RunCheckFail("string assigned to an int local rejected",
             "./tests/samples/assign_type_bad.am",
             "Cannot assign 'string' to 'n' of type 'int'")
+        // Compound assignments follow the rules of their operator; `string +
+        // number` and `float % x` are rejected (they were invalid C).
+        Program.RunCheckFail("float added into an int field rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Cannot assign 'float' (result of '+=') to field 'Total' of type 'int'")
+        Program.RunCheckFail("-= on a string rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '-=' does not apply to field 'Label' of type 'string' (only '+=' concatenates)")
+        Program.RunCheckFail("int concatenated with += rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Cannot concatenate 'int' to field 'Label' of type 'string': convert it first with String_FromInt(...)")
+        Program.RunCheckFail("+= on a bool rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '+=' does not apply to 'ok' of type 'bool'")
+        Program.RunCheckFail("float bit operand rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '^=' on 'n' of type 'int' needs an integer value, got 'float'")
+        Program.RunCheckFail("%= on a float rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '%=' needs an integer target, 'f' is 'float'")
+        Program.RunCheckFail("string + int rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Cannot concatenate 'int' to a string: convert it first with String_FromInt(...)")
+        Program.RunCheckFail("float % int rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '%' needs integer operands, got 'float'")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",
