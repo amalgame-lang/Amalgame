@@ -1357,6 +1357,16 @@ class Program {
         g_finit.Add(new CoreCase("finit: generic class", "[PASS] initialisers of a generic class"))
         Program.RunGroup("./tests/samples/field_initialisers.am", "field_initialisers", g_finit)
 
+        // ── super_ctor (6 cases): super(args) runs the parent constructor (#815) ──
+        let g_super: List<CoreCase> = new List<CoreCase>()
+        g_super.Add(new CoreCase("super: parent body runs", "[PASS] parent constructor body runs"))
+        g_super.Add(new CoreCase("super: three levels", "[PASS] chained over three levels"))
+        g_super.Add(new CoreCase("super: order and dispatch", "[PASS] order: parent body first, redefined method dispatches"))
+        g_super.Add(new CoreCase("super: parent without ctor", "[PASS] super() to a parent without constructor"))
+        g_super.Add(new CoreCase("super: variadic parent", "[PASS] super() to a variadic constructor"))
+        g_super.Add(new CoreCase("super: base reference", "[PASS] subclass through a base reference"))
+        Program.RunGroup("./tests/samples/super_ctor.am", "super_ctor", g_super)
+
         // ── mixed_float_let (4 cases): an unannotated let of a float/int mix is a double (#809) ──
         let g_mfl: List<CoreCase> = new List<CoreCase>()
         g_mfl.Add(new CoreCase("mixed float let: literals", "[PASS] float and int literals"))
@@ -1591,6 +1601,20 @@ class Program {
         Program.RunCheckFail("float % int rejected",
             "./tests/samples/compound_assign_bad.am",
             "Operator '%' needs integer operands, got 'float'")
+
+        // #815: super(...) misuse.
+        Program.RunCheckFail("super() without a parent rejected",
+            "./tests/samples/super_ctor_bad.am",
+            "super(...) needs a parent class: 'NoParent' does not extend another class")
+        Program.RunCheckFail("super() after another statement rejected",
+            "./tests/samples/super_ctor_bad.am",
+            "super(...) is only allowed as the first statement of a constructor")
+        Program.RunCheckFail("super() argument count rejected",
+            "./tests/samples/super_ctor_bad.am",
+            "super(...) passes 2 argument(s), the constructor of 'Base' takes 1")
+        Program.RunCheckFail("super() argument type rejected",
+            "./tests/samples/super_ctor_bad.am",
+            "Cannot pass 'int' to parameter 'n' of type 'string' in super(...)")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",

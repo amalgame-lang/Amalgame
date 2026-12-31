@@ -106,6 +106,13 @@ public class TypeChecker {
     // package was compiled, against the subclasses it could see; a
     // subclass declared here must not turn them into errors.
     public  CheckingExternal: bool
+    // #815: the super(...) call allowed in the constructor being checked
+    // (its first statement), the class being checked, and the classes
+    // of the package programs attached to this compilation (a super()
+    // to one of them cannot run its body: it is compiled elsewhere).
+    private SuperOkNode:      AstNode?
+    private CurrentClassDecl: AstNode?
+    private ExternalClassNames: List<string>
     // Escape-check origin tracking (per method, embedded-only). PersistLocals
     // = locals bound via persist(...); ArenaLocals = locals bound to a fresh
     // arena allocation. PersistDepth > 0 inside a setup{} block, where
@@ -131,6 +138,9 @@ public class TypeChecker {
         this.Sources       = new SourceMap()
         this.Embedded      = false
         this.CheckingExternal = false
+        this.SuperOkNode = null
+        this.CurrentClassDecl = null
+        this.ExternalClassNames = new List<string>()
         this.PersistLocals = new List<string>()
         this.ArenaLocals   = new List<string>()
         this.PersistDepth  = 0
@@ -447,6 +457,90 @@ public class TypeChecker {
         return a + "," + b
     }
 
+    // #815: remember the classes of a package program attached to this
+    // compilation (called by the driver before Check).
+    public void NoteExternalProgram(AstNode prog) {
+        let cn: int = prog.Children.Count()
+        for i in 0..cn {
+            let d: AstNode = prog.Children.Get(i)
+            if (d.Kind == NodeKind.CLASS_DECL) { this.ExternalClassNames.Add(d.Name) }
+        }
+    }
+
+    public static bool IsSuperCall(AstNode n) {
+        if (n == null) { return false }
+        if (n.Kind != NodeKind.CALL) { return false }
+        if (n.Left == null) { return false }
+        return n.Left.Kind == NodeKind.IDENTIFIER && n.Left.Name == "super"
+    }
+
+    // `super(args)`: runs the parent constructor's body on this object.
+    private void CheckSuperCall(AstNode expr) {
+        let argc: int = expr.Args.Count()
+        for i in 0..argc { this.CheckExpr(expr.Args.Get(i)) }
+        this.SetType(expr, "void")
+        if (this.SuperOkNode == null || this.SuperOkNode != expr) {
+            this.Error("super(...) is only allowed as the first statement of a constructor", expr)
+            return
+        }
+        let cls: AstNode? = this.CurrentClassDecl
+        if (cls == null) { return }
+        let parent: string = this.ParentNameOf(cls)
+        if (String_Length(parent) == 0) {
+            this.Error("super(...) needs a parent class: '" + cls.Name + "' does not extend another class", expr)
+            return
+        }
+        if (String_Contains(cls.Str, "<")) {
+            this.Error("super(...) to a generic parent class ('" + String_Trim(cls.Str) + "') is not supported yet", expr)
+            return
+        }
+        if (!this.CheckingExternal) {
+            let en: int = this.ExternalClassNames.Count()
+            for ei in 0..en {
+                if (this.ExternalClassNames.Get(ei) == parent) {
+                    this.Error("super(...) to '" + parent + "', a class from a package, is not supported yet", expr)
+                    return
+                }
+            }
+        }
+        let pdecl = this.FindClassDecl(parent)
+        if (pdecl == null) { return }
+        var ctor: AstNode? = null
+        let mc: int = pdecl.Children.Count()
+        for mi in 0..mc {
+            let m: AstNode = pdecl.Children.Get(mi)
+            if (m.Kind == NodeKind.METHOD_DECL && m.Name == pdecl.Name) { ctor = m }
+        }
+        if (ctor == null) {
+            if (argc > 0) {
+                this.Error("'" + parent + "' has no constructor: super() takes no arguments, got " + String_FromInt(argc), expr)
+            }
+            return
+        }
+        let c: AstNode = ctor
+        let pc: int = c.Params.Count()
+        var variadic: bool = false
+        if (pc > 0) {
+            let lastP: AstNode = c.Params.Get(pc - 1)
+            variadic = lastP.Flag
+        }
+        var fixed: int = pc
+        if (variadic) { fixed = pc - 1 }
+        if ((!variadic && argc != pc) || (variadic && argc < fixed)) {
+            this.Error("super(...) passes " + String_FromInt(argc) + " argument(s), the constructor of '" + parent + "' takes " + String_FromInt(pc), expr)
+            return
+        }
+        for ai in 0..argc {
+            var pi: int = ai
+            if (pi >= pc) { pi = pc - 1 }
+            let p: AstNode = c.Params.Get(pi)
+            let at: string = this.GetType(expr.Args.Get(ai))
+            if (!this.IsAssignable(p.Str, at)) {
+                this.Error("Cannot pass '" + at + "' to parameter '" + p.Name + "' of type '" + p.Str + "' in super(...)", expr.Args.Get(ai))
+            }
+        }
+    }
+
     private AstNode? FindClassDecl(string name) {
         let pn: int = this.Symbols.ProgramCount()
         for ip in 0..pn {
@@ -714,6 +808,8 @@ public class TypeChecker {
     private void CheckClass(AstNode cls) {
         let prevClass      = this.CurrentClass
         this.CurrentClass  = cls.Name
+        let prevDecl: AstNode? = this.CurrentClassDecl
+        this.CurrentClassDecl = cls
         let members        = cls.Children.Count()
         // Check field initialisers and methods
         for i in 0..members {
@@ -733,6 +829,7 @@ public class TypeChecker {
             this.CheckImplementsContract(cls)
         }
         this.CurrentClass = prevClass
+        this.CurrentClassDecl = prevDecl
     }
 
     // ── Interface contract verification ───────────────
@@ -955,10 +1052,22 @@ public class TypeChecker {
             }
         }
 
+        // #815: `super(...)` is allowed as the first statement of a
+        // constructor only.
+        let prevSuperOk: AstNode? = this.SuperOkNode
+        this.SuperOkNode = null
+        if (method.Name == this.CurrentClass && method.Body != null) {
+            if (method.Body.Children.Count() > 0) {
+                let first: AstNode = method.Body.Children.Get(0)
+                if (TypeChecker.IsSuperCall(first)) { this.SuperOkNode = first }
+            }
+        }
+
         // Check body
         if (method.Body != null) {
             this.CheckBlock(method.Body)
         }
+        this.SuperOkNode = prevSuperOk
 
         // MCU §6.2: an @isr handler must be allocation-free — it can preempt
         // mid-tick (even mid-reset), owns no arena, and may touch only
@@ -1495,6 +1604,10 @@ public class TypeChecker {
     }
 
     private void CheckCallExpr(AstNode expr) {
+        if (TypeChecker.IsSuperCall(expr)) {
+            this.CheckSuperCall(expr)
+            return
+        }
         // MCU (§5.3): persist(x) is type-transparent — the persistent copy
         // has exactly x's type, so member access on the result still checks.
         if (expr.Left != null && expr.Left.Kind == NodeKind.IDENTIFIER

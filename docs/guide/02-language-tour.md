@@ -162,8 +162,7 @@ public class Animal {
 
 public class Cat extends Animal {
     public Cat(string n) {
-        // No `super()` yet — assign fields directly when needed.
-        this.Name = n
+        super(n)                 // runs Animal(n) on this object
     }
     public string Speak() { return "meow" }
 }
@@ -182,6 +181,14 @@ method that a subclass redefines without overriding it (another return
 type, an override introduced by a generic class, or a user class
 overriding a method of a package class that has no override in its own
 package): call it on the subclass, or use an interface.
+
+`super(args)`, the first statement of a subclass constructor, runs the
+parent constructor's body on the object being built (field initialisers
+of every ancestor have already run). It is checked like a call to the
+parent constructor (argument count and types); a parent without a
+constructor takes `super()` with no arguments. Without `super(...)` the
+parent constructor does not run. Not yet supported: `super(...)` to a
+generic parent class or to a class from a package.
 
 ### Data classes / records
 

@@ -1,0 +1,95 @@
+// super(args) runs the parent constructor's body on the object being
+// built (#815): first statement of a subclass constructor, chained over
+// several levels, to a parent without a constructor (no-op), to a
+// variadic constructor, and calling a method the subclass redefines.
+namespace Samples.SuperCtor
+
+public class Base {
+    public Name: string
+    public Count: int = 1
+    public Log: List<string> = new List<string>()
+    public Base(string n) {
+        this.Name = "base:" + n
+        this.Count = this.Count + 10
+        this.Log.Add("base")
+        this.Log.Add(this.Kind())
+    }
+    public string Kind() { return "base-kind" }
+}
+
+public class Mid extends Base {
+    public Level: int
+    public Mid(string n, int level) {
+        super(n + "!")
+        this.Level = level
+        this.Log.Add("mid")
+    }
+}
+
+public class Leaf extends Mid {
+    public Leaf() {
+        super("leaf", 3)
+        this.Count = this.Count + 100
+        this.Log.Add("leaf")
+    }
+    public string Kind() { return "leaf-kind" }
+}
+
+public class Plain {
+    public X: int = 5
+}
+
+public class Kid extends Plain {
+    public Kid() {
+        super()
+        this.X = this.X + 1
+    }
+}
+
+public class Bag {
+    public Total: int
+    public Bag(string label, ...nums: int) {
+        for n in nums { this.Total = this.Total + n }
+        this.Total = this.Total + String_Length(label)
+    }
+}
+
+public class SmallBag extends Bag {
+    public SmallBag() {
+        super("ab", 1, 2, 3)
+    }
+}
+
+public class Program {
+    public static void Check(bool ok, string label) {
+        if (ok) {
+            Console.WriteLine("[PASS] " + label)
+        } else {
+            Console.WriteLine("[FAIL] " + label)
+        }
+    }
+
+    public static string Joined(List<string> xs) {
+        var s: string = ""
+        for x in xs { s = s + x + "," }
+        return s
+    }
+
+    public static void Main(string[] args) {
+        let m = new Mid("m", 1)
+        Program.Check(m.Name == "base:m!" && m.Count == 11 && m.Level == 1, "parent constructor body runs")
+
+        let l = new Leaf()
+        Program.Check(l.Name == "base:leaf!" && l.Count == 111 && l.Level == 3, "chained over three levels")
+        Program.Check(Program.Joined(l.Log) == "base,leaf-kind,mid,leaf,", "order: parent body first, redefined method dispatches")
+
+        let k = new Kid()
+        Program.Check(k.X == 6, "super() to a parent without constructor")
+
+        let b = new SmallBag()
+        Program.Check(b.Total == 8, "super() to a variadic constructor")
+
+        let p: Base = new Leaf()
+        Program.Check(p.Name == "base:leaf!", "subclass through a base reference")
+    }
+}
