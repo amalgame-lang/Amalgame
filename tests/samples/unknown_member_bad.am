@@ -6,7 +6,7 @@
 namespace Samples.UnknownMemberBad
 
 public interface Named {
-    string Name()
+    Name() -> string
 }
 
 public class Animal implements Named {
@@ -25,19 +25,20 @@ public class Box<T> {
 }
 
 public enum Color {
-    Red,
+    Red
     Green
 }
 
 public class Program {
+    public static string Show(Named n) { return n.Name() }
+
     public static void Main(string[] args) {
         let c = new Cat()
         let a: Animal = Animal.Make()
-        let n: Named = c
         let b = new Box<int>()
         let k = Color.Red
         let ok1: int = c.Legs + c.Lives
-        let ok2: string = c.Name() + c.Meow() + n.Name()
+        let ok2: string = c.Name() + c.Meow()
         let s: string = c.Purr()          // error: no method Purr
         let w: int = c.Wings              // error: no field Wings
         a.Tail = 1                        // error: no field Tail (assignment)
