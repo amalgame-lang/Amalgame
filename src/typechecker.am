@@ -1333,7 +1333,9 @@ public class TypeChecker {
         if (stmt.Left != null) {
             this.CheckExpr(stmt.Left)
             let colType  = this.GetType(stmt.Left)
-            let elemType = this.CollectionElementType(colType)
+            var elemType = this.CollectionElementType(colType)
+            // #821: for c in s walks the characters of a string.
+            if (colType == "string") { elemType = "string" }
             this.DeclareLocal(stmt.Name, elemType)
         }
         if (stmt.Body != null) { this.CheckBlock(stmt.Body) }
@@ -1599,8 +1601,81 @@ public class TypeChecker {
         var memberType = "?"
         if (String_Length(baseType) > 0 && baseType != "?") {
             memberType = this.Symbols.GetMemberType(baseType, expr.Name)
+            if (!this.Symbols.HasMember(baseType, expr.Name) && this.IsUnknownMember(baseType, expr.Name)) {
+                this.Error("'" + baseType + "' has no field or method '" + expr.Name + "'", expr)
+            }
         }
         this.SetType(expr, memberType)
+    }
+
+    // A member that a class receiver cannot reach: not declared by the
+    // class, its ancestors or the interfaces they implement, and not a
+    // package function of one of them. Only for classes known in full
+    // (one declaration, not generic, every ancestor declared in
+    // Amalgame); anything else answers false, as before. Package code
+    // is not checked. Without this an unknown member reached gcc as an
+    // implicit declaration or a missing struct field.
+    private bool IsUnknownMember(string cls, string name) {
+        if (this.CheckingExternal) { return false }
+        if (String_Contains(cls, "<") || String_Contains(cls, "[")) { return false }
+        var cur: string = cls
+        var hops: int = 0
+        while (String_Length(cur) > 0 && hops < 64) {
+            if (this.CountClassDecls(cur) != 1) { return false }
+            let d = this.FindClassDecl(cur)
+            if (d == null) { return false }
+            if (String_Length(String_Trim(d.Str3)) > 0) { return false }   // generic class
+            if (this.Symbols.HasMember(cur, name)) { return false }
+            if (String_Length(this.Symbols.StaticFuncGlobal(cur, name)) > 0) { return false }
+            let impl: string = String_Trim(d.Str4)
+            if (String_Length(impl) > 0) {
+                let ifs: List<string> = String_Split(impl, ",")
+                for ii in 0..ifs.Count() {
+                    var iname: string = String_Trim(ifs.Get(ii))
+                    let lt: int = String_IndexOf(iname, "<")
+                    if (lt > 0) { iname = String_Substring(iname, 0, lt) }
+                    if (!this.IsKnownInterface(iname)) { return false }
+                    if (this.Symbols.HasMember(iname, name)) { return false }
+                }
+            }
+            cur = this.ParentNameOf(d)
+            hops = hops + 1
+        }
+        return String_Length(cur) == 0
+    }
+
+    // Declarations of class `name` across the programs (interfaces aside).
+    private int CountClassDecls(string name) {
+        var n: int = 0
+        let pn: int = this.Symbols.ProgramCount()
+        for ip in 0..pn {
+            let prog = this.Symbols.ProgramAt(ip)
+            let cn = prog.Children.Count()
+            for ic in 0..cn {
+                let d = prog.Children.Get(ic)
+                if (d.Kind == NodeKind.CLASS_DECL && d.Name == name) { n = n + 1 }
+            }
+        }
+        return n
+    }
+
+    // True when `name` is declared exactly once, as an interface.
+    private bool IsKnownInterface(string name) {
+        var n: int = 0
+        var iface: bool = false
+        let pn: int = this.Symbols.ProgramCount()
+        for ip in 0..pn {
+            let prog = this.Symbols.ProgramAt(ip)
+            let cn = prog.Children.Count()
+            for ic in 0..cn {
+                let d = prog.Children.Get(ic)
+                if (d.Kind == NodeKind.CLASS_DECL && d.Name == name) {
+                    n = n + 1
+                    iface = d.Flag2
+                }
+            }
+        }
+        return n == 1 && iface
     }
 
     private void CheckCallExpr(AstNode expr) {

@@ -467,6 +467,28 @@ static inline AmalgameList* String_Runes(code_string s) {
     return list;
 }
 
+/* Rune at *p as a string, then advance *p past it. Used by `for c in s`
+   (one linear pass). ASCII comes from the one-character table (no
+   allocation); a multi-byte rune is one small allocation. */
+static inline code_string String_NextRune(const char** p) {
+    const char* q = *p;
+    if (!q || !*q) return "";
+    unsigned char b = (unsigned char) q[0];
+    if (b < 0x80) {
+        extern char* __amc_char_table[256];
+        extern void __amc_init_char_table();
+        __amc_init_char_table();
+        *p = q + 1;
+        return __amc_char_table[b];
+    }
+    i64 n = amalgame_utf8_size(q);
+    char* r = (char*) GC_MALLOC((size_t) n + 1);
+    memcpy(r, q, (size_t) n);
+    r[n] = '\0';
+    *p = q + n;
+    return r;
+}
+
 static inline code_bool String_IsDigit(char c) {
     return isdigit((unsigned char) c);
 }

@@ -7,6 +7,44 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.14] — 2026-12-31
+
+An unknown field or method is a type error, and `for c in s` walks a string's characters in one pass.
+
+### Added
+- `for c in s` sur une `string` parcourt ses caractères UTF-8 (runes)
+  en une seule passe linéaire ; chaque `c` est une `string`. Un
+  caractère ASCII vient de la table des chaînes d'un caractère du
+  runtime (aucune allocation) ; un caractère multi-octet coûte une
+  petite allocation. Le typechecker et le resolver typent la variable
+  de boucle en `string`. Nouveau helper runtime `String_NextRune`
+  (static inline, ajout seul) (#821, #822).
+
+### Fixed
+- `for c in s` sur une `string` était traité comme une liste : le C
+  produit ne compilait pas, alors qu'`amc` affichait `Build OK` (#821).
+- Un champ ou une méthode absent de la classe du receveur
+  (`ctx.Header(...)` sur un `WebContext`) passait le typechecker et
+  sortait en erreur C de gcc. C'est maintenant une erreur claire :
+  `'X' has no field or method 'Y'`. La recherche suit la chaîne des
+  classes parentes et les interfaces ; les classes génériques, les
+  noms de classe ambigus et les fonctions C des paquets restent
+  acceptés comme avant (#819, #820).
+
+### Docs
+- Guide (en/fr) : `Substring` et `CharAt` mesurent la chaîne à chaque
+  appel, donc une boucle qui les appelle pour chaque indice est
+  quadratique ; utiliser `for c in s` ou indexer une fois
+  `String.Runes(s)` (#821).
+
+### Tests
+- `unknown_member_bad.am` + 5 cas `RunCheckFail` dans `core_test.am`
+  (méthode, champ, affectation d'un champ, méthode statique,
+  méthode de sous-classe via une référence au parent) (#819).
+- `string_for_in.am` (8 cas : ASCII, multi-octet, chaîne vide,
+  `break`/`continue`, boucles imbriquées, champ et appel, octet
+  invalide, liste de runes inchangée) (#821).
+
 ## [v0.9.13] — 2026-12-31
 
 Constructors can call `super(args)`, and the language server knows package and standard-library APIs.

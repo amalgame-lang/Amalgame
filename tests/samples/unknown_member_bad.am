@@ -1,0 +1,48 @@
+// #819: a field or method that the receiver's class does not have is a
+// typechecker error (it used to reach gcc as an implicit declaration or a
+// missing struct field). Each line marked "error" is rejected; the other
+// forms are accepted: inherited members, interface methods, static
+// methods, enum members, members of a generic class.
+namespace Samples.UnknownMemberBad
+
+public interface Named {
+    Name() -> string
+}
+
+public class Animal implements Named {
+    public Legs: int = 4
+    public string Name() { return "animal" }
+    public static Animal Make() { return new Animal() }
+}
+
+public class Cat extends Animal {
+    public Lives: int = 9
+    public string Meow() { return "meow" }
+}
+
+public class Box<T> {
+    public Item: T
+}
+
+public enum Color {
+    Red
+    Green
+}
+
+public class Program {
+    public static string Show(Named n) { return n.Name() }
+
+    public static void Main(string[] args) {
+        let c = new Cat()
+        let a: Animal = Animal.Make()
+        let b = new Box<int>()
+        let k = Color.Red
+        let ok1: int = c.Legs + c.Lives
+        let ok2: string = c.Name() + c.Meow()
+        let s: string = c.Purr()          // error: no method Purr
+        let w: int = c.Wings              // error: no field Wings
+        a.Tail = 1                        // error: no field Tail (assignment)
+        let x: string = Animal.Build()    // error: no static method Build
+        let y: string = a.Meow()          // error: Meow is Cat's, not Animal's
+    }
+}
