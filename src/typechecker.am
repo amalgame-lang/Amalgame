@@ -559,9 +559,10 @@ public class TypeChecker {
         if (op == "|>") { return right }
         // Arithmetic
         if (op == "+" || op == "-" || op == "*" || op == "/" || op == "%" || op == "^") {
+            // String first: `"a" + 1.5` is a (rejected) concatenation, not a float.
+            if (left == "string" || right == "string")  { return "string" }
             if (left == "double" || right == "double") { return "double" }
             if (left == "float"  || right == "float")  { return "float" }
-            if (left == "string" || right == "string")  { return "string" }
             return left
         }
         return "?"
@@ -1400,6 +1401,9 @@ public class TypeChecker {
                 this.Error("Cannot assign '" + rt + "' to " + this.TargetLabel(expr.Left) + " of type '" + lt + "'", expr)
             }
         }
+        if (expr.Left != null && expr.Right != null && this.IsCompoundAssignOp(op)) {
+            this.CheckCompoundAssign(expr, op, lt, rt)
+        }
 
         // Logical operators require bool operands
         if (op == "&&" || op == "||") {
@@ -1417,6 +1421,24 @@ public class TypeChecker {
             }
             if (!this.IsNumeric(rt) && rt != "?") {
                 this.Error("Operator '" + op + "' requires numeric operands, got '" + rt + "'", expr.Right)
+            }
+        }
+        // `%` is an integer remainder: on a float it is invalid C.
+        if (op == "%") {
+            if (this.IsNumeric(lt) && !this.IsIntegerType(lt)) {
+                this.Error("Operator '%' needs integer operands, got '" + lt + "'", expr.Left)
+            } else if (this.IsNumeric(rt) && !this.IsIntegerType(rt)) {
+                this.Error("Operator '%' needs integer operands, got '" + rt + "'", expr.Right)
+            }
+        }
+        // `"a" + 3`: concatenation takes strings only (invalid C otherwise).
+        if (op == "+") {
+            let ls: string = this.StripNullable(lt)
+            let rs: string = this.StripNullable(rt)
+            if (ls == "string" && this.IsScalarNonString(rs)) {
+                this.Error("Cannot concatenate '" + rs + "' to a string: convert it first with " + this.ToStringHint(rs), expr.Right)
+            } else if (rs == "string" && this.IsScalarNonString(ls)) {
+                this.Error("Cannot concatenate '" + ls + "' to a string: convert it first with " + this.ToStringHint(ls), expr.Left)
             }
         }
         // Null coalescing: left must be nullable
@@ -1660,6 +1682,82 @@ public class TypeChecker {
         var t: string = this.GetType(e)
         if (String_EndsWith(t, "?")) { t = String_Substring(t, 0, String_Length(t) - 1) }
         return t == "List" || String_StartsWith(t, "List<")
+    }
+
+    private bool IsCompoundAssignOp(string op) {
+        return op == "+=" || op == "-=" || op == "*=" || op == "/=" || op == "%="
+            || op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>="
+    }
+
+    private string StripNullable(string t) {
+        if (String_EndsWith(t, "?") && String_Length(t) > 1) { return String_Substring(t, 0, String_Length(t) - 1) }
+        return t
+    }
+
+    // A number or a bool: what `string + x` cannot take as is.
+    private bool IsScalarNonString(string t) {
+        return this.IsNumeric(t) || t == "bool"
+    }
+
+    private string ToStringHint(string t) {
+        if (t == "bool") { return "String_FromBool(...)" }
+        if (this.IsIntegerType(t)) { return "String_FromInt(...)" }
+        return "String_FromFloat(...)"
+    }
+
+    private bool IsIntegerType(string t) {
+        return this.IsNumeric(t) && t != "float" && t != "double" && t != "f32" && t != "f64"
+    }
+
+    // Compound assignments get the rules of their operator: `+=` on a
+    // string concatenates; arithmetic ones need a numeric target and
+    // value, and the result must fit the target (`int += float` would
+    // truncate); bitwise and shift ones need integers (or bools for
+    // `&=` `|=` `^=`). A target of another type (a class, a collection,
+    // an unknown "?") is left alone.
+    private void CheckCompoundAssign(AstNode expr, string op, string lt0, string rt0) {
+        var lt = lt0
+        var rt = rt0
+        if (String_EndsWith(lt, "?")) { lt = String_Substring(lt, 0, String_Length(lt) - 1) }
+        if (String_EndsWith(rt, "?")) { rt = String_Substring(rt, 0, String_Length(rt) - 1) }
+        if (lt == "" || rt == "" || lt == "?" || rt == "?") { return }
+        let target: string = this.TargetLabel(expr.Left)
+        let baseOp: string = String_Substring(op, 0, String_Length(op) - 1)
+        if (lt == "string") {
+            if (op != "+=") {
+                this.Error("Operator '" + op + "' does not apply to " + target + " of type 'string' (only '+=' concatenates)", expr)
+            } else if (this.IsScalarNonString(rt)) {
+                this.Error("Cannot concatenate '" + rt + "' to " + target + " of type 'string': convert it first with " + this.ToStringHint(rt), expr)
+            }
+            return
+        }
+        if (lt == "bool") {
+            if (op == "&=" || op == "|=" || op == "^=") {
+                if (rt != "bool") {
+                    this.Error("Operator '" + op + "' on " + target + " of type 'bool' needs a bool value, got '" + rt + "'", expr)
+                }
+            } else {
+                this.Error("Operator '" + op + "' does not apply to " + target + " of type 'bool'", expr)
+            }
+            return
+        }
+        if (!this.IsNumeric(lt)) { return }
+        if (op == "%=" || op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>=") {
+            if (!this.IsIntegerType(lt)) {
+                this.Error("Operator '" + op + "' needs an integer target, " + target + " is '" + lt + "'", expr)
+            } else if (!this.IsIntegerType(rt)) {
+                this.Error("Operator '" + op + "' on " + target + " of type '" + lt + "' needs an integer value, got '" + rt + "'", expr)
+            }
+            return
+        }
+        if (!this.IsNumeric(rt)) {
+            this.Error("Operator '" + op + "' on " + target + " of type '" + lt + "' needs a numeric value, got '" + rt + "'", expr)
+            return
+        }
+        let result: string = this.BinaryResultType(baseOp, lt, rt)
+        if (!this.IsAssignable(lt, result)) {
+            this.Error("Cannot assign '" + result + "' (result of '" + op + "') to " + target + " of type '" + lt + "'", expr)
+        }
     }
 
     private string TargetLabel(AstNode target) {

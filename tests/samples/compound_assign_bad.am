@@ -1,0 +1,42 @@
+// Compound assignments are type-checked with the rules of their
+// operator, and `string + number` / `float % x` (invalid C) are
+// rejected: each marked line is a typechecker error. The other ones
+// (string `+=` of a string, numeric widening, integer bit ops, bool
+// `&=`) are accepted.
+namespace Samples.CompoundAssignBad
+
+public class Counter {
+    public Total: int = 0
+    public Label: string = ""
+    public Avg: float = 0.0
+
+    public void Add(float x) {
+        this.Total += x            // error: float into int
+        this.Label -= "a"          // error: string only concatenates
+        this.Total += "x"          // error: string value on an int
+        this.Label += 3            // error: int concatenated to a string
+        this.Avg += 1
+        this.Label += "ok"
+    }
+}
+
+public class Program {
+    public static void Main(string[] args) {
+        var n = 10
+        var f = 1.5
+        var ok = true
+        n *= 2
+        n <<= 1
+        n &= 3
+        n %= 4
+        f /= 2
+        ok &= false
+        ok += true                 // error: bool arithmetic
+        f |= 1                     // error: bit op on a float
+        n ^= 1.5                   // error: float bit operand
+        ok |= 1                    // error: int into a bool bit op
+        f %= 2                     // error: remainder of a float
+        let s = "a" + 3            // error: int concatenated to a string
+        let r = 7.5 % 2            // error: remainder of a float
+    }
+}

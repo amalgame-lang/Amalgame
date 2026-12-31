@@ -1300,6 +1300,14 @@ class Program {
         g_finit.Add(new CoreCase("finit: generic class", "[PASS] initialisers of a generic class"))
         Program.RunGroup("./tests/samples/field_initialisers.am", "field_initialisers", g_finit)
 
+        // ── mixed_float_let (4 cases): an unannotated let of a float/int mix is a double (#809) ──
+        let g_mfl: List<CoreCase> = new List<CoreCase>()
+        g_mfl.Add(new CoreCase("mixed float let: literals", "[PASS] float and int literals"))
+        g_mfl.Add(new CoreCase("mixed float let: locals", "[PASS] float and int locals"))
+        g_mfl.Add(new CoreCase("mixed float let: nested", "[PASS] nested int expression times a float"))
+        g_mfl.Add(new CoreCase("mixed float let: int stays int", "[PASS] int expressions stay int"))
+        Program.RunGroup("./tests/samples/mixed_float_let.am", "mixed_float_let", g_mfl)
+
         // ── virtual_dispatch (13 cases): overrides dispatch on the runtime type (#748) ──
         let g_vdisp: List<CoreCase> = new List<CoreCase>()
         g_vdisp.Add(new CoreCase("vdispatch: through a base reference", "[PASS] dispatch through a base reference"))
@@ -1500,6 +1508,32 @@ class Program {
         Program.RunCheckFail("string assigned to an int local rejected",
             "./tests/samples/assign_type_bad.am",
             "Cannot assign 'string' to 'n' of type 'int'")
+        // Compound assignments follow the rules of their operator; `string +
+        // number` and `float % x` are rejected (they were invalid C).
+        Program.RunCheckFail("float added into an int field rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Cannot assign 'float' (result of '+=') to field 'Total' of type 'int'")
+        Program.RunCheckFail("-= on a string rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '-=' does not apply to field 'Label' of type 'string' (only '+=' concatenates)")
+        Program.RunCheckFail("int concatenated with += rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Cannot concatenate 'int' to field 'Label' of type 'string': convert it first with String_FromInt(...)")
+        Program.RunCheckFail("+= on a bool rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '+=' does not apply to 'ok' of type 'bool'")
+        Program.RunCheckFail("float bit operand rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '^=' on 'n' of type 'int' needs an integer value, got 'float'")
+        Program.RunCheckFail("%= on a float rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '%=' needs an integer target, 'f' is 'float'")
+        Program.RunCheckFail("string + int rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Cannot concatenate 'int' to a string: convert it first with String_FromInt(...)")
+        Program.RunCheckFail("float % int rejected",
+            "./tests/samples/compound_assign_bad.am",
+            "Operator '%' needs integer operands, got 'float'")
 
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",
