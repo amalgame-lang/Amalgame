@@ -1616,6 +1616,23 @@ class Program {
             "./tests/samples/super_ctor_bad.am",
             "Cannot pass 'int' to parameter 'n' of type 'string' in super(...)")
 
+        // #819: a member the receiver's class does not have.
+        Program.RunCheckFail("unknown method rejected",
+            "./tests/samples/unknown_member_bad.am",
+            "'Cat' has no field or method 'Purr'")
+        Program.RunCheckFail("unknown field rejected",
+            "./tests/samples/unknown_member_bad.am",
+            "'Cat' has no field or method 'Wings'")
+        Program.RunCheckFail("unknown field assignment rejected",
+            "./tests/samples/unknown_member_bad.am",
+            "'Animal' has no field or method 'Tail'")
+        Program.RunCheckFail("unknown static method rejected",
+            "./tests/samples/unknown_member_bad.am",
+            "'Animal' has no field or method 'Build'")
+        Program.RunCheckFail("subclass method through a parent reference rejected",
+            "./tests/samples/unknown_member_bad.am",
+            "'Animal' has no field or method 'Meow'")
+
         // run_lint_check (4 cases)
         Program.RunLintCheck("lint: dead code",
             "./tests/samples/lint_sample.am",
