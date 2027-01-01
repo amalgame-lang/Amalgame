@@ -68,6 +68,37 @@ surtout du framework, de json et du pilote PostgreSQL.
    plus longtemps que la requête qui l'ouvre, ses allocations vont
    au GC.
 
+### Nouvelle mesure et pause confirmée (01/01/2027)
+
+La raison de reprendre AMM était la mémoire : la démo amalgame-vs-go
+consommait 2,5 à 3,5 fois plus que le même service en Go. L'écart est
+comblé sans AMM :
+
+- il venait pour une part d'un double comptage (somme des RSS de
+  processus forkés) et pour l'autre des piles de fibres allouées dans le
+  tas du GC (64 Kio par connexion) ;
+- `amalgame-async` 0.6.0 à 0.6.2 : piles hors du tas, plancher de
+  collection 2 Mio, diviseur d'espace libre 6 ;
+- démo, PSS après les trois charges : 12 Mo contre 23 pour Go à
+  1 worker, 27 contre 33 à 4 workers ; débit à égalité
+  (`amalgame-vs-go`, `bench/results/2027-01-01-wsl2-csv1pass-12t`).
+
+Plafond d'AMM sur cette démo (1 worker, 128 connexions, compteur
+`LD_PRELOAD` des `GC_malloc*` et `GC_PRINT_STATS`) :
+
+| Route | Allocations GC / requête | Temps en collection | Allocation + collection |
+|---|---|---|---|
+| lecture d'une note | 92 (5,8 Kio) | 4,6 % | 8 à 12 % |
+| liste paginée | 392 (47 Kio) | 3,1 % | ≈ 9 % |
+| création | 128 (7,7 Kio) | 0,2 % | ≈ 1 % |
+
+Même sans aucune allocation GC, le gain serait au plus de 5 à 10 % de
+débit en lecture, presque nul en écriture, et nul en mémoire (tas de
+2 Mio). **AMM reste en pause.** L'effort va à la réduction des
+allocations dans les paquets (net-http, web, postgresql), sans
+changement du langage ; premier chantier : la session d'amalgame-web,
+re-sérialisée à chaque requête pour détecter une modification.
+
 ---
 
 ## Vue d'ensemble
