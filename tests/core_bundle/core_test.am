@@ -1036,7 +1036,7 @@ class Program {
         g_cc.Add(new CoreCase("concat chain: chain of a result", "[PASS] chain of a chain's result"))
         Program.RunGroup("./tests/samples/concat_chain.am", "concat_chain", g_cc)
 
-        // ── interp_concat (10 cases): "…{x}…" in one allocation, calls once (v0.9.15) ──
+        // ── interp_concat (12 cases): "…{x}…" in one allocation, calls once (v0.9.15) ──
         let g_ic: List<CoreCase> = new List<CoreCase>()
         g_ic.Add(new CoreCase("interp concat: text and locals", "[PASS] text and locals"))
         g_ic.Add(new CoreCase("interp concat: one segment", "[PASS] one segment only"))
@@ -1048,6 +1048,8 @@ class Program {
         g_ic.Add(new CoreCase("interp concat: call order", "[PASS] calls run left to right"))
         g_ic.Add(new CoreCase("interp concat: reads and calls", "[PASS] reads see earlier calls only"))
         g_ic.Add(new CoreCase("interp concat: this fields", "[PASS] this fields"))
+        g_ic.Add(new CoreCase("interp concat: static call, string (#832)", "[PASS] static call returning a string"))
+        g_ic.Add(new CoreCase("interp concat: static call, int (#832)", "[PASS] static call returning an int"))
         Program.RunGroup("./tests/samples/interp_concat.am", "interp_concat", g_ic)
 
         // ── duplicate_local_ok (5 cases): names still allowed next to #831 ──
