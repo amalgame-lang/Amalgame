@@ -7,7 +7,7 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
-## [Unreleased]
+## [v0.9.15] — 2027-01-01
 
 A chain of string `+` and an interpolated string are each built in one
 allocation, and a call inside `{…}` runs once.
