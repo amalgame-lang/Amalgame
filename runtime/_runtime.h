@@ -72,6 +72,25 @@ static inline code_string code_string_concat(
     return r;
 }
 
+/* v0.9.15: `a + b + c + …` on strings in one allocation. amc lowers a
+ * chain of three or more string operands to it, instead of one
+ * code_string_concat (and one intermediate string) per `+`. A NULL part
+ * counts as "", as in code_string_concat. */
+static inline code_string code_string_concat_n(int n, const code_string* parts) {
+    size_t total = 0;
+    for (int i = 0; i < n; i++) if (parts[i]) total += strlen(parts[i]);
+    char* r = (char*) GC_MALLOC(total + 1);
+    char* p = r;
+    for (int i = 0; i < n; i++) {
+        if (!parts[i]) continue;
+        size_t l = strlen(parts[i]);
+        memcpy(p, parts[i], l);
+        p += l;
+    }
+    *p = '\0';
+    return r;
+}
+
 static inline bool code_string_equals(
     code_string a, code_string b) {
     if (!a) a = "";

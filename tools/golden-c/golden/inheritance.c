@@ -62,7 +62,7 @@ Tests_Shape* Tests_Shape_new(code_string name) {
 
 code_string Tests_Shape_Describe(Tests_Shape* self) {
     #line 11 "tests/samples/inheritance.am"
-    return code_string_concat(code_string_concat("", "Shape: "), (self->Name ? self->Name : ""));
+    return code_string_concat_n(2, (code_string[]){"Shape: ", (self->Name ? self->Name : "")});
 }
 
 struct _Tests_Circle {
@@ -94,7 +94,7 @@ double Tests_Circle_Area(Tests_Circle* self) {
 
 code_string Tests_Circle_Describe(Tests_Circle* self) {
     #line 28 "tests/samples/inheritance.am"
-    return code_string_concat(code_string_concat(code_string_concat(code_string_concat("", "Circle '"), (self->Name ? self->Name : "")), "' r="), String_FromFloat(self->Radius));
+    return code_string_concat_n(4, (code_string[]){"Circle '", (self->Name ? self->Name : ""), "' r=", String_FromFloat(self->Radius)});
 }
 
 struct _Tests_Rectangle {
@@ -129,7 +129,7 @@ double Tests_Rectangle_Area(Tests_Rectangle* self) {
 
 code_string Tests_Rectangle_Describe(Tests_Rectangle* self) {
     #line 47 "tests/samples/inheritance.am"
-    return code_string_concat(code_string_concat(code_string_concat(code_string_concat(code_string_concat(code_string_concat("", "Rectangle '"), (self->Name ? self->Name : "")), "' "), String_FromFloat(self->Width)), "x"), String_FromFloat(self->Height));
+    return code_string_concat_n(6, (code_string[]){"Rectangle '", (self->Name ? self->Name : ""), "' ", String_FromFloat(self->Width), "x", String_FromFloat(self->Height)});
 }
 
 struct _Tests_Program {
@@ -156,9 +156,9 @@ void Tests_Program_Main(code_string* args) {
     #line 60 "tests/samples/inheritance.am"
     double ra = Tests_Rectangle_Area(r);
     #line 62 "tests/samples/inheritance.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Circle area: "), String_FromFloat(ca)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Circle area: ", String_FromFloat(ca)}));
     #line 63 "tests/samples/inheritance.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Rectangle area: "), String_FromFloat(ra)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Rectangle area: ", String_FromFloat(ra)}));
 }
 
 

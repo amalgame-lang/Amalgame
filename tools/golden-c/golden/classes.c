@@ -36,12 +36,12 @@ Tests_Animal* Tests_Animal_new(code_string name, i64 age) {
 
 void Tests_Animal_Speak(Tests_Animal* self) {
     #line 13 "tests/samples/classes.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", (self->Name ? self->Name : "")), " says hello!"));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){(self->Name ? self->Name : ""), " says hello!"}));
 }
 
 code_string Tests_Animal_Describe(Tests_Animal* self) {
     #line 17 "tests/samples/classes.am"
-    return code_string_concat(code_string_concat(code_string_concat(code_string_concat("", (self->Name ? self->Name : "")), " is "), String_FromInt(self->Age)), " years old");
+    return code_string_concat_n(4, (code_string[]){(self->Name ? self->Name : ""), " is ", String_FromInt(self->Age), " years old"});
 }
 
 struct _Tests_Program {

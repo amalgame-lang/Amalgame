@@ -47,7 +47,7 @@ void Tests_Counter_Add(Tests_Counter* self, i64 n) {
 
 code_string Tests_Counter_Report(Tests_Counter* self) {
     #line 19 "tests/samples/closures.am"
-    return code_string_concat(code_string_concat("", "Counter = "), String_FromInt(self->Value));
+    return code_string_concat_n(2, (code_string[]){"Counter = ", String_FromInt(self->Value)});
 }
 
 struct _Tests_Program {
@@ -98,11 +98,11 @@ void Tests_Program_Main(code_string* args) {
     #line 47 "tests/samples/closures.am"
     i64 v2 = Tests_Program_Apply(v1, -2LL);
     #line 48 "tests/samples/closures.am"
-    Console_WriteLine(code_string_concat(code_string_concat(code_string_concat(code_string_concat("", "Apply: "), String_FromInt(v1)), " to "), String_FromInt(v2)));
+    Console_WriteLine(code_string_concat_n(4, (code_string[]){"Apply: ", String_FromInt(v1), " to ", String_FromInt(v2)}));
     #line 50 "tests/samples/closures.am"
     i64 clamped = Tests_Program_Clamp(150LL, 0LL, 100LL);
     #line 51 "tests/samples/closures.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Clamp(150, 0, 100) = "), String_FromInt(clamped)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Clamp(150, 0, 100) = ", String_FromInt(clamped)}));
     #line 53 "tests/samples/closures.am"
     i64 inner = Tests_Program_Clamp(200LL, 0LL, 100LL);
     #line 54 "tests/samples/closures.am"
@@ -110,7 +110,7 @@ void Tests_Program_Main(code_string* args) {
     #line 55 "tests/samples/closures.am"
     i64 result = Tests_Program_Apply(inner, outer);
     #line 56 "tests/samples/closures.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Nested: "), String_FromInt(result)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Nested: ", String_FromInt(result)}));
 }
 
 

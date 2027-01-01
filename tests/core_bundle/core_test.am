@@ -1022,6 +1022,34 @@ class Program {
         g_eoac.Add(new CoreCase("list element field", "[PASS] field of a list element"))
         Program.RunGroup("./tests/samples/eval_order_arrays_captures.am", "eval_order_arrays_captures", g_eoac)
 
+        // ── concat_chain (10 cases): `a + b + c …` in one allocation (v0.9.15) ──
+        let g_cc: List<CoreCase> = new List<CoreCase>()
+        g_cc.Add(new CoreCase("concat chain: literals and locals", "[PASS] chain of literals and locals"))
+        g_cc.Add(new CoreCase("concat chain: empty parts", "[PASS] chain with empty parts"))
+        g_cc.Add(new CoreCase("concat chain: right-nested", "[PASS] right-nested chain"))
+        g_cc.Add(new CoreCase("concat chain: calls", "[PASS] chain with calls"))
+        g_cc.Add(new CoreCase("concat chain: arithmetic operand", "[PASS] chain with arithmetic operand"))
+        g_cc.Add(new CoreCase("concat chain: +=", "[PASS] += with a chain"))
+        g_cc.Add(new CoreCase("concat chain: call order", "[PASS] calls run left to right"))
+        g_cc.Add(new CoreCase("concat chain: reads and calls", "[PASS] reads see earlier calls only"))
+        g_cc.Add(new CoreCase("concat chain: long", "[PASS] long chain"))
+        g_cc.Add(new CoreCase("concat chain: chain of a result", "[PASS] chain of a chain's result"))
+        Program.RunGroup("./tests/samples/concat_chain.am", "concat_chain", g_cc)
+
+        // ── interp_concat (10 cases): "…{x}…" in one allocation, calls once (v0.9.15) ──
+        let g_ic: List<CoreCase> = new List<CoreCase>()
+        g_ic.Add(new CoreCase("interp concat: text and locals", "[PASS] text and locals"))
+        g_ic.Add(new CoreCase("interp concat: one segment", "[PASS] one segment only"))
+        g_ic.Add(new CoreCase("interp concat: int and bool", "[PASS] int and bool"))
+        g_ic.Add(new CoreCase("interp concat: braces as text", "[PASS] braces that are text"))
+        g_ic.Add(new CoreCase("interp concat: empty local", "[PASS] empty local"))
+        g_ic.Add(new CoreCase("interp concat: call once", "[PASS] a call runs once"))
+        g_ic.Add(new CoreCase("interp concat: null result", "[PASS] null result reads as empty"))
+        g_ic.Add(new CoreCase("interp concat: call order", "[PASS] calls run left to right"))
+        g_ic.Add(new CoreCase("interp concat: reads and calls", "[PASS] reads see earlier calls only"))
+        g_ic.Add(new CoreCase("interp concat: this fields", "[PASS] this fields"))
+        Program.RunGroup("./tests/samples/interp_concat.am", "interp_concat", g_ic)
+
         // ── lambda_v25_nonint (4 cases) ──
         let g_lambda_v25_nonint: List<CoreCase> = new List<CoreCase>()
         g_lambda_v25_nonint.Add(new CoreCase("lambda_v25: Map<User,int>", "[PASS] Map<User,int> ageSum=95"))

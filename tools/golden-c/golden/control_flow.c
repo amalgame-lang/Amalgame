@@ -45,14 +45,14 @@ void Tests_Program_Main(code_string* args) {
     #line 19 "tests/samples/control_flow.am"
     while (i < 3LL) {
         #line 20 "tests/samples/control_flow.am"
-        Console_WriteLine(code_string_concat(code_string_concat("", "while: "), String_FromInt(i)));
+        Console_WriteLine(code_string_concat_n(2, (code_string[]){"while: ", String_FromInt(i)}));
         #line 21 "tests/samples/control_flow.am"
         i = (i + 1LL);
     }
     #line 25 "tests/samples/control_flow.am"
     for (i64 j = 0LL; j < 3LL; j++) {
         #line 26 "tests/samples/control_flow.am"
-        Console_WriteLine(code_string_concat(code_string_concat("", "for: "), String_FromInt(j)));
+        Console_WriteLine(code_string_concat_n(2, (code_string[]){"for: ", String_FromInt(j)}));
     }
 }
 

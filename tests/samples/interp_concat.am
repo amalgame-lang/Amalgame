@@ -1,0 +1,47 @@
+// v0.9.15: an interpolated string is built in one allocation
+// (code_string_concat_n), its segments evaluated left to right, and a
+// call inside `{…}` runs once.
+namespace Tests
+
+public class Log {
+    public Text: string
+    public Count: int
+    public Log() { this.Text = ""; this.Count = 0 }
+    public string Add(string s) { this.Text = this.Text + s; this.Count = this.Count + 1; return s }
+    public string Nothing() { this.Count = this.Count + 1; return null }
+    public string Show() { return "[{this.Text}:{this.Count}]" }
+}
+
+public class Program {
+    public static void Check(string name, bool ok) {
+        if (ok) { Console.WriteLine("[PASS] " + name) } else { Console.WriteLine("[FAIL] " + name) }
+    }
+
+    public static void Main() {
+        let a = "a"
+        let b = "b"
+        let id = 7
+        let yes = true
+        Program.Check("text and locals", "{a}-{b}!" == "a-b!")
+        Program.Check("one segment only", "{a}" == "a")
+        Program.Check("int and bool", "id={id} ok={yes}" == "id=7 ok=true")
+        Program.Check("braces that are text", "{\"id\":{id},\"n\":\"{a}\"}" == "{\"id\":7,\"n\":\"a\"}")
+        let e = ""
+        Program.Check("empty local", "x{e}y{e}" == "xy")
+
+        let log = new Log()
+        let s = "<{log.Add(\"x\")}>"
+        Program.Check("a call runs once", s == "<x>" && log.Text == "x" && log.Count == 1)
+
+        let n = "[{log.Nothing()}]"
+        Program.Check("null result reads as empty", n == "[]" && log.Count == 2)
+
+        let r = "{log.Add(\"1\")}{log.Add(\"2\")}{log.Add(\"3\")}"
+        Program.Check("calls run left to right", r == "123" && log.Text == "x123")
+
+        let r2 = "{log.Text}|{log.Add(\"4\")}|{log.Text}"
+        Program.Check("reads see earlier calls only", r2 == "x123|4|x1234")
+
+        Program.Check("this fields", log.Show() == "[x1234:6]")
+    }
+}
