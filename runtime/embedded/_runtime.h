@@ -245,6 +245,21 @@ static inline code_string code_string_concat(code_string a, code_string b) {
     amc_memcpy(r + la, b, lb + 1);
     return r;
 }
+/* v0.9.15: `a + b + c + …` in one allocation (see the hosted runtime). */
+static inline code_string code_string_concat_n(int n, const code_string* parts) {
+    size_t total = 0;
+    for (int i = 0; i < n; i++) if (parts[i]) total += amc_strlen(parts[i]);
+    char* r = (char*)code_alloc(total + 1);
+    char* p = r;
+    for (int i = 0; i < n; i++) {
+        if (!parts[i]) continue;
+        size_t l = amc_strlen(parts[i]);
+        amc_memcpy(p, parts[i], l);
+        p += l;
+    }
+    *p = '\0';
+    return r;
+}
 static inline code_bool code_string_equals(code_string a, code_string b) {
     return amc_strcmp(a, b) == 0;
 }
