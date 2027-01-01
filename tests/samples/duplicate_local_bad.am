@@ -1,0 +1,33 @@
+// #831: a second `let` / `var` with the same name in the same block, or
+// a local named like a parameter in the method body's outermost block,
+// is a resolver error (gcc used to reject the generated C instead).
+namespace Tests
+
+public class Point {
+    public X: int
+    public Point(int x) {
+        let x = 0
+        this.X = x
+    }
+}
+
+public class Program {
+    public static int Twice(int count) {
+        var count = 2
+        return count * 2
+    }
+
+    public static void Main() {
+        let same = 1
+        let same = 2
+
+        var text = "a"
+        let text = 3
+
+        let (left, right) = (1, 2)
+        let left = 3
+
+        let p = new Point(1)
+        Console.WriteLine(String.FromInt(same + Program.Twice(p.X)) + text)
+    }
+}

@@ -1,0 +1,51 @@
+// #831: the names that stay allowed next to the new redeclaration
+// error: shadowing in a nested block, the same name in sibling blocks,
+// a parameter's name in a nested block, and two tuple destructurings.
+namespace Tests
+
+public class Program {
+    public static void Check(string name, bool ok) {
+        if (ok) { Console.WriteLine("[PASS] " + name) } else { Console.WriteLine("[FAIL] " + name) }
+    }
+
+    public static int Scaled(int n) {
+        var r = n
+        if (n > 0) {
+            let n = 10
+            r = r * n
+        }
+        return r + n
+    }
+
+    public static void Main() {
+        let n = 1
+        var inner = 0
+        if (n > 0) {
+            let n = 2
+            inner = n
+        }
+        Program.Check("nested block shadows", inner == 2 && n == 1)
+
+        var total = 0
+        {
+            let k = 3
+            total = total + k
+        }
+        {
+            let k = 4
+            total = total + k
+        }
+        Program.Check("sibling blocks reuse a name", total == 7)
+
+        Program.Check("parameter name in a nested block", Program.Scaled(2) == 22)
+
+        let (a, b) = (1, 2)
+        let (c, d) = (3, 4)
+        Program.Check("two tuple destructurings", a + b + c + d == 10)
+
+        var sum = 0
+        for i in 0..3 { sum = sum + i }
+        for i in 0..2 { sum = sum + i }
+        Program.Check("loop variable reused by a later loop", sum == 4)
+    }
+}

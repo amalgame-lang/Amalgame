@@ -204,6 +204,11 @@ public class FullResolver {
     // Used to qualify unqualified calls to the class's own methods.
     private CurrentMethodStatic: bool
     private MethodScopeStart:    int
+    // #831: scope depth of the method body's outermost block. The C
+    // function puts its parameters and that block's locals in one scope,
+    // so a local there may not reuse a parameter's name. -1 outside a
+    // method body.
+    private BodyScopeDepth:      int
     // Loop nesting depth
     private LoopDepth:     int
     // Capture analysis: when we descend into a lambda body, the lambda
@@ -293,6 +298,7 @@ public class FullResolver {
         this.CurrentReturn = "void"
         this.CurrentMethodStatic = false
         this.MethodScopeStart    = 0
+        this.BodyScopeDepth      = -1
         this.LoopDepth     = 0
         this.LambdaInProgress = null
         this.LambdaBoundary   = 0
@@ -721,6 +727,23 @@ public class FullResolver {
         var t: string = p.Str
         if (String_Length(t) == 0) { t = "?" }
         this.DeclareCurrent(p.Name, t, false)
+    }
+
+    // #831: a `let` or `var` may not reuse a name declared in the same
+    // block, nor, in the method body's outermost block, a parameter's
+    // name: both end up in one C scope, and gcc rejected the generated
+    // code. A name from an enclosing block may still be shadowed.
+    private void CheckRedeclare(string name, AstNode at) {
+        if (!this.LocalIndex.Has(name)) { return }
+        let idx: int = this.LocalIndex.Get(name)
+        let start: int = this.CurrentScopeStart()
+        if (idx >= start) {
+            this.Error("'" + name + "' is already declared in this scope", at)
+            return
+        }
+        if (this.ScopeStarts.Count() == this.BodyScopeDepth && idx >= this.MethodScopeStart) {
+            this.Error("'" + name + "' is already a parameter of this method", at)
+        }
     }
 
     private bool DeclareCurrent(string name, string typeName, bool isLet) {
@@ -1155,9 +1178,12 @@ public class FullResolver {
         this.CurrentReturn = method.Str
         let prevStatic: bool = this.CurrentMethodStatic
         let prevScopeStart: int = this.MethodScopeStart
+        let prevBodyDepth: int = this.BodyScopeDepth
         this.CurrentMethodStatic = method.Flag2
         this.MethodScopeStart    = this.LocalNames.Count()
         this.PushScope("method:" + method.Name)
+        // ResolveBlock pushes the body's own scope on top of this one.
+        this.BodyScopeDepth = this.ScopeStarts.Count() + 1
 
         // Register params
         let params = method.Params.Count()
@@ -1175,6 +1201,7 @@ public class FullResolver {
         this.CurrentReturn = prevReturn
         this.CurrentMethodStatic = prevStatic
         this.MethodScopeStart    = prevScopeStart
+        this.BodyScopeDepth      = prevBodyDepth
     }
 
     private void ResolveBlock(AstNode block) {
@@ -1222,6 +1249,7 @@ public class FullResolver {
                 if (stmt.Str == "__tuple_destructure__") {
                     this.DeclareTupleBinders(stmt, isLet)
                 }
+                if (stmt.Name != "__tuple__") { this.CheckRedeclare(stmt.Name, stmt) }
                 if (this.DeclareCurrent(stmt.Name, declType, isLet)) {
                     if (String_Length(declType) == 0 || declType == "?") {
                         let hint: string = this.InferCaptureHint(stmt.Left)
@@ -1439,6 +1467,7 @@ public class FullResolver {
         }
         for i in 0..nc {
             let vnode: AstNode = stmt.Children.Get(i)
+            this.CheckRedeclare(vnode.Name, stmt)
             this.DeclareCurrent(vnode.Name, "?", isLet)
         }
     }
