@@ -91,7 +91,7 @@ void Tests_Program_Main(code_string* args) {
     #line 34 "tests/samples/enums.am"
     code_string name = Tests_Program_DirectionName(d);
     #line 35 "tests/samples/enums.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Direction: "), (name ? name : "")));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Direction: ", (name ? name : "")}));
     #line 37 "tests/samples/enums.am"
     Tests_Season s1 = Tests_Season_Summer;
     #line 38 "tests/samples/enums.am"
@@ -101,17 +101,17 @@ void Tests_Program_Main(code_string* args) {
     #line 40 "tests/samples/enums.am"
     code_bool w2 = Tests_Program_IsWarm(s2);
     #line 41 "tests/samples/enums.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Summer warm: "), (w1 ? "true" : "false")));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Summer warm: ", (w1 ? "true" : "false")}));
     #line 42 "tests/samples/enums.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Winter warm: "), (w2 ? "true" : "false")));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Winter warm: ", (w2 ? "true" : "false")}));
     #line 45 "tests/samples/enums.am"
     code_bool isNorth = d == Tests_Direction_North;
     #line 46 "tests/samples/enums.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "isNorth: "), (isNorth ? "true" : "false")));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"isNorth: ", (isNorth ? "true" : "false")}));
     #line 49 "tests/samples/enums.am"
     code_string s = Tests_Program_DirectionName(Tests_Direction_East);
     #line 50 "tests/samples/enums.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "East: "), (s ? s : "")));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"East: ", (s ? s : "")}));
 }
 
 

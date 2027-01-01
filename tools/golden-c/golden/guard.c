@@ -46,7 +46,7 @@ code_string App_Program_Greet(code_string name) {
         return "Hello, stranger!";
     }
     #line 14 "tests/samples/guard.am"
-    return code_string_concat((code_string_concat("Hello, ", name)), "!");
+    return code_string_concat_n(3, (code_string[]){"Hello, ", name, "!"});
 }
 
 void App_Program_Main(code_string* args) {

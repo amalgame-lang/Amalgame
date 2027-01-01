@@ -27,7 +27,7 @@ void MyApp_Program_Main(code_string* args) {
     #line 7 "tests/samples/hello.am"
     code_string name = "World";
     #line 8 "tests/samples/hello.am"
-    Console_WriteLine(code_string_concat(code_string_concat(code_string_concat("", "Hello "), (name ? name : "")), " !"));
+    Console_WriteLine(code_string_concat_n(3, (code_string[]){"Hello ", (name ? name : ""), " !"}));
 }
 
 

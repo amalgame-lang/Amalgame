@@ -35,7 +35,7 @@ void Tests_Program_Main(code_string* args) {
     #line 15 "tests/samples/generic_inference.am"
     i64 total = ((i64)(intptr_t)AmalgameList_get(nums, 0LL) + (i64)(intptr_t)AmalgameList_get(nums, 1LL)) + (i64)(intptr_t)AmalgameList_get(nums, 2LL);
     #line 16 "tests/samples/generic_inference.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "total: "), String_FromInt(total)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"total: ", String_FromInt(total)}));
     #line 18 "tests/samples/generic_inference.am"
     AmalgameList* names = AmalgameList_new();
     #line 19 "tests/samples/generic_inference.am"
@@ -43,9 +43,9 @@ void Tests_Program_Main(code_string* args) {
     #line 20 "tests/samples/generic_inference.am"
     AmalgameList_add(names, AMALGAME_BOX("Bastien"));
     #line 21 "tests/samples/generic_inference.am"
-    code_string combined = ({ code_string __cat_1 = (code_string_concat((code_string)AmalgameList_get(names, 0LL), " et ")); code_string_concat(__cat_1, (code_string)AmalgameList_get(names, 1LL)); });
+    code_string combined = ({ code_string __cat_1 = (code_string)AmalgameList_get(names, 0LL); code_string __cat_2 = (code_string)AmalgameList_get(names, 1LL); code_string_concat_n(3, (code_string[]){__cat_1, " et ", __cat_2}); });
     #line 22 "tests/samples/generic_inference.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "combined: "), (combined ? combined : "")));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"combined: ", (combined ? combined : "")}));
 }
 
 

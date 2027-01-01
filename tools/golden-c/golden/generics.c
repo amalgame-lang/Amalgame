@@ -41,7 +41,7 @@ void Tests_Stack_Push(Tests_Stack* self, i64 value) {
     #line 12 "tests/samples/generics.am"
     self->Size = (self->Size + 1LL);
     #line 13 "tests/samples/generics.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Pushed: "), String_FromInt(value)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Pushed: ", String_FromInt(value)}));
 }
 
 i64 Tests_Stack_Size(Tests_Stack* self) {
@@ -67,7 +67,7 @@ Tests_Pair* Tests_Pair_new(code_string first, i64 second) {
 
 code_string Tests_Pair_ToString(Tests_Pair* self) {
     #line 31 "tests/samples/generics.am"
-    return code_string_concat(code_string_concat(code_string_concat(code_string_concat(code_string_concat("", "("), (self->First ? self->First : "")), ", "), String_FromInt(self->Second)), ")");
+    return code_string_concat_n(5, (code_string[]){"(", (self->First ? self->First : ""), ", ", String_FromInt(self->Second), ")"});
 }
 
 struct _Tests_Program {
@@ -120,11 +120,11 @@ void Tests_Program_Main(code_string* args) {
     #line 60 "tests/samples/generics.am"
     i64 bigger = Tests_Program_Max(p1->Second, p2->Second);
     #line 61 "tests/samples/generics.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Max: "), String_FromInt(bigger)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Max: ", String_FromInt(bigger)}));
     #line 63 "tests/samples/generics.am"
     code_string rep = Tests_Program_Repeat("ab", 3LL);
     #line 64 "tests/samples/generics.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Repeat: "), (rep ? rep : "")));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Repeat: ", (rep ? rep : "")}));
 }
 
 

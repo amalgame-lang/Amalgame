@@ -39,19 +39,19 @@ void Tests_Program_Main(code_string* args) {
     #line 11 "tests/samples/hex_bin_literals.am"
     i64 sum = (h1 + h2) + b1;
     #line 12 "tests/samples/hex_bin_literals.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "h1="), String_FromInt(h1)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"h1=", String_FromInt(h1)}));
     #line 13 "tests/samples/hex_bin_literals.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "h2="), String_FromInt(h2)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"h2=", String_FromInt(h2)}));
     #line 14 "tests/samples/hex_bin_literals.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "h3="), String_FromInt(h3)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"h3=", String_FromInt(h3)}));
     #line 15 "tests/samples/hex_bin_literals.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "b1="), String_FromInt(b1)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"b1=", String_FromInt(b1)}));
     #line 16 "tests/samples/hex_bin_literals.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "b2="), String_FromInt(b2)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"b2=", String_FromInt(b2)}));
     #line 17 "tests/samples/hex_bin_literals.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "b3="), String_FromInt(b3)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"b3=", String_FromInt(b3)}));
     #line 18 "tests/samples/hex_bin_literals.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "sum="), String_FromInt(sum)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"sum=", String_FromInt(sum)}));
 }
 
 

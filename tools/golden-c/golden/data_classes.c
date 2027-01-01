@@ -77,7 +77,7 @@ code_bool Tests_Program_IsAlive(Tests_Player* p) {
 
 void Tests_Program_PrintPlayer(Tests_Player* p) {
     #line 19 "tests/samples/data_classes.am"
-    Console_WriteLine(code_string_concat(code_string_concat(code_string_concat(code_string_concat(code_string_concat(code_string_concat("", "Player: "), (p->Name ? p->Name : "")), " HP="), String_FromInt(p->Health)), " Lvl="), String_FromInt(p->Level)));
+    Console_WriteLine(code_string_concat_n(6, (code_string[]){"Player: ", (p->Name ? p->Name : ""), " HP=", String_FromInt(p->Health), " Lvl=", String_FromInt(p->Level)}));
 }
 
 void Tests_Program_Main(code_string* args) {
@@ -88,7 +88,7 @@ void Tests_Program_Main(code_string* args) {
     #line 26 "tests/samples/data_classes.am"
     double dist = Tests_Program_Distance(origin, target);
     #line 27 "tests/samples/data_classes.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Distance squared: "), String_FromFloat(dist)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Distance squared: ", String_FromFloat(dist)}));
     #line 29 "tests/samples/data_classes.am"
     Tests_Player* hero = Tests_Player_new("Arthus", 100LL, 42LL);
     #line 30 "tests/samples/data_classes.am"
@@ -100,7 +100,7 @@ void Tests_Program_Main(code_string* args) {
     #line 35 "tests/samples/data_classes.am"
     code_bool alive = Tests_Program_IsAlive(hero);
     #line 36 "tests/samples/data_classes.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "Arthus alive: "), (alive ? "true" : "false")));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"Arthus alive: ", (alive ? "true" : "false")}));
 }
 
 

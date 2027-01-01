@@ -32,7 +32,7 @@ void Tests_Program_Main(code_string* args) {
         sum = (sum + i);
     }
     #line 12 "tests/samples/foreach.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "sum 0..5: "), String_FromInt(sum)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"sum 0..5: ", String_FromInt(sum)}));
     #line 15 "tests/samples/foreach.am"
     AmalgameList* list = AmalgameList_new();
     #line 16 "tests/samples/foreach.am"
@@ -54,7 +54,7 @@ void Tests_Program_Main(code_string* args) {
         }
     }
     #line 24 "tests/samples/foreach.am"
-    Console_WriteLine(code_string_concat(code_string_concat("", "list total: "), String_FromInt(total)));
+    Console_WriteLine(code_string_concat_n(2, (code_string[]){"list total: ", String_FromInt(total)}));
 }
 
 
