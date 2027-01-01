@@ -2944,13 +2944,15 @@ public class CGen {
             let escaped = this.EscapeStringForC(raw)
             return "\"" + escaped + "\""
         }
-        // Build interpolated expression. As for `a + b` (ConcatC), a
-        // segment is evaluated after the text before it: when either may
-        // call something and neither is made of literals and locals
-        // only, the text so far goes into a temporary first.
-        var result = "\"\""
-        var resStable: bool = true
-        var resCall: bool = false
+        // Build the string in one allocation: every segment, text or
+        // `{…}`, becomes one part of code_string_concat_n. Parts are
+        // evaluated left to right as before: when a segment may call
+        // something and two segments or more are neither literal text
+        // nor a local, each of those is evaluated into a temporary first.
+        let parts: List<string> = new List<string>()
+        let moving: List<string> = new List<string>()
+        var anyCall: bool = false
+        var nMoving: int = 0
         var i = 0
         var segStart = 0
         while (i < len) {
@@ -2963,22 +2965,15 @@ public class CGen {
                     if (this.IsValidInterpExpr(expr)) {
                         if (i > segStart) {
                             let seg = String_Substring(raw, segStart, i - segStart)
-                            let esc = this.EscapeStringForC(seg)
-                            result = "code_string_concat(" + result + ", \"" + esc + "\")"
+                            parts.Add("\"" + this.EscapeStringForC(seg) + "\"")
+                            moving.Add("0")
                         }
-                        let cExpr = this.InterpExprToC(expr)
                         let xCall: bool = String_Contains(expr, "(")
                         let xTrim: string = String_Trim(expr)
                         let xStable: bool = !xCall && !String_Contains(xTrim, ".") && String_Length(this.LocalTypeGet(xTrim)) > 0
-                        if (!resStable && !xStable && (resCall || xCall)) {
-                            this.ConcatCounter = this.ConcatCounter + 1
-                            let itmp: string = "__cat_" + String_FromInt(this.ConcatCounter)
-                            result = "({ code_string " + itmp + " = " + result + "; code_string_concat(" + itmp + ", " + cExpr + "); })"
-                        } else {
-                            result = "code_string_concat(" + result + ", " + cExpr + ")"
-                        }
-                        if (!xStable) { resStable = false }
-                        if (xCall) { resCall = true }
+                        parts.Add(this.InterpExprToC(expr))
+                        if (xStable) { moving.Add("0") } else { moving.Add("1"); nMoving = nMoving + 1 }
+                        if (xCall) { anyCall = true }
                         segStart = i + 1 + close2 + 1
                         i = segStart
                     } else {
@@ -2993,16 +2988,35 @@ public class CGen {
         }
         if (segStart < len) {
             let seg = String_Substring(raw, segStart, len - segStart)
-            let esc = this.EscapeStringForC(seg)
-            result = "code_string_concat(" + result + ", \"" + esc + "\")"
+            parts.Add("\"" + this.EscapeStringForC(seg) + "\"")
+            moving.Add("0")
         }
-        return result
+        let useTmp: bool = anyCall && nMoving > 1
+        let n: int = parts.Count()
+        var pre: string = ""
+        var items: string = ""
+        for k in 0..n {
+            var c: string = parts.Get(k)
+            if (useTmp && moving.Get(k) == "1") {
+                this.ConcatCounter = this.ConcatCounter + 1
+                let t: string = "__cat_" + String_FromInt(this.ConcatCounter)
+                pre = pre + "code_string " + t + " = " + c + "; "
+                c = t
+            }
+            if (k > 0) { items = items + ", " }
+            items = items + c
+        }
+        let result: string = "code_string_concat_n(" + String_FromInt(n) + ", (code_string[]){" + items + "})"
+        if (String_Length(pre) == 0) { return result }
+        return "({ " + pre + result + "; })"
     }
 
     // Wrap a C expression in the right ToString conversion based on its
     // C return type. Used by the interpolation handler below.
     private string WrapForInterp(string cExpr, string cType) {
-        if (cType == "code_string") { return "(" + cExpr + " ? " + cExpr + " : \"\")" }
+        // A string goes into code_string_concat_n, which reads NULL as "":
+        // emitting it once keeps a call from running twice.
+        if (cType == "code_string") { return cExpr }
         if (cType == "i64")         { return "String_FromInt(" + cExpr + ")" }
         if (cType == "double")      { return "String_FromFloat(" + cExpr + ")" }
         if (cType == "code_bool")   { return "((" + cExpr + ") ? \"true\" : \"false\")" }
@@ -3060,7 +3074,7 @@ public class CGen {
                     if (String_Length(iRetT) > 0) {
                         return this.WrapForInterp(iCall, iRetT)
                     }
-                    return "(" + iCall + " ? " + iCall + " : \"\")"
+                    return "(code_string)(" + iCall + ")"
                 }
             }
             var cCallee: string = String_Replace(callee, ".", "_")
@@ -3071,7 +3085,7 @@ public class CGen {
                 return this.WrapForInterp(cCall, retT)
             }
             // Unknown callee → assume string (most user methods returning text).
-            return "(" + cCall + " ? " + cCall + " : \"\")"
+            return "(code_string)(" + cCall + ")"
         }
         // this.Field → self->Field
         if (String_StartsWith(expr, "this.")) {
