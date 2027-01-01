@@ -9,7 +9,8 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ## [Unreleased]
 
-A chain of string `+` is built in one allocation.
+A chain of string `+` and an interpolated string are each built in one
+allocation, and a call inside `{…}` runs once.
 
 ### Changed
 - Une chaîne de `+` sur des chaînes (trois opérandes ou plus, par
@@ -23,11 +24,24 @@ A chain of string `+` is built in one allocation.
   `code_string_concat_n` (static inline, ajout seul, aussi dans le
   runtime embarqué). Application de référence : 299,7 → 151,5
   allocations par page de liste, 77,1 → 69,1 par lecture (#825).
+- Une chaîne interpolée (`"id={id} ok={ok}"`) est aussi compilée en un
+  seul `code_string_concat_n` : une allocation au lieu d'une par morceau.
+  Même ordre d'évaluation qu'avant ; les temporaires ne servent que
+  quand un morceau est un appel (#828).
+
+### Fixed
+- Un appel dans `{…}` qui renvoie une chaîne était émis
+  `(f() ? f() : "")` et s'exécutait donc deux fois. Il est émis une
+  seule fois : `code_string_concat_n` lit déjà NULL comme `""` (#827).
 
 ### Tests
 - `tests/samples/concat_chain.am` (10 cas) : littéraux et locales,
   morceaux vides, imbrication à droite, appels, `+=`, ordre des appels,
   lectures après un appel, longue chaîne (#825).
+- `tests/samples/interp_concat.am` (10 cas) : texte et locales, un seul
+  morceau, entier et booléen, accolades qui restent du texte, locale
+  vide, appel exécuté une fois, résultat null, ordre des appels, lectures
+  après un appel, champs de `this` (#827, #828).
 
 ---
 
