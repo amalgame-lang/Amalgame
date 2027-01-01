@@ -7,6 +7,30 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [Unreleased]
+
+A chain of string `+` is built in one allocation.
+
+### Changed
+- Une chaîne de `+` sur des chaînes (trois opérandes ou plus, par
+  exemple `"{\"id\":" + String_FromInt(id) + ",\"title\":\"" + t + "\"}"`)
+  est compilée en un seul appel `code_string_concat_n` : une allocation
+  et une copie de chaque morceau, au lieu d'une chaîne intermédiaire
+  (et d'une recopie de tout ce qui précède) par `+`. L'ordre
+  d'évaluation reste de gauche à droite (#788) : quand une opérande
+  peut avoir un effet de bord, les opérandes non stables passent
+  d'abord, dans l'ordre, par des temporaires. Nouveau helper runtime
+  `code_string_concat_n` (static inline, ajout seul, aussi dans le
+  runtime embarqué). Application de référence : 299,7 → 151,5
+  allocations par page de liste, 77,1 → 69,1 par lecture (#825).
+
+### Tests
+- `tests/samples/concat_chain.am` (10 cas) : littéraux et locales,
+  morceaux vides, imbrication à droite, appels, `+=`, ordre des appels,
+  lectures après un appel, longue chaîne (#825).
+
+---
+
 ## [v0.9.14] — 2026-12-31
 
 An unknown field or method is a type error, and `for c in s` walks a string's characters in one pass.

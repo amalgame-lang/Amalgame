@@ -1,0 +1,52 @@
+// v0.9.15: a chain of string `+` (three operands or more) is built in
+// one allocation (code_string_concat_n). Same result and the same
+// left-to-right evaluation as one concatenation per `+`.
+namespace Tests
+
+public class Log {
+    public Text: string
+    public Log() { this.Text = "" }
+    public string Add(string s) { this.Text = this.Text + s; return s }
+}
+
+public class Program {
+    public static void Check(string name, bool ok) {
+        if (ok) { Console.WriteLine("[PASS] " + name) } else { Console.WriteLine("[FAIL] " + name) }
+    }
+
+    public static string Json(int id, string title) {
+        return "{\"id\":" + String_FromInt(id) + ",\"title\":\"" + title + "\"}"
+    }
+
+    public static void Main() {
+        let a = "a"
+        let b = "b"
+        Program.Check("chain of literals and locals", a + "-" + b + "-" + a == "a-b-a")
+        Program.Check("chain with empty parts", "" + a + "" + "" + b + "" == "ab")
+        Program.Check("right-nested chain", "x" + (a + (b + "y")) + "z" == "xabyz")
+        Program.Check("chain with calls", Program.Json(7, "t") == "{\"id\":7,\"title\":\"t\"}")
+        Program.Check("chain with arithmetic operand", "n=" + String_FromInt(2 + 3) + "!" == "n=5!")
+
+        var s = "s"
+        s += a + "+" + b
+        Program.Check("+= with a chain", s == "sa+b")
+
+        let log = new Log()
+        let r = log.Add("1") + log.Add("2") + log.Add("3") + log.Add("4")
+        Program.Check("calls run left to right", r == "1234" && log.Text == "1234")
+
+        let before = log.Text
+        let r2 = log.Text + log.Add("5") + log.Text
+        Program.Check("reads see earlier calls only", before == "1234" && r2 == "1234" + "5" + "12345")
+
+        var long = ""
+        for i in 0..3 {
+            long = long + "0" + "1" + "2" + "3" + "4" + "5" + "6" + "7" + "8" + "9" + "a" + "b" + "c" + "d" + "e" + "f" + "g" + "h" + "i" + "j"
+        }
+        Program.Check("long chain", String_Length(long) == 60 && String_Substring(long, 57, 3) == "hij")
+
+        let t = "k=" + a
+        let u = t + "&" + t + "&" + t
+        Program.Check("chain of a chain's result", u == "k=a&k=a&k=a")
+    }
+}

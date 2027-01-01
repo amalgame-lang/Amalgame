@@ -6369,6 +6369,120 @@ public class CGen {
         return c
     }
 
+    // Whether `+` on `expr` (a BINARY "+") lowers to a string
+    // concatenation: either side is known to be a string.
+    private bool IsStringConcat(AstNode expr) {
+        let ltype2 = this.InferTypeFromExpr(expr.Left)
+        var useConcat = false
+        if (ltype2 == "code_string") { useConcat = true }
+        if (!useConcat) {
+            if (expr.Left != null) {
+                let lk3 = expr.Left.Kind
+                if (lk3 == NodeKind.LITERAL_STRING) { useConcat = true }
+                if (lk3 == NodeKind.IDENTIFIER) {
+                    let lt3 = this.LocalTypeGet(expr.Left.Name)
+                    if (lt3 == "code_string") { useConcat = true }
+                }
+                // CALL that returns code_string (including nested
+                // code_string_concat). Bug 7: previously also
+                // triggered on any `String_*` callee name, which
+                // misclassified `pos + String_Length(needle)` as
+                // a concat because `String_Length` *starts with*
+                // `String_` yet returns `i64`. InferTypeFromExpr
+                // already knows the precise return type, so consult
+                // it instead of the name prefix.
+                if (lk3 == NodeKind.CALL) {
+                    let ltype3 = this.InferTypeFromExpr(expr.Left)
+                    if (ltype3 == "code_string") { useConcat = true }
+                    if (expr.Left.Left != null) {
+                        let calleeL = this.EmitCalleeStr(expr.Left.Left)
+                        if (calleeL == "code_string_concat") {
+                            useConcat = true
+                        }
+                    }
+                }
+            }
+        }
+        if (!useConcat) {
+            if (expr.Right != null) {
+                let rk3 = expr.Right.Kind
+                if (rk3 == NodeKind.LITERAL_STRING) { useConcat = true }
+                if (rk3 == NodeKind.CALL) {
+                    // Bug 7 (RHS): mirror of the LHS fix above —
+                    // trust InferTypeFromExpr rather than callee-
+                    // name prefix matching. `String_Length`,
+                    // `String_IndexOf`, `String_ToInt` etc. return
+                    // i64 and must not be classified as concat.
+                    let rtype3 = this.InferTypeFromExpr(expr.Right)
+                    if (rtype3 == "code_string") { useConcat = true }
+                    if (expr.Right.Left != null) {
+                        let calleeR = this.EmitCalleeStr(expr.Right.Left)
+                        if (calleeR == "code_string_concat") {
+                            useConcat = true
+                        }
+                    }
+                }
+            }
+        }
+        return useConcat
+    }
+
+    // v0.9.15: a chain of string `+` (`a + b + c`, three operands or
+    // more) is built in one allocation by code_string_concat_n instead
+    // of one code_string_concat, and one intermediate string, per `+`.
+    private bool IsConcatNode(AstNode? e) {
+        if (e == null) { return false }
+        if (e.Kind != NodeKind.BINARY || e.Str != "+") { return false }
+        return this.IsStringConcat(e)
+    }
+
+    private bool IsConcatChain(AstNode expr) {
+        if (!this.IsConcatNode(expr)) { return false }
+        return this.IsConcatNode(expr.Left) || this.IsConcatNode(expr.Right)
+    }
+
+    // The operands of the chain, left to right.
+    private void CollectConcat(AstNode? e, List<AstNode> parts) {
+        if (this.IsConcatNode(e)) {
+            this.CollectConcat(e.Left, parts)
+            this.CollectConcat(e.Right, parts)
+            return
+        }
+        parts.Add(e)
+    }
+
+    // Same evaluation order as the nested form (see ConcatC): when an
+    // operand may have a side effect, every operand that is not stable
+    // is evaluated, left to right, into a temporary first.
+    private string EmitConcatChain(AstNode expr) {
+        let parts: List<AstNode> = new List<AstNode>()
+        this.CollectConcat(expr, parts)
+        let n: int = parts.Count()
+        var allRead: bool = true
+        for i in 0..n {
+            if (!this.IsReadOnlyExpr(parts.Get(i))) { allRead = false }
+        }
+        var pre: string = ""
+        var items: string = ""
+        for i in 0..n {
+            let p: AstNode = parts.Get(i)
+            var c: string = this.EmitExprStr(p)
+            if (p != null && p.Kind == NodeKind.BINARY) { c = "(" + c + ")" }
+            if (this.InferTypeFromExpr(p) == "void*") { c = "(code_string)(" + c + ")" }
+            if (!allRead && !this.IsStableOperand(p)) {
+                this.ConcatCounter = this.ConcatCounter + 1
+                let t: string = "__cat_" + String_FromInt(this.ConcatCounter)
+                pre = pre + "code_string " + t + " = " + c + "; "
+                c = t
+            }
+            if (i > 0) { items = items + ", " }
+            items = items + c
+        }
+        let call: string = "code_string_concat_n(" + String_FromInt(n) + ", (code_string[]){" + items + "})"
+        if (String_Length(pre) == 0) { return call }
+        return "({ " + pre + call + "; })"
+    }
+
     // `a + b` on strings. The operands of a C call are evaluated in an
     // unspecified order (right to left with gcc on x86-64), so when one
     // operand may have a side effect (a call) and the other may observe
@@ -6586,6 +6700,11 @@ public class CGen {
                 let asg: AstNode = Ast.Binary(expr.Left, "=", plus, expr.Line, expr.Column)
                 return this.EmitExprStr(asg)
             }
+            // v0.9.15: `a + b + c …` on strings, one allocation. Decided
+            // before the operands are emitted, so each is emitted once.
+            if (expr.Str == "+" && this.IsConcatChain(expr)) {
+                return this.EmitConcatChain(expr)
+            }
             var left  = this.EmitExprStr(expr.Left)
             let op    = expr.Str
             var right = this.EmitExprStr(expr.Right)
@@ -6652,58 +6771,7 @@ public class CGen {
             }
             // String concatenation: a + b where either side is a string
             if (op == "+") {
-                let ltype2 = this.InferTypeFromExpr(expr.Left)
-                var useConcat = false
-                if (ltype2 == "code_string") { useConcat = true }
-                if (!useConcat) {
-                    if (expr.Left != null) {
-                        let lk3 = expr.Left.Kind
-                        if (lk3 == NodeKind.LITERAL_STRING) { useConcat = true }
-                        if (lk3 == NodeKind.IDENTIFIER) {
-                            let lt3 = this.LocalTypeGet(expr.Left.Name)
-                            if (lt3 == "code_string") { useConcat = true }
-                        }
-                        // CALL that returns code_string (including nested
-                        // code_string_concat). Bug 7: previously also
-                        // triggered on any `String_*` callee name, which
-                        // misclassified `pos + String_Length(needle)` as
-                        // a concat because `String_Length` *starts with*
-                        // `String_` yet returns `i64`. InferTypeFromExpr
-                        // already knows the precise return type, so consult
-                        // it instead of the name prefix.
-                        if (lk3 == NodeKind.CALL) {
-                            let ltype3 = this.InferTypeFromExpr(expr.Left)
-                            if (ltype3 == "code_string") { useConcat = true }
-                            if (expr.Left.Left != null) {
-                                let calleeL = this.EmitCalleeStr(expr.Left.Left)
-                                if (calleeL == "code_string_concat") {
-                                    useConcat = true
-                                }
-                            }
-                        }
-                    }
-                }
-                if (!useConcat) {
-                    if (expr.Right != null) {
-                        let rk3 = expr.Right.Kind
-                        if (rk3 == NodeKind.LITERAL_STRING) { useConcat = true }
-                        if (rk3 == NodeKind.CALL) {
-                            // Bug 7 (RHS): mirror of the LHS fix above —
-                            // trust InferTypeFromExpr rather than callee-
-                            // name prefix matching. `String_Length`,
-                            // `String_IndexOf`, `String_ToInt` etc. return
-                            // i64 and must not be classified as concat.
-                            let rtype3 = this.InferTypeFromExpr(expr.Right)
-                            if (rtype3 == "code_string") { useConcat = true }
-                            if (expr.Right.Left != null) {
-                                let calleeR = this.EmitCalleeStr(expr.Right.Left)
-                                if (calleeR == "code_string_concat") {
-                                    useConcat = true
-                                }
-                            }
-                        }
-                    }
-                }
+                let useConcat: bool = this.IsStringConcat(expr)
                 if (useConcat) {
                     var lcast = left
                     var rcast = right
