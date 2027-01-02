@@ -3077,6 +3077,24 @@ public class CGen {
                     return "(code_string)(" + iCall + ")"
                 }
             }
+            // #832: static call `Class.Method(...)` on a class of the
+            // program or of a package. Lower it to the class's C name,
+            // as a call outside the interpolation is, and take the
+            // return type from the method's signature. Built-in classes
+            // (`String.Length`, …) keep the plain dot-to-underscore form.
+            if (dotIn > 0 && String_IndexOf(String_Substring(callee, dotIn + 1, String_Length(callee) - dotIn - 1), ".") == -1) {
+                let clsName = String_Substring(callee, 0, dotIn)
+                let sName   = String_Substring(callee, dotIn + 1, String_Length(callee) - dotIn - 1)
+                if (String_Length(this.LocalTypeGet(clsName)) == 0 && (this.IsLocalClass(clsName) || String_Length(this.PkgClassMangledPrefix(clsName)) > 0)) {
+                    let clsC: string = this.ClassMangledFor(clsName)
+                    let sCall: string = clsC + "_" + sName + rest
+                    let sRetT: string = this.MethodRetGet(clsC, sName)
+                    if (String_Length(sRetT) > 0) {
+                        return this.WrapForInterp(sCall, sRetT)
+                    }
+                    return "(code_string)(" + sCall + ")"
+                }
+            }
             var cCallee: string = String_Replace(callee, ".", "_")
             if (cCallee == "String_CharAt") { cCallee = "String_CharAtString" }   // #763
             let cCall  = cCallee + rest

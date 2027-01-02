@@ -1,6 +1,7 @@
 // v0.9.15: an interpolated string is built in one allocation
 // (code_string_concat_n), its segments evaluated left to right, and a
-// call inside `{…}` runs once.
+// call inside `{…}` runs once. A static call is lowered like one outside
+// the interpolation (#832).
 namespace Tests
 
 public class Log {
@@ -16,6 +17,9 @@ public class Program {
     public static void Check(string name, bool ok) {
         if (ok) { Console.WriteLine("[PASS] " + name) } else { Console.WriteLine("[FAIL] " + name) }
     }
+
+    public static string Name() { return "amc" }
+    public static int Twice(int n) { return n * 2 }
 
     public static void Main() {
         let a = "a"
@@ -43,5 +47,8 @@ public class Program {
         Program.Check("reads see earlier calls only", r2 == "x123|4|x1234")
 
         Program.Check("this fields", log.Show() == "[x1234:6]")
+
+        Program.Check("static call returning a string", "by {Program.Name()}." == "by amc.")
+        Program.Check("static call returning an int", "2x{id}={Program.Twice(id)}" == "2x7=14")
     }
 }

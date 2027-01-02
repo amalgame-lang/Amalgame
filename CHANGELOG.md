@@ -7,6 +7,33 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
+## [v0.9.16] — 2027-01-02
+
+A name declared twice in one block is reported by amc, not by gcc, and a
+static call inside `{…}` compiles.
+
+### Fixed
+- Un `let` ou un `var` qui redéclare un nom du même bloc, ou qui reprend
+  dans le bloc principal d'une méthode le nom d'un de ses paramètres,
+  est une erreur du resolver (`'n' is already declared in this scope`,
+  `'x' is already a parameter of this method`). Avant, amc l'acceptait
+  et gcc échouait sur le C généré. Masquer un nom dans un bloc imbriqué
+  reste permis (le linter le signale) (#831).
+- Un appel statique dans une interpolation (`"by {Program.Name()}"`)
+  était traduit `Program_Name()`, sans le préfixe de namespace : gcc
+  échouait. Il prend maintenant le nom C de la classe (classe du
+  programme ou d'un paquet) et le type de retour de la méthode, comme
+  hors de l'interpolation. Les classes intégrées (`String.Length`, …)
+  ne changent pas (#832).
+
+### Tests
+- `tests/samples/duplicate_local_bad.am` (5 refus : `let` deux fois,
+  `let` après `var`, après une déstructuration, nom d'un paramètre de
+  méthode et de constructeur) et `tests/samples/duplicate_local_ok.am`
+  (5 cas qui restent permis) (#831).
+- `tests/samples/interp_concat.am` : 2 cas de plus, appel statique qui
+  renvoie une chaîne et un entier (#832).
+
 ## [v0.9.15] — 2027-01-01
 
 A chain of string `+` and an interpolated string are each built in one
