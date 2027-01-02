@@ -7,7 +7,7 @@ For releases prior to v0.3.2, see the git log and `ROADMAP_COMPLET.md`.
 
 ---
 
-## [Unreleased]
+## [v0.9.16] — 2027-01-02
 
 A name declared twice in one block is reported by amc, not by gcc, and a
 static call inside `{…}` compiles.
